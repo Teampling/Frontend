@@ -1,0 +1,87 @@
+.task-list .task, .table-head { display: grid; grid-template-columns: minmax(0, 1fr) 7rem 6rem 6rem; gap: .65rem; align-items: center; padding: .65rem .65rem; border-bottom: 1px solid var(--line); }
+.table-head { color: var(--muted); background: var(--subtle); font-size: .875rem; }
+.task-title { min-width: 0; overflow-wrap: anywhere; font-weight: 650; }
+.task-title small { font-weight: 400; }
+.text-button { border: 0; background: transparent; color: inherit; font: inherit; text-align: left; padding: 0; overflow-wrap: anywhere; }
+.task-person, .task-date { color: var(--muted); font-size: .875rem; overflow-wrap: anywhere; }
+.status { justify-self: start; background: var(--subtle); max-width: 100%; }
+.status[data-status="진행 중"] { background: var(--tint); color: var(--accent); }
+.status[data-status="할 일"] { background: var(--sand); color: var(--sand-ink); }
+.status[data-status="완료"] { background: var(--sage); color: var(--sage-ink); }
+.task-link:hover { text-decoration: underline; text-underline-offset: .16em; }
+.board {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(13rem, 1fr));
+  align-items: start;
+  gap: .8rem;
+  overflow-x: auto;
+  padding: .3rem .3rem .8rem;
+  scroll-padding: .3rem;
+  scroll-snap-type: x proximity;
+}
+.column {
+  min-width: 0;
+  min-height: 15rem;
+  padding: .6rem;
+  background: var(--subtle);
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--ink);
+  scroll-snap-align: start;
+}
+.column[data-board-status="할 일"] { --lane: var(--sand); --lane-ink: var(--sand-ink); }
+.column[data-board-status="진행 중"] { --lane: var(--tint); --lane-ink: var(--accent); }
+.column[data-board-status="완료"] { --lane: var(--sage); --lane-ink: var(--sage-ink); }
+.column[data-board-status] { border-top-color: var(--lane-ink); }
+.column[data-drop-active="true"] {
+  background: var(--tint);
+  outline: 2px dashed var(--accent);
+  outline-offset: -3px;
+}
+.column-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  margin: -.6rem -.6rem .65rem;
+  padding: .65rem .8rem;
+  background: var(--lane, var(--subtle));
+  color: var(--lane-ink, var(--ink));
+}
+.column-header span { color: inherit; font-size: .875rem; font-variant-numeric: tabular-nums; }
+.column .task {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: .4rem .55rem;
+  align-items: start;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  padding: .8rem;
+  margin-bottom: .55rem;
+}
+.column .task:last-child { margin-bottom: 0; }
+.column .task[data-dragging="true"] { border-color: var(--accent); background: var(--tint); }
+.column .task-title, .board-move { grid-column: 1 / -1; }
+.column .task[data-task-card] .task-title { padding-inline-end: 2.5rem; }
+.task-grip { display: grid; place-items: center; position: absolute; inset: .15rem .15rem auto auto; width: 2.75rem; height: 2.75rem; color: var(--muted); font-size: 1.2rem; line-height: 1; touch-action: none; user-select: none; cursor: grab; }
+.drag-preview { position: fixed; z-index: 5; translate: .8rem .8rem; pointer-events: none; max-width: min(16rem, 70vw); overflow-wrap: anywhere; padding: .55rem .75rem; color: var(--paper); background: var(--accent); font-weight: 700; }
+.board-move { display: flex; flex-wrap: wrap; gap: .35rem; padding-top: .25rem; }
+.move-button { min-height: 2.75rem; padding: .3rem .5rem; color: var(--accent); font-weight: 700; }
+.move-button:is(:hover, :focus-visible) { background: var(--tint); }
+.column .task:has(.task-link:focus-visible) { border-color: var(--accent); }
+.move-button { display: inline-flex; align-items: center; gap: .3rem; }
+.move-arrow.previous::before { content: "←"; }
+.move-arrow.next::before { content: "→"; }
+.board-hint { margin: .15rem 0 .7rem; font-size: .875rem; color: var(--muted); }
+.invite-preview { display: grid; gap: .85rem; overflow-wrap: anywhere; }
+.invite-preview .heading { margin-bottom: 0; }
+.invite-preview .actions { margin-top: .45rem; gap: .65rem 1rem; }
+.invite-preview-row { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .4rem 1rem; padding-block: .65rem; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+@media (any-pointer: coarse) {
+  .task-grip { color: var(--accent); }
+}
+@media (hover: hover) and (pointer: fine) {
+  .column .task[data-task-card] { cursor: grab; user-select: none; }
+  .column .task[data-dragging="true"] { cursor: grabbing; }
+}
+
