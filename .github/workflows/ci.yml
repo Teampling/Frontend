@@ -1,0 +1,83 @@
+name: Frontend CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+
+  dispatch-deploy:
+    name: Request central deployment
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.TEAMPLING_USE_DEPLOY == 'true'
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Dispatch Teampling/Deploy CD
+        env:
+          DEPLOY_DISPATCH_TOKEN: ${{ secrets.DEPLOY_DISPATCH_TOKEN }}
+        run: |
+          node --input-type=module <<'JS'
+          const token = process.env.DEPLOY_DISPATCH_TOKEN
+          const sha = process.env.GITHUB_SHA
+          const workflow = 'https://api.github.com/repos/Teampling/Deploy/actions/workflows/cd.yml'
+          const runs = 'https://github.com/Teampling/Deploy/actions/workflows/cd.yml'
+
+          if (!token) {
+            console.error('::error::DEPLOY_DISPATCH_TOKEN is missing. Configure a token with Actions write access to Teampling/Deploy.')
+            process.exit(1)
+          }
+          if (!/^[a-f0-9]{40}$/.test(sha ?? '')) {
+            console.error('::error::GITHUB_SHA is missing or invalid. Central CD requires the full Frontend commit SHA.')
+            process.exit(1)
+          }
+
+          let response
+          try {
+            response = await fetch(workflow + '/dispatches', {
+              method: 'POST',
+              redirect: 'error',
+              signal: AbortSignal.timeout(15000),
+              headers: {
+                Accept: 'application/vnd.github+json',
+                Authorization: 'Bearer ' + token,
+                'Content-Type': 'application/json',
+                'X-GitHub-Api-Version': '2026-03-10',
+              },
+              body: JSON.stringify({ ref: 'main', inputs: { component: 'frontend', sha } }),
+            })
+          } catch {
+            console.error('::error::Unable to confirm the central CD dispatch. Check Teampling/Deploy workflow runs before retrying.')
+            process.exit(1)
+          }
+
+          if (response.status !== 200 && response.status !== 204) {
+            const requestId = response.headers.get('x-github-request-id') ?? 'unavailable'
+            console.error(`::error::Central CD dispatch failed (HTTP ${response.status}, request ${requestId}). Check token permissions and cd.yml inputs/ref.`)
+            process.exit(1)
+          }
+          const run = response.status === 200 ? await response.json().catch(() => null) : null
+          const link = Number.isSafeInteger(run?.workflow_run_id)
+            ? 'https://github.com/Teampling/Deploy/actions/runs/' + run.workflow_run_id
+            : runs
+          console.log(`Central CD accepted Frontend ${sha}. Track deployment at ${link}`)
+          JS
