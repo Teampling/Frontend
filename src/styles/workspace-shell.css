@@ -139,3 +139,9 @@ details form { margin-top: .65rem; max-width: 32rem; }
   .mobile-nav a.active, .sidebar nav a.active, .pin-button[aria-pressed="true"] { outline: 2px solid Highlight; outline-offset: -2px; }
 }
 
+
+.logout-button { flex: none; white-space: nowrap; }
+@media (max-width: 390px) {
+  .logout-button { padding-inline: .45rem; }
+  .topbar-profile { max-width: 30vw; }
+}

@@ -4,13 +4,12 @@ import { localDateKey } from '../shared/dates'
 import { projectUrl } from '../shared/navigation'
 import type { RouteLinkClick } from '../shared/navigation'
 import { projectMembers } from '../shared/project'
-import type { UpdateProject } from '../shared/project'
 import { Empty, Heading } from '../shared/ui/Content'
 import { assigneeNames, taskKey, taskLinkId, taskUrl } from '../tasks/model'
 import type { TaskEntry } from '../tasks/model'
 
-export function HomeDashboard({ projects, mine, update, onOpen }: {
-  projects: Project[]; mine: TaskEntry[]; update: UpdateProject; onOpen: RouteLinkClick
+export function HomeDashboard({ projects, mine, onOpen }: {
+  projects: Project[]; mine: TaskEntry[]; onOpen: RouteLinkClick
 }) {
   const upcoming = mine.filter(({ task }) => task.status !== '완료' && task.due).sort((a, b) => a.task.due.localeCompare(b.task.due))
   const today = new Date()
@@ -56,7 +55,7 @@ export function HomeDashboard({ projects, mine, update, onOpen }: {
       </div> : <Empty>마감일이 있는 미완료 업무가 없어요. <a href="#tasks">내 할 일 보기</a></Empty>}
     </section>
     <div className="home-context">
-      <section><Heading title="내 프로젝트"><a href="#projects">전체 보기</a></Heading><ProjectRows projects={projects} limit={4} update={update} onOpen={onOpen} /></section>
+      <section><Heading title="내 프로젝트"><a href="#projects">전체 보기</a></Heading><ProjectRows projects={projects} limit={4} onOpen={onOpen} /></section>
       <section><Heading title="프로젝트 공지" />
         {projects.some(owner => owner.notices.length) ? projects.flatMap(owner => owner.notices.map(notice => ({ owner, notice }))).slice(0, 4).map(({ owner, notice }) => <a className="summary-row" key={owner.id + '/' + notice.id} id={'notice-link-' + owner.id + '/' + notice.id} href={projectUrl(owner, 'notices/' + notice.id)} onClick={onOpen}><strong className="text-preview">{notice.title}</strong><small className="text-preview">{owner.name}</small></a>) : <Empty>등록된 공지가 없어요.</Empty>}
       </section>

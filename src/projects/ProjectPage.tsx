@@ -1,11 +1,10 @@
-import { currentMemberId } from '../data'
+import { useAuth } from '../app/AuthProvider'
 import type { Project } from '../data'
 import { ChatView } from '../chat/ChatView'
 import { NoticeView } from '../notices/NoticeView'
 import { projectUrl } from '../shared/navigation'
 import type { RouteLinkClick } from '../shared/navigation'
 import { projectMembers } from '../shared/project'
-import type { UpdateProject } from '../shared/project'
 import { Empty, Heading } from '../shared/ui/Content'
 import { assigneeNames, taskLinkId, taskUrl } from '../tasks/model'
 import { TaskDetail } from '../tasks/TaskDetail'
@@ -15,10 +14,11 @@ import { ProjectSettings } from './ProjectSettings'
 
 const projectTabs = [['overview', '개요'], ['notices', '공지'], ['work', '할 일'], ['rooms', '채팅'], ['members', '팀원']] as const
 
-export function ProjectPage({ project, tab, detail, photo, update, onOpen, returnTo }: {
-  project: Project; tab: string; detail?: string; returnTo?: string; photo: string; update: UpdateProject; onOpen: RouteLinkClick
+export function ProjectPage({ project, tab, detail, photo, onOpen, returnTo, reload }: {
+  project: Project; tab: string; detail?: string; returnTo?: string; photo: string; reload: () => Promise<void>; onOpen: RouteLinkClick
 }) {
-  const isLeader = project.leader_id === currentMemberId
+  const { member } = useAuth()
+  const isLeader = project.leader_id === member?.id
   const tabs = isLeader ? [...projectTabs, ['settings', '프로젝트 설정'] as const] : projectTabs
 
   return <>
@@ -35,14 +35,14 @@ export function ProjectPage({ project, tab, detail, photo, update, onOpen, retur
         <section className="project-section"><Heading title="팀원"><a href={projectUrl(project, 'members')}>팀원 보기</a></Heading><p className="member-preview">{projectMembers(project).map(member => member.username).join(' · ')}</p></section>
       </div>}
       {tab === 'work' && (detail
-        ? <TaskDetail key={detail} project={project} taskId={detail} update={update} returnTo={returnTo} />
-        : <TaskView entries={project.tasks.map(task => ({ task, project }))} project={project} update={update} onTaskLink={onOpen} />)}
+        ? <TaskDetail key={detail} project={project} taskId={detail} reload={reload} returnTo={returnTo} />
+        : <TaskView entries={project.tasks.map(task => ({ task, project }))} project={project} reload={reload} onTaskLink={onOpen} />)}
       {tab === 'settings' && !isLeader && <Empty>프로젝트 설정은 팀장만 열 수 있어요. <a href={projectUrl(project, 'members')}>팀원 보기</a></Empty>}
       {tab !== 'settings' && !tabs.some(([key]) => key === tab) && <Empty>프로젝트 메뉴를 찾을 수 없어요. <a href={projectUrl(project)}>프로젝트 개요</a></Empty>}
-      {tab === 'notices' && <NoticeView key={detail ?? "notice-list"} onOpen={onOpen} project={project} selected={detail} returnTo={returnTo} update={change => update(project.id, change)} />}
-      {tab === 'rooms' && <ChatView key={detail ?? "room-list"} onRoomLink={onOpen} photo={photo} project={project} roomId={detail} update={change => update(project.id, change)} />}
-      {tab === 'members' && <ProjectMembers project={project} photo={photo} />}
-      {tab === 'settings' && isLeader && <ProjectSettings project={project} update={update} />}
+      {tab === 'notices' && <NoticeView key={detail ?? "notice-list"} onOpen={onOpen} project={project} selected={detail} returnTo={returnTo} reload={reload} />}
+      {tab === 'rooms' && <ChatView key={detail ?? "room-list"} onRoomLink={onOpen} photo={photo} project={project} roomId={detail} />}
+      {tab === 'members' && <ProjectMembers project={project} photo={photo} reload={reload} />}
+      {tab === 'settings' && isLeader && <ProjectSettings project={project} reload={reload} />}
     </div>
   </>
 }

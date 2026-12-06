@@ -1,79 +1,89 @@
-import { useLayoutEffect, useRef } from 'react'
-import type { Project, Room } from '../data'
+import { useEffect, useMemo, useState } from 'react'
+import { useAuth } from '../app/AuthProvider'
+import { listRooms } from '../api/messaging'
+import type { ChatRoom } from '../api/messaging'
+import type { Project } from '../data'
 import { projectUrl } from '../shared/navigation'
 import type { RouteLinkClick } from '../shared/navigation'
 import { useListState } from '../shared/storage'
 import { Avatar } from '../shared/ui/Avatar'
 import { Empty } from '../shared/ui/Content'
 import { More, SearchField, searchMatches } from '../shared/ui/ListControls'
-import { activeRooms, chatTime, lastMessageTime, roomPeer, roomTitle, unreadMessages } from './model'
+import { chatTime } from './model'
 
-function RoomLink({ project, room, current, directory, onOpen }: {
-  project: Project; room: Room; current?: boolean; directory?: boolean; onOpen: RouteLinkClick
+export function roomPeer(room: ChatRoom, memberId: string) {
+  return room.type === 'direct' ? room.members.find(member => member.id !== memberId) : undefined
+}
+
+export function roomTitle(room: ChatRoom, memberId: string) {
+  return roomPeer(room, memberId)?.username || room.name || (room.type === 'group' ? '전체 대화' : '1:1 채팅')
+}
+
+export function RoomLink({ project, room, current, directory, onOpen }: {
+  project: Project; room: ChatRoom; current?: boolean; directory?: boolean; onOpen: RouteLinkClick
 }) {
-  const unread = unreadMessages(room)
-  const title = roomTitle(project, room)
-  const latest = room.messages.at(-1)
-  const timestamp = chatTime(latest?.created_at)
+  const { member } = useAuth()
+  const memberId = member?.id ?? ''
+  const title = roomTitle(room, memberId)
+  const time = chatTime(room.last_message?.created_at)
   return <a id={(directory ? 'directory-room-' : 'project-room-') + project.id + '/' + room.id}
     className={'room-row' + (current ? ' active' : '')} aria-current={current ? 'page' : undefined}
     href={projectUrl(project, 'rooms/' + room.id)} onClick={onOpen}>
-    <Avatar name={title} src={roomPeer(project, room)?.profile_url} group={room.type === 'group'} />
-    <span className="room-row-copy"><strong>{title}</strong>{directory && <small className="project-meta">{project.name}</small>}<small>{latest?.content || '아직 메시지가 없어요.'}</small></span>
+    <Avatar name={title} src={roomPeer(room, memberId)?.profile_url ?? undefined} group={room.type === 'group'} />
+    <span className="room-row-copy"><strong>{title}</strong>{directory && <small className="project-meta">{project.name}</small>}<small>{room.last_message?.content || '아직 메시지가 없어요.'}</small></span>
     <span className="room-row-meta">
-      {timestamp && <time dateTime={latest?.created_at}>{timestamp}</time>}
-      {unread > 0 && <span className="room-unread" aria-label={`읽지 않은 메시지 ${unread}개`}>{unread > 99 ? '99+' : unread}</span>}
+      {time && <time dateTime={room.last_message?.created_at}>{time}</time>}
+      {room.unread_count > 0 && <span className="room-unread" aria-label={`읽지 않은 메시지 ${room.unread_count}개`}>{room.unread_count > 99 ? '99+' : room.unread_count}</span>}
     </span>
   </a>
 }
 
-const roomPanePositions = new Map<string, number>()
-
-export function RoomLinks({ project, roomId, onOpen }: { project: Project; roomId?: string; onOpen: RouteLinkClick }) {
-  const [query, setQuery] = useListState('rooms-' + project.id + '-query', '')
-  const pane = useRef<HTMLDivElement>(null)
-  const rooms = activeRooms(project).filter(room => searchMatches(query, roomTitle(project, room)))
-    .sort((left, right) => lastMessageTime(right).localeCompare(lastMessageTime(left)))
-  useLayoutEffect(() => {
-    if (pane.current?.getClientRects().length) pane.current.scrollTop = roomPanePositions.get(project.id) ?? 0
-  }, [project.id, roomId])
-
-  return <>
-    <SearchField label="채팅방 검색" placeholder="채팅방 또는 팀원 이름으로 찾기" value={query} onChange={next => {
-      setQuery(next)
-      roomPanePositions.set(project.id, 0)
-      if (pane.current) pane.current.scrollTop = 0
-    }} />
-    <div className="room-links" ref={pane} tabIndex={rooms.length ? 0 : undefined} role="region" aria-label="프로젝트 채팅방"
-      onScroll={event => {
-        if (event.currentTarget.getClientRects().length) roomPanePositions.set(project.id, event.currentTarget.scrollTop)
-      }}>
-      {([{ type: 'group', label: '단체 채팅' }, { type: 'direct', label: '1:1 채팅' }]).map(({ type, label }) => {
-        const group = rooms.filter(room => room.type === type)
-        return group.length > 0 && <section key={type}><h3>{label}</h3>{group.map(room =>
-          <RoomLink key={room.id} project={project} room={room} current={room.id === roomId} onOpen={onOpen} />)}</section>
-      })}
-      {!rooms.length && <Empty>{query.trim() ? '검색 결과가 없어요.' : '채팅방이 없어요.'}</Empty>}
-    </div>
-  </>
-}
-
 export function ChatDirectory({ projects, onOpen }: { projects: Project[]; onOpen: RouteLinkClick }) {
-  const [query, setQuery] = useListState('chat-directory-query', '')
-  const [limit, setLimit] = useListState('chat-directory-limit', 15)
-  const results = projects.flatMap(project => activeRooms(project)
-    .filter(room => searchMatches(query, project.name, roomTitle(project, room)))
-    .map(room => ({ project, room })))
-    .sort((left, right) => lastMessageTime(right.room).localeCompare(lastMessageTime(left.room)))
+  const { member } = useAuth()
+  const memberId = member?.id ?? ''
+  const [query, setQuery] = useListState('chat-directory-query-' + memberId, '')
+  const [limit, setLimit] = useListState('chat-directory-limit-' + memberId, 15)
+  const [records, setRecords] = useState<{ project: Project; room: ChatRoom }[]>([])
+  const [loading, setLoading] = useState(true)
+  const [failed, setFailed] = useState(false)
+  const [retry, setRetry] = useState(0)
+  useEffect(() => {
+    const controller = new AbortController()
+    setLoading(true)
+    setFailed(false)
+    async function load() {
+      const found: { project: Project; room: ChatRoom }[] = []
+      let anyFailure = false
+      for (let index = 0; index < projects.length && !controller.signal.aborted; index += 4) {
+        const batch = projects.slice(index, index + 4)
+        const result = await Promise.allSettled(batch.map(project => listRooms(project.id, controller.signal)))
+        result.forEach((entry, position) => {
+          if (entry.status === 'fulfilled') found.push(...entry.value.map(room => ({ room, project: batch[position] })))
+          else anyFailure = true
+        })
+      }
+      if (!controller.signal.aborted) {
+        setRecords(found)
+        setFailed(anyFailure)
+        setLoading(false)
+      }
+    }
+    void load()
+    return () => controller.abort()
+  }, [projects, retry])
+
+  const results = useMemo(() => records.filter(({ project, room }) => searchMatches(query, project.name, roomTitle(room, memberId)))
+    .sort((left, right) => (right.room.last_message?.created_at ?? '').localeCompare(left.room.last_message?.created_at ?? '')), [records, query, memberId])
   const nextRoom = results[limit]
-  return <section className="chat-directory" aria-label="전체 채팅">
+  return <section className="chat-directory" aria-label="전체 채팅" aria-busy={loading}>
     <SearchField className="chat-directory-search" label="프로젝트 또는 채팅방 검색" placeholder="프로젝트명, 채팅방 또는 팀원 이름" value={query} onChange={next => {
       setQuery(next)
       setLimit(15)
     }} />
-    {results.length ? results.slice(0, limit).map(({ project, room }) =>
-      <RoomLink key={project.id + '/' + room.id} project={project} room={room} directory onOpen={onOpen} />) :
-      <Empty>{query.trim() ? '검색 결과가 없어요.' : '참여 중인 프로젝트 채팅이 없어요.'}</Empty>}
+    {loading && <p role="status">채팅방을 불러오는 중이에요.</p>}
+    {failed && <div role="alert">일부 채팅방을 불러오지 못했어요. <button type="button" onClick={() => setRetry(value => value + 1)}>다시 시도</button></div>}
+    {results.slice(0, limit).map(({ project, room }) => <RoomLink key={room.id} project={project} room={room} directory onOpen={onOpen} />)}
+    {!loading && !failed && !results.length && <Empty>{query.trim() ? '검색 결과가 없어요.' : '참여 중인 프로젝트 채팅이 없어요.'}</Empty>}
     {results.length > 15 && <More shown={limit} total={results.length} label="채팅방" nextId={nextRoom && 'directory-room-' + nextRoom.project.id + '/' + nextRoom.room.id} onMore={() => setLimit(value => value + 15)} />}
   </section>
 }

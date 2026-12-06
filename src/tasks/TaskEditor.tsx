@@ -1,25 +1,28 @@
 import { useRef, useState } from 'react'
-import { currentMemberId, localId as uid, statuses, workStates } from '../data'
+import { createWork, deleteWork, updateWork } from '../api/work'
+import { useAuth } from '../app/AuthProvider'
+import { statuses, workStates } from '../data'
 import type { Project, Status, Task } from '../data'
 import { dateRangeReversed } from '../shared/dates'
 import { projectMembers } from '../shared/project'
-import type { UpdateProject } from '../shared/project'
 import { useListState } from '../shared/storage'
 import { Empty } from '../shared/ui/Content'
 import { DateRangeFields, FormPanel, readFields } from '../shared/ui/FormFields'
 import { SearchField, searchMatches } from '../shared/ui/ListControls'
 
-export function TaskEditor({ project, task, update, onClose, onDelete }: {
-  project: Project; task?: Task; update: UpdateProject; onClose: () => void; onDelete?: () => boolean
+export function TaskEditor({ project, task, onSaved, onClose, onDeleted }: {
+  project: Project; task?: Task; onSaved: () => Promise<void>; onClose: () => void; onDeleted?: () => Promise<void>
 }) {
+  const memberId = useAuth().member?.id ?? ''
   const members = projectMembers(project)
   const [draft, setDraft] = useListState<{
     fields?: Record<string, string>; ids?: string[]; legacy?: string | null
-  }>('task-draft-' + project.id + '/' + (task?.id ?? 'new'), {})
+  }>('task-draft-' + memberId + '/' + project.id + '/' + (task?.id ?? 'new'), {})
   const selectedIds = draft.ids ?? [...new Set(task?.assignee_ids ?? [])]
   const [saveError, setSaveError] = useState('')
   const [assigneeQuery, setAssigneeQuery] = useState('')
-  const newTaskId = useRef<string | undefined>(undefined)
+  const submitting = useRef(false)
+  const [pending, setPending] = useState(false)
   const assigneeSearch = useRef<HTMLInputElement>(null)
   const selectedSummary = useRef<HTMLElement>(null)
   const selected = new Set(selectedIds)
@@ -36,13 +39,32 @@ export function TaskEditor({ project, task, update, onClose, onDelete }: {
     }))
   }
 
+  async function mutate(request: () => Promise<unknown>, complete: () => Promise<void>) {
+    if (submitting.current) return
+    submitting.current = true
+    setPending(true)
+    setSaveError('')
+    try {
+      await request()
+      setDraft({})
+      await complete()
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : '업무를 저장하지 못했습니다.')
+    } finally {
+      submitting.current = false
+      setPending(false)
+    }
+  }
+
   return <FormPanel title={task ? '할 일 수정' : '새 할 일'} onClose={onClose}>
     <form className="edit-form" onChange={event => {
       const fields = Object.fromEntries([...new FormData(event.currentTarget)].map(([name, value]) => [name, String(value)]))
       setDraft(current => ({ ...current, fields }))
     }} onSubmit={event => {
       const field = readFields(event)
-      if (dateRangeReversed(field('start'), field('due'))) return
+      const start = field('start')
+      const due = field('due')
+      if (!start || !due || dateRangeReversed(start, due)) return
       if (!field('detail')) {
         const content = event.currentTarget.elements.namedItem('detail') as HTMLTextAreaElement
         content.setCustomValidity('업무 내용을 입력하세요.')
@@ -50,18 +72,16 @@ export function TaskEditor({ project, task, update, onClose, onDelete }: {
         return
       }
       const status = field('status') as Status
-      const saved: Task = {
-        ...task, id: task?.id ?? (newTaskId.current ??= uid()), author_id: task?.author_id ?? currentMemberId,
-        title: field('title'), detail: field('detail'), assignee: legacyAssignee, assignee_ids: selectedIds,
-        start_date: field('start'), end_date: field('due'), due: field('due'), status, state: workStates[status],
+      const input = {
+        title: field('title'), detail: field('detail'), assignee_ids: selectedIds, state: workStates[status],
       }
-      if (!update(project.id, value => {
-        const existing = value.tasks.find(item => item.id === saved.id)
-        if (task ? existing?.author_id !== currentMemberId : existing) return value
-        return { ...value, tasks: task ? value.tasks.map(item => item.id === task.id ? saved : item) : [...value.tasks, saved] }
-      })) return
-      setDraft({})
-      onClose()
+      const startDate = new Date(start + 'T00:00:00').toISOString()
+      const endDate = new Date(due + 'T23:59:59').toISOString()
+      void mutate(() => task ? updateWork(project.id, task.id, {
+        ...input,
+        ...(task.start_date !== start && { start_date: startDate }),
+        ...(task.due !== due && { end_date: endDate }),
+      }) : createWork(project.id, { ...input, start_date: startDate, end_date: endDate }), onSaved)
     }}>
       <p className="muted">작성 중인 내용은 이 탭의 초안으로 유지됩니다.</p>
       <label>업무명<input name="title" required pattern=".*\S.*" title="공백 외의 내용을 입력하세요." autoFocus defaultValue={draft.fields?.title ?? task?.title ?? ''} /></label>
@@ -100,9 +120,9 @@ export function TaskEditor({ project, task, update, onClose, onDelete }: {
       <DateRangeFields initialStart={draft.fields?.start ?? task?.start_date} initialDue={draft.fields?.due ?? task?.due} required />
       <label>상태<select name="status" defaultValue={draft.fields?.status ?? task?.status ?? statuses[0]}>{statuses.map(status => <option key={status}>{status}</option>)}</select></label>
       <p className="status-feedback is-error" role="status">{saveError}</p>
-      <div className="actions form-footer"><button className="primary">저장</button>{onDelete && <button type="button" className="form-delete" onClick={() => {
-        if (!window.confirm('이 업무를 삭제할까요? 이 작업은 되돌릴 수 없습니다.')) return
-        if (onDelete()) setDraft({})
+      <div className="actions form-footer"><button className="primary" disabled={pending}>저장</button>{task && onDeleted && <button type="button" className="form-delete" disabled={pending} onClick={() => {
+        if (!window.confirm('이 업무를 삭제할까요?')) return
+        void mutate(() => deleteWork(project.id, task.id), onDeleted)
       }}>삭제</button>}</div>
     </form>
   </FormPanel>

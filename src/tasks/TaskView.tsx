@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import type { PointerEvent } from 'react'
-import { currentMemberId, statuses, workStates } from '../data'
+import { changeWorkStatus } from '../api/work'
+import { useAuth } from '../app/AuthProvider'
+import { statuses } from '../data'
 import type { Project, Status } from '../data'
 import type { RouteLinkClick } from '../shared/navigation'
-import type { UpdateProject } from '../shared/project'
 import { useListState, useStored } from '../shared/storage'
 import { Empty, Heading } from '../shared/ui/Content'
 import { More, SearchField, searchMatches } from '../shared/ui/ListControls'
@@ -12,11 +13,14 @@ import type { TaskEntry } from './model'
 import { TaskCalendar } from './TaskCalendar'
 import { TaskEditor } from './TaskEditor'
 
-export function TaskView({ entries, project, update, onTaskLink }: {
-  entries: TaskEntry[]; project?: Project; update: UpdateProject; onTaskLink: RouteLinkClick
+export function TaskView({ entries, project, reload, onTaskLink }: {
+  entries: TaskEntry[]; project?: Project; reload: () => Promise<void>; onTaskLink: RouteLinkClick
 }) {
+  const memberId = useAuth().member?.id
+  const movementLock = useRef(new Set<string>())
+  const [moving, setMoving] = useState(new Set<string>())
   const [view, setView] = useStored<'list' | 'board' | 'schedule'>('task-view', 'list')
-  const scope = 'tasks-' + (project?.id ?? 'mine')
+  const scope = 'tasks-' + memberId + '/' + (project?.id ?? 'mine')
   const [statusFilter, setStatusFilter] = useListState(scope + '-status', '전체')
   const [taskQuery, setTaskQuery] = useListState(scope + '-query', '')
   const [taskLimit, setTaskLimit] = useListState(scope + '-limit', 15)
@@ -43,9 +47,25 @@ export function TaskView({ entries, project, update, onTaskLink }: {
     setMovedLink('')
   }, [movedLink])
 
-  function changeTask({ project: owner, task }: TaskEntry, status: Status) {
-    if (task.author_id !== currentMemberId || task.status === status) return
-    if (!update(owner.id, value => ({ ...value, tasks: value.tasks.map(item => item.id === task.id ? { ...item, status, state: workStates[status] } : item) }))) return
+  async function changeTask({ project: owner, task }: TaskEntry, status: Status) {
+    const key = taskKey(owner, task)
+    if (!memberId || task.author_id !== memberId || task.status === status || movementLock.current.has(key)) return
+    movementLock.current.add(key)
+    setMoving(new Set(movementLock.current))
+    setFeedback('')
+    let saved = false
+    try {
+      await changeWorkStatus(owner.id, task.id, status)
+      saved = true
+      await reload()
+    } catch (error) {
+      setFeedback(saved ? '상태를 저장했지만 화면을 새로 불러오지 못했습니다.' :
+        error instanceof Error ? error.message : '업무 상태를 변경하지 못했습니다.')
+      return
+    } finally {
+      movementLock.current.delete(key)
+      setMoving(new Set(movementLock.current))
+    }
     setFeedback(`‘${task.title}’ 이동 완료: ${status}`)
     if (view === 'board') {
       const position = matchingTasks.filter(entry => entry.task.status === status || entry.task === task).findIndex(entry => entry.task === task)
@@ -82,7 +102,7 @@ export function TaskView({ entries, project, update, onTaskLink }: {
   }, [touchDragging])
 
   function startDrag(event: PointerEvent<HTMLElement>, entry: TaskEntry) {
-    if (entry.task.author_id !== currentMemberId) return
+    if (!memberId || entry.task.author_id !== memberId || movementLock.current.has(taskKey(entry.project, entry.task))) return
     if (!event.isPrimary || event.button !== 0 || !(event.target instanceof Element) || event.target.closest('a, button')) return
     if (event.pointerType !== 'mouse' && !event.target.closest('.task-grip')) return
     event.preventDefault()
@@ -119,7 +139,9 @@ export function TaskView({ entries, project, update, onTaskLink }: {
   function item(entry: TaskEntry) {
     const { task, project: owner } = entry
     const board = view === 'board'
-    const canDrag = board && task.author_id === currentMemberId
+    const canEdit = Boolean(memberId && task.author_id === memberId)
+    const pendingMove = moving.has(taskKey(owner, task))
+    const canDrag = board && canEdit && !pendingMove
     const index = statuses.indexOf(task.status)
     const previous = statuses[index - 1]
     const next = statuses[index + 1]
@@ -137,10 +159,10 @@ export function TaskView({ entries, project, update, onTaskLink }: {
       </div>
       <span className="task-person text-preview">{assigneeNames(owner, task)}</span>
       <span className="task-date">{task.due ? <time dateTime={task.due}>{task.due.slice(5).replace('-', '.')}</time> : '기한 없음'}</span>
-      {task.author_id !== currentMemberId ? !board && <span className="task-status">{task.status}</span> : board ? <div className="board-move" role="group" aria-label={task.title + ' 상태 이동'}>
-        {previous && <button type="button" className="move-button" aria-label={`${task.title}: 이전 상태(${previous})로 이동`} onClick={() => changeTask(entry, previous)}><span className="move-arrow previous" aria-hidden="true" />{previous}</button>}
-        {next && <button type="button" className="move-button" aria-label={`${task.title}: 다음 상태(${next})로 이동`} onClick={() => changeTask(entry, next)}>{next}<span className="move-arrow next" aria-hidden="true" /></button>}
-      </div> : <select className="status task-status" data-status={task.status} aria-label={task.title + ' 상태'} value={task.status} onChange={event => changeTask(entry, event.target.value as Status)}>
+      {!canEdit ? !board && <span className="task-status">{task.status}</span> : board ? <div className="board-move" role="group" aria-label={task.title + ' 상태 이동'}>
+        {previous && <button type="button" className="move-button" disabled={pendingMove} aria-label={`${task.title}: 이전 상태(${previous})로 이동`} onClick={() => changeTask(entry, previous)}><span className="move-arrow previous" aria-hidden="true" />{previous}</button>}
+        {next && <button type="button" className="move-button" disabled={pendingMove} aria-label={`${task.title}: 다음 상태(${next})로 이동`} onClick={() => changeTask(entry, next)}>{next}<span className="move-arrow next" aria-hidden="true" /></button>}
+      </div> : <select className="status task-status" disabled={pendingMove} data-status={task.status} aria-label={task.title + ' 상태'} value={task.status} onChange={event => changeTask(entry, event.target.value as Status)}>
         {statuses.map(status => <option key={status}>{status}</option>)}
       </select>}
     </article>
@@ -167,7 +189,11 @@ export function TaskView({ entries, project, update, onTaskLink }: {
     </div>
     {view === "board" && <p className="board-hint">손잡이를 끌거나 카드의 이동 버튼을 누르세요.</p>}
     <p className="status-feedback" role="status">{feedback}</p>
-    {creating && project && <TaskEditor project={project} update={update} onClose={() => {
+    {creating && project && <TaskEditor project={project} onSaved={async () => {
+      setCreating(false)
+      try { await reload() } catch { setFeedback('업무를 저장했지만 화면을 새로 불러오지 못했습니다.') }
+      addButton.current?.focus()
+    }} onClose={() => {
       setCreating(false)
       addButton.current?.focus()
     }} />}
