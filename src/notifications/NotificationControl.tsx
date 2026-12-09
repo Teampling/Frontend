@@ -6,15 +6,7 @@ import type { Notification } from '../api/messaging'
 import { useLiveSocket } from '../chat/useLiveSocket'
 import { Empty } from '../shared/ui/Content'
 import { LoadingSkeleton } from '../shared/ui/LoadingSkeleton'
-
-function targetOf(item: Notification) {
-  if (!item.project_id) return undefined
-  const root = '#project/' + item.project_id
-  if (item.target_type === 1 && item.target_id) return root + '/work/' + item.target_id
-  if (item.target_type === 2 && item.target_id) return root + '/notices/' + item.target_id
-  if (item.target_type === 0) return root
-  return undefined
-}
+import { describeNotification } from './presentation'
 
 export function NotificationControl({ route }: { route: string }) {
   const { accessToken } = useAuth()
@@ -149,9 +141,13 @@ export function NotificationControl({ route }: { route: string }) {
         {showSkeleton && <LoadingSkeleton rows={3} label="알림을 불러오는 중이에요." />}
         {listLoaded && !error && !items.length && <Empty>알림이 없어요.</Empty>}
         {items.map(item => {
-          const target = targetOf(item)
+          const { label, subject, detail, target } = describeNotification(item)
           const className = 'notification-item summary-row' + (!item.is_read ? ' unread' : '')
-          const content = <><strong className="text-preview">{item.title}</strong>{item.detail && <small className="text-preview">{item.detail}</small>}</>
+          const content = <>
+            <strong>{label}</strong>
+            {subject && <span className="text-preview">{subject}</span>}
+            {detail && <small className="text-preview">{detail}</small>}
+          </>
           return target
             ? <a className={className} key={item.notification_id} href={target} onClick={event => void openNotice(event, item, target)}>{content}{!item.is_read && <small>읽지 않음</small>}</a>
             : <div className={className} key={item.notification_id}>{content}{!item.is_read && <button type="button" disabled={reading} onClick={() => void mark(item.notification_id)}>읽음 표시</button>}</div>
