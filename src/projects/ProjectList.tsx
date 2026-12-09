@@ -18,7 +18,7 @@ export function ProjectRows({ projects: source, limit, onOpen }: {
 }) {
   if (!source.length) return <Empty>참여 중인 프로젝트가 없어요.</Empty>
   return <div className="rows" tabIndex={-1} role="group" aria-label="프로젝트 목록">{source.slice(0, limit).map(item => <div className="project-row" key={item.id}>
-    <a id={'project-link-' + item.id} href={projectUrl(item)} onClick={onOpen}><strong className="text-preview">{item.name}</strong>{item.description && <small className="text-preview">{item.description}</small>}<small className="project-meta">팀원 {projectMembers(item).length}명{item.due && ' · 마감 ' + item.due}</small></a>
+    <a id={'project-link-' + item.id} href={projectUrl(item)} onClick={onOpen}><strong className="text-preview">{item.name}</strong>{item.description && <small className="text-preview">{item.description}</small>}<small className="project-meta">{item.member_records && '팀원 ' + projectMembers(item).length + '명'}{item.due && (item.member_records ? ' · ' : '') + '마감 ' + item.due}</small></a>
 
   </div>)}</div>
 }

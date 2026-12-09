@@ -5,6 +5,7 @@ import { countNotifications, listNotifications, readNotifications } from '../api
 import type { Notification } from '../api/messaging'
 import { useLiveSocket } from '../chat/useLiveSocket'
 import { Empty } from '../shared/ui/Content'
+import { LoadingSkeleton } from '../shared/ui/LoadingSkeleton'
 
 function targetOf(item: Notification) {
   if (!item.project_id) return undefined
@@ -23,6 +24,7 @@ export function NotificationControl({ route }: { route: string }) {
   const [total, setTotal] = useState(0)
   const [pages, setPages] = useState(1)
   const [loading, setLoading] = useState(false)
+  const [listLoaded, setListLoaded] = useState(false)
   const [error, setError] = useState('')
   const [reading, setReading] = useState(false)
   const panel = useRef<HTMLDivElement>(null)
@@ -31,6 +33,8 @@ export function NotificationControl({ route }: { route: string }) {
   const request = useRef<AbortController | null>(null)
   const activeRead = useRef(false)
 
+  const showSkeleton = open && !listLoaded && !items.length && !error
+
   const refresh = useCallback(async () => {
     request.current?.abort()
     const controller = new AbortController()
@@ -38,15 +42,17 @@ export function NotificationControl({ route }: { route: string }) {
     setLoading(true)
     setError('')
     try {
-      const [count, ...results] = await Promise.all([
-        countNotifications(controller.signal),
+      const [, ...results] = await Promise.all([
+        countNotifications(controller.signal).then(count => {
+          if (!controller.signal.aborted) setUnread(count.count)
+        }),
         ...Array.from({ length: open ? pages : 0 }, (_, index) => listNotifications(index + 1, controller.signal)),
       ])
       if (controller.signal.aborted) return
-      setUnread(count.count)
       if (open && results.length) {
         setItems([...new Map(results.flatMap(result => result.items).map(item => [item.notification_id, item])).values()])
         setTotal(results[0].total)
+        setListLoaded(true)
       }
     } catch (error) {
       if (!controller.signal.aborted) setError(error instanceof Error ? error.message : '알림을 불러오지 못했어요.')
@@ -139,9 +145,9 @@ export function NotificationControl({ route }: { route: string }) {
         {error && <button type="button" onClick={() => void refresh()}>다시 시도</button>}
       </div>
       {error && <p role="alert" className="status-feedback is-error">{error}</p>}
-      <div className="notification-list" tabIndex={0} role="region" aria-label="알림 목록" aria-busy={loading}>
-        {loading && !items.length && <p role="status">알림을 불러오는 중이에요.</p>}
-        {!loading && !error && !items.length && <Empty>알림이 없어요.</Empty>}
+      <div className="notification-list" tabIndex={0} role="region" aria-label="알림 목록" aria-busy={loading && !showSkeleton}>
+        {showSkeleton && <LoadingSkeleton rows={3} label="알림을 불러오는 중이에요." />}
+        {listLoaded && !error && !items.length && <Empty>알림이 없어요.</Empty>}
         {items.map(item => {
           const target = targetOf(item)
           const className = 'notification-item summary-row' + (!item.is_read ? ' unread' : '')

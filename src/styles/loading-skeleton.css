@@ -1,0 +1,95 @@
+.loading-skeleton {
+  min-inline-size: 0;
+  inline-size: 100%;
+}
+
+.loading-skeleton-status {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.loading-skeleton-shapes {
+  display: grid;
+  gap: .35rem;
+}
+
+.loading-skeleton-row {
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+  min-inline-size: 0;
+  min-block-size: 3.4rem;
+  padding: .55rem;
+  border-block-end: 1px solid var(--line, #cbc9ba);
+}
+
+.loading-skeleton-mark, .loading-skeleton-copy > span {
+  background: var(--line, #cbc9ba);
+  border-radius: .2rem;
+}
+
+.loading-skeleton-mark {
+  flex: none;
+  inline-size: 2rem;
+  block-size: 2rem;
+}
+
+.loading-skeleton-copy {
+  display: grid;
+  gap: .4rem;
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.loading-skeleton-copy > span {
+  inline-size: min(68%, 18rem);
+  block-size: .7rem;
+}
+
+.loading-skeleton-copy > span + span {
+  inline-size: min(43%, 12rem);
+  block-size: .5rem;
+}
+
+.loading-skeleton[data-variant="dashboard"] .loading-skeleton-row:first-child,
+.loading-skeleton[data-variant="board"] .loading-skeleton-row {
+  border: 1px solid var(--line, #cbc9ba);
+  border-block-start: 3px solid var(--line, #cbc9ba);
+}
+
+.loading-skeleton[data-variant="board"] .loading-skeleton-shapes {
+  grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr));
+}
+
+.loading-skeleton[data-variant="messages"] .loading-skeleton-row {
+  inline-size: 78%;
+  border: 0;
+}
+
+.loading-skeleton[data-variant="messages"] .loading-skeleton-row:nth-child(even) {
+  justify-self: end;
+  flex-direction: row-reverse;
+}
+
+.loading-skeleton[data-variant="messages"] .loading-skeleton-row:nth-child(even) .loading-skeleton-copy > span {
+  justify-self: end;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .loading-skeleton-shapes { animation: loading-skeleton-pulse 1.8s ease-in-out 2 alternate; }
+}
+
+@keyframes loading-skeleton-pulse {
+  from { opacity: 1; }
+  to { opacity: .62; }
+}
+
+@media (forced-colors: active) {
+  .loading-skeleton-mark, .loading-skeleton-copy > span {
+    border: 1px solid GrayText;
+  }
+}

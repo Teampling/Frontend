@@ -11,6 +11,7 @@ import { useListState } from '../shared/storage'
 import { Avatar } from '../shared/ui/Avatar'
 import { Empty, Heading } from '../shared/ui/Content'
 import { readFields } from '../shared/ui/FormFields'
+import { LoadingSkeleton } from '../shared/ui/LoadingSkeleton'
 import { SearchField, searchMatches } from '../shared/ui/ListControls'
 import { chatTime } from './model'
 import { RoomLink, roomPeer, roomTitle } from './RoomLists'
@@ -28,7 +29,8 @@ export function ChatView({ project, roomId, photo, onRoomLink }: {
   const [rooms, setRooms] = useState<ChatRoom[]>([])
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [roomsLoading, setRoomsLoading] = useState(true)
-  const [historyLoading, setHistoryLoading] = useState(false)
+  const [historyLoading, setHistoryLoading] = useState(Boolean(roomId))
+  const [historyLoaded, setHistoryLoaded] = useState(false)
   const [more, setMore] = useState(false)
   const [creating, setCreating] = useState(false)
   const [acting, setActing] = useState(false)
@@ -50,6 +52,7 @@ export function ChatView({ project, roomId, photo, onRoomLink }: {
   const lastRead = useRef<string | undefined>(undefined)
   const anchor = useRef<{ top: number; height: number } | undefined>(undefined)
   const room = rooms.find(item => item.id === roomId)
+  const showHistorySkeleton = historyLoading && !historyLoaded && !messages.length
   const roomPath = projectUrl(project, 'rooms')
   const peers = projectMembers(project).filter(item => item.id !== memberId)
 
@@ -83,6 +86,7 @@ export function ChatView({ project, roomId, photo, onRoomLink }: {
       if (offset && list) anchor.current = { top: list.scrollTop, height: list.scrollHeight }
       setMessages(current => mergeMessages(current, next))
       setMore(next.length === 50)
+      setHistoryLoaded(true)
     } catch (error) {
       if (!request.signal.aborted) setChatError(apiErrorMessage(error))
     } finally {
@@ -224,7 +228,7 @@ export function ChatView({ project, roomId, photo, onRoomLink }: {
     {roomsError && <div role="alert" className="status-feedback is-error">{roomsError} <button type="button" onClick={() => void refreshRooms()}>다시 시도</button></div>}
     {roomId && !room && !roomsLoading && !roomsError && <Empty>채팅방을 찾을 수 없어요. <a href={roomPath}>채팅방 목록</a></Empty>}
     <div className={'chat-layout' + (room ? ' in-room' : '')}>
-      <section className="room-list" aria-busy={roomsLoading}>
+      <section className="room-list">
         <Heading title="채팅방">{peers.length > 0 && <button type="button" aria-expanded={creating} onClick={() => setCreating(current => !current)}>{creating ? '닫기' : '1:1 채팅 열기'}</button>}</Heading>
         {creating && <form className="edit-form" onSubmit={event => {
           const id = readFields(event)('peer')
@@ -236,7 +240,7 @@ export function ChatView({ project, roomId, photo, onRoomLink }: {
         }}><label>대화 상대<select name="peer" required defaultValue=""><option value="" disabled>팀원 선택</option>{peers.map(peer => <option key={peer.id} value={peer.id}>{peer.username}</option>)}</select></label><button className="primary" disabled={acting}>대화 열기</button></form>}
         <SearchField label="채팅방 검색" placeholder="채팅방 또는 팀원 이름으로 찾기" value={query} onChange={setQuery} />
         <div className="room-links" role="region" tabIndex={matches.length ? 0 : undefined} aria-label="프로젝트 채팅방">
-          {roomsLoading && <p role="status">채팅방을 불러오는 중이에요.</p>}
+          {roomsLoading && !rooms.length && <LoadingSkeleton label="채팅방을 불러오는 중이에요." />}
           {!roomsLoading && !roomsError && !matches.length && <Empty>{query.trim() ? '검색 결과가 없어요.' : '채팅방이 없어요.'}</Empty>}
           {(['group', 'direct'] as const).map(type => {
             const group = matches.filter(item => item.type === type)
@@ -259,8 +263,8 @@ export function ChatView({ project, roomId, photo, onRoomLink }: {
             }}>삭제</button>}
           </div>
           {more && <div className="history-toolbar"><button type="button" disabled={historyLoading} onClick={() => void loadHistory(messages.length)}>이전 메시지 보기</button></div>}
-          <div className="messages" ref={messagesRef} tabIndex={0} aria-label="메시지 기록" aria-busy={historyLoading} aria-live="polite">
-            {historyLoading && !messages.length && <p role="status">메시지를 불러오는 중이에요.</p>}
+          <div className="messages" ref={messagesRef} tabIndex={0} aria-label="메시지 기록" aria-busy={historyLoading && !showHistorySkeleton} aria-live={showHistorySkeleton ? undefined : "polite"}>
+            {showHistorySkeleton && <LoadingSkeleton variant="messages" label="메시지를 불러오는 중이에요." />}
             {messages.map(message => {
               const own = message.sender_id === memberId
               const name = message.sender?.username ?? '알 수 없는 발신자'
@@ -269,7 +273,7 @@ export function ChatView({ project, roomId, photo, onRoomLink }: {
                 <div className="message-content"><small>{name} · <time dateTime={message.created_at}>{chatTime(message.created_at)}</time></small><p>{message.content}</p></div>
               </div>
             })}
-            {!historyLoading && !chatError && !messages.length && <Empty>아직 메시지가 없어요.</Empty>}
+            {(!historyLoading || historyLoaded) && !chatError && !messages.length && <Empty>아직 메시지가 없어요.</Empty>}
           </div>
           {chatError && <div role="alert" className="status-feedback is-error">{chatError} <button type="button" onClick={() => void loadHistory()}>다시 불러오기</button></div>}
           {Object.values(typing).some(Boolean) && <p className="muted text-preview" role="status">{Object.values(typing).filter(Boolean).join(', ')} 입력 중</p>}

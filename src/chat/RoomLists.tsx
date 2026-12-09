@@ -9,6 +9,7 @@ import { useListState } from '../shared/storage'
 import { Avatar } from '../shared/ui/Avatar'
 import { Empty } from '../shared/ui/Content'
 import { More, SearchField, searchMatches } from '../shared/ui/ListControls'
+import { LoadingSkeleton } from '../shared/ui/LoadingSkeleton'
 import { chatTime } from './model'
 
 export function roomPeer(room: ChatRoom, memberId: string) {
@@ -80,7 +81,7 @@ export function ChatDirectory({ projects, onOpen }: { projects: Project[]; onOpe
       setQuery(next)
       setLimit(15)
     }} />
-    {loading && <p role="status">채팅방을 불러오는 중이에요.</p>}
+    {loading && !records.length && <LoadingSkeleton label="채팅방을 불러오는 중이에요." />}
     {failed && <div role="alert">일부 채팅방을 불러오지 못했어요. <button type="button" onClick={() => setRetry(value => value + 1)}>다시 시도</button></div>}
     {results.slice(0, limit).map(({ project, room }) => <RoomLink key={room.id} project={project} room={room} directory onOpen={onOpen} />)}
     {!loading && !failed && !results.length && <Empty>{query.trim() ? '검색 결과가 없어요.' : '참여 중인 프로젝트 채팅이 없어요.'}</Empty>}
