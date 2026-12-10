@@ -2,10 +2,12 @@ import { useId, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { dateRangeReversed } from '../dates'
 
-export function FormPanel({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function FormPanel({ title, onClose, closeDisabled = false, children }: {
+  title: string; onClose: () => void; closeDisabled?: boolean; children: ReactNode
+}) {
   const headingId = useId()
   return <section className="form-panel" aria-labelledby={headingId}>
-    <div className="form-panel-heading"><h2 id={headingId}>{title}</h2><button className="form-close" type="button" onClick={onClose}>닫기</button></div>
+    <div className="form-panel-heading"><h2 id={headingId}>{title}</h2><button className="form-close" type="button" disabled={closeDisabled} onClick={onClose}>닫기</button></div>
     {children}
   </section>
 }

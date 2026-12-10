@@ -97,7 +97,7 @@
     width: min(24rem, calc(100vw - 2 * var(--gutter)));
     color: var(--ink);
   }
-  .page-heading h1 { font-size: clamp(1.65rem, 6vw, 2.05rem); }
+  .shell .page-heading h1 { font-size: clamp(1.65rem, 6vw, 2.05rem); }
   .priority-row { gap: .25rem .55rem; padding: .7rem .8rem; }
   .priority-row strong { font-size: 1rem; }
   .priority-meta { font-size: .82rem; }
@@ -137,11 +137,4 @@ details form { margin-top: .65rem; max-width: 32rem; }
 
 @media (forced-colors: active) {
   .mobile-nav a.active, .sidebar nav a.active, .pin-button[aria-pressed="true"] { outline: 2px solid Highlight; outline-offset: -2px; }
-}
-
-
-.logout-button { flex: none; white-space: nowrap; }
-@media (max-width: 390px) {
-  .logout-button { padding-inline: .45rem; }
-  .topbar-profile { max-width: 30vw; }
 }

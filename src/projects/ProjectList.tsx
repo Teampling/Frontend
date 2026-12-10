@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import { createProject } from '../api/projects'
 import { useApiAction } from '../api/useApiAction'
@@ -30,16 +30,30 @@ export function ProjectList({ projects, reload, onOpen, headingRef }: {
   const action = useApiAction()
   const memberId = useAuth().member?.id ?? ''
   const [projectForm, setProjectForm] = useState(false)
+  const addButton = useRef<HTMLButtonElement>(null)
+  const searchInput = useRef<HTMLInputElement>(null)
   const [projectLimit, setProjectLimit] = useListState('project-limit-' + memberId, 10)
   const [projectQuery, setProjectQuery] = useListState('project-query-' + memberId, '')
   const filteredProjects = projects.filter(item => searchMatches(projectQuery, item.name, item.description))
 
   const nextProject = filteredProjects[projectLimit]
+  function changeQuery(next: string) {
+    setProjectQuery(next)
+    setProjectLimit(10)
+  }
+
+  function closeForm() {
+    if (action.pending) return
+    setProjectForm(false)
+    addButton.current?.focus()
+  }
+
   return <>
     <PageHeading title="프로젝트" headingRef={headingRef}>
-      <button className="primary" onClick={() => setProjectForm(!projectForm)}>프로젝트 만들기</button>
+      <button type="button" ref={addButton} className="primary" aria-expanded={projectForm} disabled={action.pending}
+        onClick={() => projectForm ? closeForm() : setProjectForm(true)}>프로젝트 만들기</button>
     </PageHeading>
-    {projectForm && <FormPanel title="새 프로젝트" onClose={() => setProjectForm(false)}><form className="edit-form" onSubmit={event => {
+    {projectForm && <FormPanel title="새 프로젝트" onClose={closeForm} closeDisabled={action.pending}><form className="edit-form" onSubmit={event => {
       const field = readFields(event)
       if (dateRangeReversed(field('start'), field('due')) || !field('name')) return
       const name = field('name')
@@ -52,10 +66,14 @@ export function ProjectList({ projects, reload, onOpen, headingRef }: {
         location.hash = '#project/' + saved.id + '/overview'
         await reload()
       })
-    }}><label>프로젝트명<input name="name" required pattern=".*\S.*" title="공백 외의 내용을 입력하세요." /></label><label>소개<textarea name="description" /></label><DateRangeFields required /><div className="actions form-footer"><button className="primary" disabled={action.pending}>{action.pending ? '만드는 중' : '만들기'}</button></div></form></FormPanel>}
-    <p className="status-feedback is-error" role="status">{action.error}</p>
-    <SearchField label="프로젝트 검색" placeholder="프로젝트명 또는 소개로 찾기" value={projectQuery} onChange={next => { setProjectQuery(next); setProjectLimit(10) }} />
-    {filteredProjects.length ? <ProjectRows projects={filteredProjects} limit={projectLimit} onOpen={onOpen} /> : <Empty>{projectQuery.trim() ? '검색 결과가 없어요.' : '참여 중인 프로젝트가 없어요.'}</Empty>}
+    }}><label>프로젝트명<input autoFocus name="name" required pattern=".*\S.*" title="공백 외의 내용을 입력하세요." /></label><label>소개<textarea name="description" /></label><DateRangeFields required /><p className="status-feedback is-error" role="status">{action.error}</p><div className="actions form-footer"><button className="primary" disabled={action.pending}>{action.pending ? '만드는 중' : '만들기'}</button></div></form></FormPanel>}
+    {projects.length > 0 ? <>
+      <SearchField inputRef={searchInput} label="프로젝트 검색" placeholder="프로젝트명 또는 소개로 찾기" value={projectQuery} onChange={changeQuery} />
+      {filteredProjects.length ? <ProjectRows projects={filteredProjects} limit={projectLimit} onOpen={onOpen} /> : <div className="project-empty">
+        <p role="status">검색 결과가 없어요.</p>
+        <button type="button" onClick={() => { changeQuery(''); searchInput.current?.focus() }}>검색 초기화</button>
+      </div>}
+    </> : !projectForm && <Empty>참여 중인 프로젝트가 없어요. 프로젝트를 만들고 팀원을 초대해 보세요.</Empty>}
     {filteredProjects.length > 10 && <More shown={projectLimit} total={filteredProjects.length} label="프로젝트" nextId={nextProject && 'project-link-' + nextProject.id} onMore={() => setProjectLimit(limit => limit + 10)} />}
   </>
 }

@@ -120,14 +120,19 @@ small, .muted { color: var(--muted); font-size: .875rem; }
   border-bottom: 1px solid var(--line);
 }
 .desktop-location { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .875rem; color: var(--muted); }
+.desktop-location:hover { text-decoration: underline; }
+.skip-link { position: fixed; inset: .5rem auto auto .5rem; z-index: 10; transform: translateY(-150%); }
+.skip-link:focus { transform: none; }
 .heading a, .task-back { color: var(--accent); font-size: .875rem; font-weight: 700; }
 .mobile-brand, .mobile-nav, .mobile-back { display: none; }
 html { scroll-padding-top: 4.4rem; }
 main { max-width: 90rem; margin-inline: auto; padding: clamp(1.75rem, 4.5vw, 4rem) var(--gutter) 4rem; }
+.shell main { padding-block-start: clamp(1.2rem, 2.6vw, 2.45rem); }
 .page-heading, .heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .65rem 1rem; }
-.page-heading { margin-bottom: clamp(1.45rem, 3vw, 2.6rem); padding-bottom: 1.05rem; border-bottom: 2px solid var(--petrol); }
+.page-heading { margin-bottom: clamp(1rem, 2vw, 1.65rem); }
 .page-heading > div { min-width: 0; }
 .page-heading h1 { overflow-wrap: anywhere; }
+.shell .page-heading h1 { font-size: clamp(1.65rem, 3vw, 2.25rem); line-height: 1.2; letter-spacing: -.045em; text-wrap: wrap; }
 .page-heading p { color: var(--muted); margin-top: .7rem; overflow-wrap: anywhere; }
 .heading { margin-bottom: .65rem; }
 .heading a:hover, .task-back:hover { text-decoration: underline; }
