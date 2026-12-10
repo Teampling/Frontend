@@ -1,5 +1,21 @@
 .task-list .task, .table-head { display: grid; grid-template-columns: minmax(0, 1fr) 7rem 6rem 6rem; gap: .65rem; align-items: center; padding: .65rem .65rem; border-bottom: 1px solid var(--line); }
 .table-head { color: var(--muted); background: var(--subtle); font-size: .875rem; }
+.task-toolbar.my-task-toolbar { align-items: center; column-gap: .6rem; }
+.my-task-toolbar .task-search { flex-basis: 13rem; }
+.my-task-toolbar .task-search > label { position: absolute; overflow: hidden; width: 1px; height: 1px; clip-path: inset(50%); white-space: nowrap; }
+.my-task-toolbar .task-controls { gap: .4rem; }
+.task-controls .task-summary { white-space: nowrap; }
+.my-task-list .task, .my-task-list .table-head { padding-block: .35rem; }
+.my-task-list .table-head { background: transparent; }
+.my-task-list .task-status { font-size: .875rem; }
+.my-task-list .task-date { font-variant-numeric: tabular-nums; }
+.task-date:is([data-deadline="overdue"], [data-deadline="today"]) { color: var(--brick); font-weight: 650; }
+.task-no-results { display: flex; align-items: center; flex-wrap: wrap; gap: .2rem .65rem; padding-block: .55rem; }
+.task-no-results .empty { margin: 0; padding-block: .2rem; }
+@media (max-width: 720px) {
+  .task-toolbar.my-task-toolbar .task-search { flex-basis: 100%; }
+  .my-task-toolbar .task-summary { margin-inline-start: auto; }
+}
 .task-title { min-width: 0; overflow-wrap: anywhere; font-weight: 650; }
 .task-title small { font-weight: 400; }
 .text-button { border: 0; background: transparent; color: inherit; font: inherit; text-align: left; padding: 0; overflow-wrap: anywhere; }

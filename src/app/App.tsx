@@ -135,7 +135,7 @@ function Workspace({ member }: { member: Account }) {
     (selected ? detailData.loading : projectList.loading)
   const workLoading = workspaceWork && ready && work.loading && !workData
 
-  return <AppShell active={selected ? 'projects' : visiblePage} route={route} title={title} name={name} photo={photo} project={selected}>
+  return <AppShell active={selected ? 'projects' : visiblePage} route={route} name={name} photo={photo} project={selected}>
     {(visiblePage !== 'projects' || !ready) && <PageHeading title={title} description={taskDetail ? undefined : selected?.description} headingRef={heading} />}
     {needsProjects && !ready && projectList.loading &&
       <LoadingSkeleton variant={visiblePage === 'home' ? 'dashboard' : 'list'} label="프로젝트를 불러오는 중이에요." />}
