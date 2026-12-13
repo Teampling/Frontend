@@ -6,9 +6,10 @@ import type { Notification } from '../api/messaging'
 import { useLiveSocket } from '../chat/useLiveSocket'
 import { Empty } from '../shared/ui/Content'
 import { LoadingSkeleton } from '../shared/ui/LoadingSkeleton'
-import { describeNotification } from './presentation'
+import type { Project } from '../data'
+import { describeNotification, groupAlerts, openAlert, trackRead } from './presentation'
 
-export function NotificationControl({ route }: { route: string }) {
+export function NotificationControl({ route, projects = [] }: { route: string; projects?: Project[] }) {
   const { accessToken } = useAuth()
   const [open, setOpen] = useState(route === '#notifications')
   const [items, setItems] = useState<Notification[]>([])
@@ -23,7 +24,19 @@ export function NotificationControl({ route }: { route: string }) {
   const trigger = useRef<HTMLButtonElement>(null)
   const closeButton = useRef<HTMLButtonElement>(null)
   const request = useRef<AbortController | null>(null)
-  const activeRead = useRef(false)
+  const activeReads = useRef(new Set<string>())
+  const [failed, setFailed] = useState<string[]>([])
+  const [revision, setRevision] = useState(0)
+  const [unreadOnly, setUnreadOnly] = useState(false)
+  const retryTimers = useRef(new Map<string, number>())
+  const mounted = useRef(false)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+      retryTimers.current.forEach(timer => window.clearTimeout(timer))
+    }
+  }, [])
 
   const showSkeleton = open && !listLoaded && !items.length && !error
 
@@ -34,12 +47,14 @@ export function NotificationControl({ route }: { route: string }) {
     setLoading(true)
     setError('')
     try {
-      const [, ...results] = await Promise.all([
-        countNotifications(controller.signal).then(count => {
-          if (!controller.signal.aborted) setUnread(count.count)
-        }),
-        ...Array.from({ length: open ? pages : 0 }, (_, index) => listNotifications(index + 1, controller.signal)),
-      ])
+      // A slow or failed badge request must not block opening notifications.
+      void countNotifications(controller.signal).then(count => {
+        if (!controller.signal.aborted) setUnread(count.count)
+      }).catch(() => {
+        if (!controller.signal.aborted) setError('안 읽은 알림 수를 불러오지 못했어요.')
+      })
+      const results = await Promise.all(Array.from({ length: open ? pages : 0 }, (_, index) =>
+        listNotifications(index + 1, controller.signal, unreadOnly)))
       if (controller.signal.aborted) return
       if (open && results.length) {
         setItems([...new Map(results.flatMap(result => result.items).map(item => [item.notification_id, item])).values()])
@@ -51,7 +66,7 @@ export function NotificationControl({ route }: { route: string }) {
     } finally {
       if (!controller.signal.aborted) setLoading(false)
     }
-  }, [open, pages])
+  }, [open, pages, unreadOnly, revision])
 
   useLiveSocket('/notifications/ws', accessToken, () => void refresh(), () => void refresh())
   useEffect(() => {
@@ -85,32 +100,52 @@ export function NotificationControl({ route }: { route: string }) {
     }
   }, [open])
 
-  async function mark(id?: string) {
-    if (activeRead.current) return false
-    activeRead.current = true
+  function mark(id: string, retry = true) {
     setReading(true)
-    setError('')
-    try {
-      await readNotifications(id)
-      setItems(current => current.map(item => !id || item.notification_id === id ? { ...item, is_read: true } : item))
-      void refresh()
-      return true
-    } catch (error) {
-      setError(error instanceof Error ? error.message : '읽음 상태를 변경하지 못했어요.')
-      return false
-    } finally {
-      activeRead.current = false
-      setReading(false)
-    }
+    return trackRead(id, activeReads.current, () => readNotifications(id || undefined), (key, failure) => {
+      if (!mounted.current) return
+      setReading(activeReads.current.size > 0)
+      window.clearTimeout(retryTimers.current.get(key))
+      retryTimers.current.delete(key)
+      if (failure) {
+        setFailed(current => [...new Set([...current, key])])
+        // Never automatically repeat a bulk write: newer arrivals may be unread.
+        if (key && retry) retryTimers.current.set(key, window.setTimeout(() => void mark(key, false), 3500))
+        return
+      }
+      setFailed(current => key ? current.filter(value => value !== key) : [])
+      request.current?.abort()
+      setItems(current => current.map(item => !key || item.notification_id === key ? { ...item, is_read: true } : item))
+      // Refresh using the current panel/filter, never decrement a possibly stale count locally.
+      setRevision(value => value + 1)
+    })
   }
 
-  async function openNotice(event: MouseEvent<HTMLAnchorElement>, item: Notification, href: string) {
+  function openNotice(event: MouseEvent<HTMLAnchorElement>, item: Notification, href: string) {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
     event.preventDefault()
-    if (!item.is_read && !await mark(item.notification_id)) return
     setOpen(false)
-    if (route === href) trigger.current?.focus()
-    else location.hash = href
+    void openAlert(href, target => {
+      if (route === target) trigger.current?.focus()
+      else location.hash = target
+    }, () => item.is_read ? Promise.resolve() : mark(item.notification_id))
+  }
+
+  function row(item: Notification) {
+    const { label, subject, detail, target, source } = describeNotification(item, projects)
+    const className = 'notification-item summary-row' + (!item.is_read ? ' unread' : '')
+    const date = item.created_at && new Date(item.created_at)
+    const content = <>
+      <small className="alert-origin">{source && source !== subject && <b>{source}</b>}
+        {date && Number.isFinite(date.getTime()) && <time dateTime={item.created_at}>{date.toLocaleString('ko-KR', { dateStyle: 'short', timeStyle: 'short' })}</time>}
+      </small>
+      <strong>{label}</strong>
+      {subject && <span className="text-preview">{subject}</span>}
+      {detail && <small className="text-preview">{detail}</small>}
+    </>
+    return target
+      ? <a className={className} key={item.notification_id} href={target} onClick={event => openNotice(event, item, target)}>{content}{!item.is_read && <small>안 읽음</small>}</a>
+      : <div className={className} key={item.notification_id}>{content}{!item.is_read && <button type="button" disabled={reading} onClick={() => void mark(item.notification_id)}>읽음 표시</button>}</div>
   }
 
   return <div className="notification-control" ref={panel} onBlur={event => {
@@ -133,25 +168,28 @@ export function NotificationControl({ route }: { route: string }) {
         }}>닫기</button>
       </div>
       <div className="toolbar">
-        <button type="button" disabled={!unread || reading} onClick={() => void mark()}>모두 읽음</button>
-        {error && <button type="button" onClick={() => void refresh()}>다시 시도</button>}
+        {[false, true].map(only => <button key={String(only)} type="button" aria-pressed={only === unreadOnly} onClick={() => {
+          if (only === unreadOnly) return
+          setListLoaded(false)
+          setItems([])
+          setTotal(0)
+          setPages(1)
+          setUnreadOnly(only)
+        }}>{only ? '안 읽음' : '전체'}</button>)}
+        <button type="button" disabled={!unread || reading} onClick={() => void mark('')}>모두 읽음</button>
       </div>
-      {error && <p role="alert" className="status-feedback is-error">{error}</p>}
       <div className="notification-list" tabIndex={0} role="region" aria-label="알림 목록" aria-busy={loading && !showSkeleton}>
         {showSkeleton && <LoadingSkeleton rows={3} label="알림을 불러오는 중이에요." />}
-        {listLoaded && !error && !items.length && <Empty>알림이 없어요.</Empty>}
-        {items.map(item => {
-          const { label, subject, detail, target } = describeNotification(item)
-          const className = 'notification-item summary-row' + (!item.is_read ? ' unread' : '')
-          const content = <>
-            <strong>{label}</strong>
-            {subject && <span className="text-preview">{subject}</span>}
-            {detail && <small className="text-preview">{detail}</small>}
-          </>
-          return target
-            ? <a className={className} key={item.notification_id} href={target} onClick={event => void openNotice(event, item, target)}>{content}{!item.is_read && <small>읽지 않음</small>}</a>
-            : <div className={className} key={item.notification_id}>{content}{!item.is_read && <button type="button" disabled={reading} onClick={() => void mark(item.notification_id)}>읽음 표시</button>}</div>
-        })}
+        {error && <p role="alert" className="status-feedback is-error">{error} <button type="button" onClick={() => void refresh()}>다시 시도</button></p>}
+        {failed.length > 0 && <p role="status" className="status-feedback is-error">읽음 처리를 완료하지 못했어요. <button type="button" disabled={reading}
+          onClick={() => failed.forEach(id => void mark(id, false))}>읽음 다시 시도</button></p>}
+        {listLoaded && !error && !items.length && <Empty>{unreadOnly ? '안 읽은 알림이 없어요.' : '알림이 없어요.'}</Empty>}
+        {groupAlerts(items.filter(item => !unreadOnly || !item.is_read)).map(([first, ...rest]) =>
+          <div key={first.notification_id} className="alert-group">
+            {row(first)}
+            {rest.length > 0 && <details><summary>같은 할 일의 이전 알림 {rest.length}건 · 안 읽음 {rest.filter(item => !item.is_read).length}건</summary>
+              {rest.map(row)}</details>}
+          </div>)}
       </div>
       {items.length < total && <button type="button" disabled={loading} onClick={() => setPages(current => current + 1)}>알림 더 보기</button>}
     </section>}

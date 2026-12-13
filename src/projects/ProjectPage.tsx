@@ -1,3 +1,8 @@
+import { useEffect } from 'react'
+import { ProjectCover } from './ProjectCover'
+import { TaskThumbnail } from '../tasks/TaskThumbnail'
+import { SmartText } from '../shared/ui/SmartText'
+import { teamDay } from '../tasks/taskDates'
 import { useAuth } from '../app/AuthProvider'
 import type { Project } from '../data'
 import { ChatView } from '../chat/ChatView'
@@ -13,10 +18,10 @@ import { TaskView } from '../tasks/TaskView'
 import { ProjectMembers } from './ProjectMembers'
 import { ProjectSettings } from './ProjectSettings'
 
-const projectTabs = [['overview', '개요'], ['notices', '공지'], ['work', '할 일'], ['rooms', '채팅'], ['members', '팀원']] as const
+const projectTabs = [['overview', '개요'], ['work', '할 일'], ['notices', '공지'], ['resources', '자료'], ['rooms', '채팅'], ['members', '팀원']] as const
 
 function ProjectOverview({ project, onOpen }: { project: Project; onOpen: RouteLinkClick }) {
-  const { attention, upcoming } = prioritizeDeadlines(project.tasks, task => task)
+  const { attention, upcoming } = prioritizeDeadlines(project.tasks, task => task, new Date(teamDay() + 'T12:00:00'))
   const groups = [
     { key: 'attention', label: '기한이 지났거나 오늘 마감', rows: previewAttention(attention, 3) },
     { key: 'upcoming', label: '다가오는 마감', rows: upcoming.slice(0, attention.length ? 2 : 3) },
@@ -33,7 +38,7 @@ function ProjectOverview({ project, onOpen }: { project: Project; onOpen: RouteL
               <a className="deadline-row" data-deadline={deadline.kind} id={taskLinkId(project, task)} href={taskUrl(project, task)} onClick={onOpen}>
                 <span className="deadline-content">
                   <strong className="text-preview">{task.title}</strong>
-                  <small className="text-preview">{assigneeNames(project, task)} · {task.status}</small>
+                  <small className="text-preview">{assigneeNames(project, task)} · {task.status === '할 일' ? '시작 전' : task.status}</small>
                 </span>
                 <time dateTime={task.due} title={task.due}>{deadline.label}</time>
                 <span className="deadline-arrow" aria-hidden="true" />
@@ -49,30 +54,67 @@ function ProjectOverview({ project, onOpen }: { project: Project; onOpen: RouteL
   </div>
 }
 
-export function ProjectPage({ project, tab, detail, photo, onOpen, returnTo, reload }: {
+type Resource = { data?: unknown; loading: boolean; error: string; refresh: () => Promise<void> }
+
+function Issue({ source, label }: { source: Resource; label: string }) {
+  if (source.error) return <p className="status-feedback is-error" role="alert">{label} · {source.error} <button onClick={() => void source.refresh().catch(() => {})}>다시 시도</button></p>
+  return source.loading && !source.data ? <p role="status">{label} 불러오는 중…</p> : null
+}
+
+export function ProjectPage({ project, tab, detail, photo, onOpen, returnTo, reload, tasks, members, notices, refreshProjects }: {
   project: Project; tab: string; detail?: string; returnTo?: string; photo: string; reload: () => Promise<void>; onOpen: RouteLinkClick
+  tasks: Resource; members: Resource; notices: Resource; refreshProjects: () => Promise<void>
 }) {
   const { member } = useAuth()
   const isLeader = Boolean(member && project.leader_id === member.id)
-
+  const filter = detail?.startsWith('member-') ? detail.slice(7) : undefined
+  const inspect = tab === 'work' && detail && !filter
+  const workRoute = projectUrl(project, 'work')
+  const memberRoute = workRoute + '/member-'
+  const fromWork = returnTo === workRoute || returnTo?.startsWith(memberRoute)
+  const collectionFilter = inspect ? returnTo?.startsWith(memberRoute) ? returnTo.slice(memberRoute.length) : undefined : filter
+  const compact = !!inspect || (tab === 'rooms' && !!detail)
+  const files = project.tasks.filter(task => task.attachment_count || task.preview_id)
+  useEffect(() => {
+    if (!inspect) return
+    function exit(event: KeyboardEvent) {
+      if (event.key !== 'Escape' || event.isComposing || event.defaultPrevented || document.querySelector('dialog[open], .st-editor')) return
+      location.hash = returnTo ?? workRoute
+    }
+    window.addEventListener('keydown', exit)
+    return () => window.removeEventListener('keydown', exit)
+  }, [inspect, returnTo, workRoute])
   return <>
-    <div className="project-nav">
-      <nav className="tabs project-tabs" aria-label="프로젝트 메뉴">
-        {projectTabs.map(([key, label]) => <a key={key} href={projectUrl(project, key)} aria-current={tab === key ? 'page' : undefined}>{label}</a>)}
-      </nav>
-      {isLeader && <a className="project-settings-link" href={projectUrl(project, 'settings')} aria-label="프로젝트 설정" aria-current={tab === 'settings' ? 'page' : undefined}>설정</a>}
-    </div>
-    <div key={project.id + '/' + tab}>
-      {tab === 'overview' && <ProjectOverview project={project} onOpen={onOpen} />}
-      {tab === 'work' && (detail
-        ? <TaskDetail key={detail} project={project} taskId={detail} reload={reload} returnTo={returnTo} />
-        : <TaskView entries={project.tasks.map(task => ({ task, project }))} project={project} reload={reload} onTaskLink={onOpen} />)}
+    <ProjectCover project={project} refresh={refreshProjects} compact={compact} />
+    <nav className="project-links" aria-label="프로젝트 메뉴">
+      {projectTabs.map(([key, label]) => <a key={key} href={projectUrl(project, key)} aria-current={tab === key ? 'page' : undefined}>{label}</a>)}
+    </nav>
+    <div key={project.id + '/' + tab} className="project-space" data-tab={tab}>
+      <Issue source={members} label="팀원" /><Issue source={tasks} label="할 일" /><Issue source={notices} label="공지" />
+      {tab === 'overview' && <>
+        {project.description && <p className="project-intro"><SmartText text={project.description} /></p>}
+        <ProjectOverview project={project} onOpen={onOpen} />
+      </>}
+      {tab === 'work' && tasks.data != null && <div className={inspect && fromWork ? 'inspect-work' : undefined}>
+        {(!inspect || fromWork) && <nav aria-label="할 일 목록">
+          <TaskView entries={project.tasks.map(task => ({ task, project }))} project={project}
+            memberFilter={collectionFilter} reload={reload} onTaskLink={onOpen} />
+        </nav>}
+        {inspect && <TaskDetail key={detail} project={project} taskId={detail} reload={reload} returnTo={returnTo} />}
+      </div>}
+      {tab === 'resources' && tasks.data != null && <section><Heading title="할 일에 첨부된 자료" />
+        {!files.length && <Empty>할 일에 파일을 첨부하면 여기서도 볼 수 있어요.</Empty>}
+        {files.map(t => <a key={t.id} id={'file-' + t.id} className="desk-task" onClick={onOpen} href={taskUrl(project, t)}>
+          {t.preview_id && <TaskThumbnail projectId={project.id} workId={t.id} attachmentId={t.preview_id} />}
+          <span>{t.title}<small>파일 {t.attachment_count}개 · {t.review_status === 'approved' ? '검토 완료' : '결과물 보기'}</small></span>
+        </a>)}
+      </section>}
       {tab === 'settings' && !isLeader && <Empty>프로젝트 설정은 팀장만 열 수 있어요. <a href={projectUrl(project, 'members')}>팀원 보기</a></Empty>}
       {tab !== 'settings' && !projectTabs.some(([key]) => key === tab) && <Empty>프로젝트 메뉴를 찾을 수 없어요. <a href={projectUrl(project)}>프로젝트 개요</a></Empty>}
-      {tab === 'notices' && <NoticeView key={detail ?? "notice-list"} onOpen={onOpen} project={project} selected={detail} returnTo={returnTo} reload={reload} />}
-      {tab === 'rooms' && <ChatView key={detail ?? "room-list"} onRoomLink={onOpen} photo={photo} project={project} roomId={detail} />}
-      {tab === 'members' && <ProjectMembers project={project} photo={photo} reload={reload} />}
-      {tab === 'settings' && isLeader && <ProjectSettings project={project} reload={reload} />}
+      {tab === 'notices' && notices.data != null && <NoticeView key={detail ?? 'notice-list'} onOpen={onOpen} project={project} selected={detail} returnTo={returnTo} reload={reload} />}
+      {tab === 'rooms' && <ChatView key={detail ?? 'room-list'} onRoomLink={onOpen} photo={photo} project={project} roomId={detail} returnTo={returnTo} reload={reload} />}
+      {tab === 'members' && members.data != null && <ProjectMembers project={project} photo={photo} reload={reload} />}
+      {tab === 'settings' && isLeader && members.data != null && <ProjectSettings project={project} reload={reload} />}
     </div>
   </>
 }

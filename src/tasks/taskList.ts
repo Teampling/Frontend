@@ -1,11 +1,16 @@
 import type { Task } from '../data'
 
-export type TaskRelation = 'all' | 'assigned' | 'authored'
+export type TaskRelation = 'all' | 'assigned' | 'authored' | 'delegated' | 'unassigned'
 
 export function matchesTaskRelation(task: Pick<Task, 'assignee_ids' | 'author_id'>, relation: TaskRelation, memberId?: string) {
   if (relation === 'all') return true
   if (!memberId) return false
-  return relation === 'assigned' ? Boolean(task.assignee_ids?.includes(memberId)) : task.author_id === memberId
+  const assigned = Boolean(task.assignee_ids?.includes(memberId))
+  if (relation === 'assigned') return assigned
+  if (task.author_id !== memberId) return false
+  if (relation === 'authored') return true
+  if (relation === 'unassigned') return !task.assignee_ids?.length
+  return !assigned && Boolean(task.assignee_ids?.length)
 }
 
 export function orderMyTasks<T extends { task: Pick<Task, 'due' | 'status'> }>(entries: readonly T[]) {

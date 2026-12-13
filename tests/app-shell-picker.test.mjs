@@ -1,0 +1,53 @@
+import assert from 'node:assert/strict'
+import { createRequire } from 'node:module'
+import test from 'node:test'
+import { build } from 'esbuild'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+
+const projects = [
+  { id: 'other', name: 'Studio Other' },
+  { id: 'older', name: 'Studio Older' },
+  { id: 'pinned', name: 'Research', favorite: true },
+  { id: 'newest', name: 'Studio Newest' },
+  { id: 'pinned-recent', name: 'Studio Favorite', favorite: true },
+]
+const recent = ['removed', 'newest', 'pinned-recent', 'older']
+const { outputFiles } = await build({
+  entryPoints: ['src/app/AppShell.tsx'],
+  bundle: true, write: false, jsx: 'automatic', platform: 'node', format: 'cjs', packages: 'external',
+  define: { 'import.meta.env': '{}' }, loader: { '.css': 'empty' },
+  plugins: [{ name: 'session-fixture', setup(builder) {
+    builder.onResolve({ filter: /AuthProvider$/ }, () => ({ path: 'session', namespace: 'fixture' }))
+    builder.onLoad({ filter: /.*/, namespace: 'fixture' }, () => ({
+      contents: 'export const useAuth = () => ({ member: { id: "picker-member" } })',
+    }))
+  } }],
+})
+const module = { exports: {} }
+new Function('require', 'module', outputFiles[0].text)(createRequire(import.meta.url), module)
+const { AppShell, groupProjectMatches } = module.exports
+
+test('picker lists each team once and uses the signed-in member’s recent order', () => {
+  const previous = globalThis.localStorage
+  globalThis.localStorage = {
+    getItem: key => key === 'teampling-recent-picker-member' ? JSON.stringify(recent) : null,
+  }
+  try {
+    const html = renderToStaticMarkup(createElement(AppShell, { projects, route: 'home', name: 'Member' }))
+    const dialog = html.match(/<dialog\b.*?<\/dialog>/s)[0]
+    assert.match(dialog, /고정 프로젝트.*최근 프로젝트.*다른 프로젝트/s)
+    assert.deepEqual([...dialog.matchAll(/href="#project\/([^/]+)\/work"/g)].map(match => match[1]),
+      ['pinned-recent', 'pinned', 'newest', 'older', 'other'])
+  } finally {
+    globalThis.localStorage = previous
+  }
+})
+
+test('search filters within ranked groups and omits empty groups', () => {
+  assert.deepEqual(groupProjectMatches(projects, recent, '  STUDIO  ').map(group => group.projects.map(project => project.id)),
+    [['pinned-recent'], ['newest', 'older'], ['other']])
+  assert.deepEqual(groupProjectMatches(projects, recent, 'missing'), [])
+  assert.deepEqual(groupProjectMatches(projects, null, 'newest').map(group => group.projects.map(project => project.id)),
+    [['newest']])
+})

@@ -12,11 +12,16 @@ export function localId() {
   return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-')
 }
 export type Member = { id: string; username: string; email?: string; profile_url?: string }
-export type Task = { id: string; title: string; assignee?: string; assignee_ids?: string[]; author_id?: string; detail?: string; start_date?: string; end_date?: string; due: string; status: Status; state?: (typeof workStates)[Status] }
-export type Notice = { id: string; title: string; body?: string; detail?: string; pinned?: boolean; created_at?: string }
+export type Task = {
+  review_status?: 'none' | 'requested' | 'changes' | 'approved'
+  reviewer_id?: string | null; comment_count?: number; attachment_count?: number; preview_id?: string | null
+  checklist_done?: number; checklist_total?: number; all_day?: boolean; source_message_id?: string | null
+  id: string; title: string; assignee?: string; assignee_ids?: string[]; author_id?: string; detail?: string; start_date?: string; end_date?: string; due: string; status: Status; state?: (typeof workStates)[Status] }
+export type Notice = { id: string; content_revision?: number; title: string; body?: string; detail?: string; pinned?: boolean; updated_at?: string; requires_ack?: boolean; acknowledged?: boolean; created_at?: string }
 export type Message = { id: string; author?: string; body?: string; sender_id?: string; content?: string; created_at?: string }
 export type Room = { id: string; name: string | null; messages: Message[]; type?: 'group' | 'direct' | 'legacy'; member_ids?: string[]; last_read_message_id?: string }
 export type Project = {
+  banner?: string | null
   id: string; name: string; description: string; due: string; favorite: boolean
   scaleDemoVersion?: number; start_date?: string; end_date?: string; detail?: string; leader_id?: string; members: string[]; member_records?: Member[]; invitations: string[]; invitation_records?: Invitation[]; tasks: Task[]; notices: Notice[]; rooms: Room[]
   longNoticeDemoAdded?: boolean

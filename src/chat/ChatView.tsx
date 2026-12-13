@@ -13,7 +13,10 @@ import { Empty, Heading } from '../shared/ui/Content'
 import { readFields } from '../shared/ui/FormFields'
 import { LoadingSkeleton } from '../shared/ui/LoadingSkeleton'
 import { SearchField, searchMatches } from '../shared/ui/ListControls'
-import { chatTime } from './model'
+import { SmartText } from '../shared/ui/SmartText'
+import { TaskEditor } from '../tasks/TaskEditor'
+import { HistorySearch } from './HistorySearch'
+import { chatOrigin, messageTask, sendOnEnter } from './actions'
 import { RoomLink, roomPeer, roomTitle } from './RoomLists'
 import { useLiveSocket } from './useLiveSocket'
 
@@ -21,8 +24,8 @@ function mergeMessages(...lists: ChatMessage[][]) {
   return [...new Map(lists.flat().map(item => [item.id, item])).values()].sort((a, b) => a.created_at.localeCompare(b.created_at))
 }
 
-export function ChatView({ project, roomId, photo, onRoomLink }: {
-  project: Project; roomId?: string; photo: string; onRoomLink: RouteLinkClick
+export function ChatView({ project, roomId, photo, onRoomLink, returnTo, reload }: {
+  project: Project; roomId?: string; photo: string; onRoomLink: RouteLinkClick; returnTo?: string; reload?: () => Promise<void>
 }) {
   const { member, accessToken } = useAuth()
   const memberId = member?.id ?? ''
@@ -42,7 +45,11 @@ export function ChatView({ project, roomId, photo, onRoomLink }: {
   const [draft, setDraft] = useListState('chat-draft-' + memberId + '/' + (roomId ?? ''), '')
   const [query, setQuery] = useListState('chat-query-' + memberId + '/' + project.id, '')
   const messagesRef = useRef<HTMLDivElement>(null)
-  const composer = useRef<HTMLInputElement>(null)
+  const [searching, setSearching] = useState(false)
+  const [source, setSource] = useState<ChatMessage>()
+  const composing = useRef(false)
+  const searchButton = useRef<HTMLButtonElement>(null)
+  const taskButton = useRef<HTMLButtonElement | null>(null)
   const roomRequest = useRef<AbortController | null>(null)
   const historyRequest = useRef<AbortController | null>(null)
   const pending = useRef<{ text: string; timer: number } | null>(null)
@@ -53,7 +60,11 @@ export function ChatView({ project, roomId, photo, onRoomLink }: {
   const anchor = useRef<{ top: number; height: number } | undefined>(undefined)
   const room = rooms.find(item => item.id === roomId)
   const showHistorySkeleton = historyLoading && !historyLoaded && !messages.length
-  const roomPath = projectUrl(project, 'rooms')
+  const roomPath = chatOrigin(project, returnTo)
+  const backLabel = roomPath === '#chat' ? '전체 채팅' : '채팅방 목록'
+  const taskSeed = room && source ? messageTask(project, room, source)?.initial : undefined
+  const title = room && roomTitle(room, memberId)
+  const historyActive = !searching && !taskSeed
   const peers = projectMembers(project).filter(item => item.id !== memberId)
 
   const refreshRooms = useCallback(async () => {
@@ -124,22 +135,22 @@ export function ChatView({ project, roomId, photo, onRoomLink }: {
 
   useLayoutEffect(() => {
     const list = messagesRef.current
-    if (!list) return
+    if (!list || !historyActive) return
     const position = anchor.current
     list.scrollTop = position ? position.top + list.scrollHeight - position.height : list.scrollHeight
     anchor.current = undefined
-  }, [messages, room?.id])
+  }, [messages, room?.id, historyActive])
 
   const latest = messages.at(-1)?.id
   const unreadCount = room?.unread_count
   useEffect(() => {
-    if (!roomId || !latest || !unreadCount || lastRead.current === latest) return
+    if (!historyActive || !roomId || !latest || !unreadCount || lastRead.current === latest) return
     lastRead.current = latest
     void markRoomRead(roomId, latest).then(refreshRooms).catch(error => {
       if (lastRead.current === latest) lastRead.current = undefined
       setChatError(apiErrorMessage(error))
     })
-  }, [roomId, latest, unreadCount, refreshRooms])
+  }, [roomId, latest, unreadCount, refreshRooms, historyActive])
 
   const socket = useLiveSocket('/chat/ws/projects/' + project.id, accessToken, event => {
     if (event.type === 'room_created') {
@@ -222,12 +233,41 @@ export function ChatView({ project, roomId, photo, onRoomLink }: {
     }
   }
 
+  function closeTask() {
+    setSource(undefined)
+    requestAnimationFrame(() => taskButton.current?.focus())
+  }
+
+  function renderMessage(message: ChatMessage) {
+    if (!room || message.chat_room_id !== room.id) return null
+    const own = message.sender_id === memberId
+    const name = message.sender?.username || '알 수 없는 발신자'
+    const task = messageTask(project, room, message)
+    return <div className={'message' + (own ? ' own' : '')} key={message.id}>
+      <Avatar name={name} src={own ? photo : message.sender?.profile_url ?? undefined} />
+      <div className="message-content">
+        <small>{name} · <time dateTime={message.created_at}>{new Date(message.created_at).toLocaleString('ko-KR', { dateStyle: 'short', timeStyle: 'short' })}</time></small>
+        <p><SmartText text={message.content} /></p>
+        {task?.href ? <a className="message-task" id={'linked-task-' + message.id} href={task.href} onClick={onRoomLink}>연결된 할 일 보기</a>
+          : task?.initial && <button className="message-task" type="button" onClick={event => {
+            taskButton.current = event.currentTarget
+            setSource(message)
+          }}>할 일로 만들기</button>}
+      </div>
+    </div>
+  }
+
   const matches = rooms.filter(item => searchMatches(query, roomTitle(item, memberId)))
   return <>
-    <a className="task-back" href="#chat">전체 채팅으로 돌아가기</a>
+    {taskSeed && <TaskEditor project={project} initial={taskSeed} onClose={closeTask} onSaved={async () => {
+      closeTask()
+      try { await reload?.() }
+      catch { setChatError('할 일은 저장했지만 목록을 새로 불러오지 못했어요. 새로고침해 주세요.') }
+    }} />}
+    {!taskSeed && <a className="task-back" href={roomId ? roomPath : '#chat'}>← {roomId ? backLabel : '전체 채팅'}</a>}
     {roomsError && <div role="alert" className="status-feedback is-error">{roomsError} <button type="button" onClick={() => void refreshRooms()}>다시 시도</button></div>}
     {roomId && !room && !roomsLoading && !roomsError && <Empty>채팅방을 찾을 수 없어요. <a href={roomPath}>채팅방 목록</a></Empty>}
-    <div className={'chat-layout' + (room ? ' in-room' : '')}>
+    <div hidden={Boolean(taskSeed)} className={'chat-layout' + (room && !taskSeed ? ' in-room' : '')}>
       <section className="room-list">
         <Heading title="채팅방">{peers.length > 0 && <button type="button" aria-expanded={creating} onClick={() => setCreating(current => !current)}>{creating ? '닫기' : '1:1 채팅 열기'}</button>}</Heading>
         {creating && <form className="edit-form" onSubmit={event => {
@@ -251,10 +291,11 @@ export function ChatView({ project, roomId, photo, onRoomLink }: {
       </section>
       <section className="conversation">
         {room ? <>
-          <a className="mobile-back" href={roomPath}>채팅방 목록</a>
+          <a className="mobile-back" href={roomPath}>← {backLabel}</a>
           <div className="conversation-heading">
             <Avatar name={roomTitle(room, memberId)} src={roomPeer(room, memberId)?.profile_url ?? undefined} group={room.type === 'group'} />
-            <div><h2 className="text-preview">{roomTitle(room, memberId)}</h2><small>참여자 {room.members.length}명{Object.values(online).some(Boolean) && ' · 대화 보는 중'}</small></div>
+            <div><h2 className="text-preview">{title === project.name && room.type === 'group' ? '전체 대화' : title}</h2><small>참여자 {room.members.length}명{Object.values(online).some(Boolean) && ' · 대화 보는 중'}</small></div>
+            <button type="button" className="message-search-toggle" ref={searchButton} aria-expanded={searching} aria-label="대화 내용 검색" onClick={() => setSearching(!searching)}>검색</button>
             {room.type === 'direct' && <button type="button" disabled={acting} onClick={() => {
               if (window.confirm('이 1:1 채팅방을 삭제할까요?')) void run(async () => {
                 await deleteDirectRoom(room.id)
@@ -262,17 +303,14 @@ export function ChatView({ project, roomId, photo, onRoomLink }: {
               })
             }}>삭제</button>}
           </div>
+          {searching ? <HistorySearch roomId={room.id} renderMessage={renderMessage} close={() => {
+            setSearching(false)
+            searchButton.current?.focus()
+          }} /> : <>
           {more && <div className="history-toolbar"><button type="button" disabled={historyLoading} onClick={() => void loadHistory(messages.length)}>이전 메시지 보기</button></div>}
           <div className="messages" ref={messagesRef} tabIndex={0} aria-label="메시지 기록" aria-busy={historyLoading && !showHistorySkeleton} aria-live={showHistorySkeleton ? undefined : "polite"}>
             {showHistorySkeleton && <LoadingSkeleton variant="messages" label="메시지를 불러오는 중이에요." />}
-            {messages.map(message => {
-              const own = message.sender_id === memberId
-              const name = message.sender?.username ?? '알 수 없는 발신자'
-              return <div className={'message' + (own ? ' own' : '')} key={message.id}>
-                <Avatar name={name} src={own ? photo : message.sender?.profile_url ?? undefined} />
-                <div className="message-content"><small>{name} · <time dateTime={message.created_at}>{chatTime(message.created_at)}</time></small><p>{message.content}</p></div>
-              </div>
-            })}
+            {messages.map(renderMessage)}
             {(!historyLoading || historyLoaded) && !chatError && !messages.length && <Empty>아직 메시지가 없어요.</Empty>}
           </div>
           {chatError && <div role="alert" className="status-feedback is-error">{chatError} <button type="button" onClick={() => void loadHistory()}>다시 불러오기</button></div>}
@@ -282,7 +320,7 @@ export function ChatView({ project, roomId, photo, onRoomLink }: {
             : '채팅에 연결하는 중이에요. 연결되면 보낼 수 있어요.'}</p>}
           <form className="composer" onSubmit={event => {
             const text = readFields(event)('content')
-            if (!text || pending.current || !socket.send({ type: 'message', room_id: room.id, content: text })) return
+            if (composing.current || !text || pending.current || !socket.send({ type: 'message', room_id: room.id, content: text })) return
             stopTyping()
             setWaiting(true)
             setChatError('')
@@ -292,8 +330,18 @@ export function ChatView({ project, roomId, photo, onRoomLink }: {
               setChatError('전송 확인을 받지 못했어요. 이력을 다시 불러온 뒤 재시도해 주세요.')
               void loadHistory()
             }, 12000) }
-          }}><input ref={composer} name="content" value={draft} onBlur={stopTyping} onChange={event => updateDraft(event.target.value)}
-            enterKeyHint="send" placeholder="메시지 입력" aria-label="메시지" required /><button className="primary" disabled={waiting || socket.connection !== 'ready'}>{waiting ? '보내는 중' : '보내기'}</button></form>
+          }}><textarea name="content" rows={2} value={draft} onChange={event => updateDraft(event.target.value)}
+            onBlur={() => { composing.current = false; stopTyping() }}
+            onCompositionStart={() => { composing.current = true }} onCompositionEnd={() => { composing.current = false }}
+            onKeyDown={event => {
+              if (composing.current || !sendOnEnter(event.nativeEvent)) return
+              event.preventDefault()
+              event.currentTarget.form?.requestSubmit()
+            }}
+            placeholder="메시지 입력 · Shift+Enter 줄바꿈" aria-label="메시지" required />
+            <button className="primary" disabled={waiting || socket.connection !== 'ready' || !draft.trim()}>{waiting ? '보내는 중' : '보내기'}</button>
+          </form>
+          </>}
         </> : !roomId && <Empty>대화할 채팅방을 선택하세요.</Empty>}
       </section>
     </div>

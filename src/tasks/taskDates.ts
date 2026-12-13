@@ -1,0 +1,54 @@
+import type { Task } from '../data'
+import { deadlineInfo } from '../shared/deadlines'
+
+const kst = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' })
+
+export function teamDay(value: string | Date = new Date()) {
+  if (typeof value === 'string' && value.length === 10) return value
+  return kst.format(new Date(value))
+}
+export function shiftDay(key: string, offset: number) {
+  const date = new Date(key + 'T00:00:00Z')
+  date.setUTCDate(date.getUTCDate() + offset)
+  return date.toISOString().slice(0, 10)
+}
+
+const kstTime = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+
+export function teamTime(value: string) {
+  return kstTime.format(new Date(value))
+}
+
+export function timedEnd(task: Pick<Task, 'all_day' | 'end_date'>) {
+  const end = task.end_date
+  return !task.all_day && end?.includes('T') && Number.isFinite(Date.parse(end)) ? end : undefined
+}
+
+export function taskDeadline(task: Pick<Task, 'due' | 'status' | 'all_day' | 'end_date'>, now = new Date()) {
+  if (task.status === '완료') return null
+  const info = deadlineInfo(task.due, new Date(teamDay(now) + 'T12:00:00'))
+  const end = timedEnd(task)
+  if (info?.kind === 'today' && end && Date.parse(end) < now.getTime()) {
+    return { ...info, kind: 'overdue' as const, label: '마감 지남' }
+  }
+  return info
+}
+
+const kstClock = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+})
+
+export type TimedPlan = { start: string; due: string; startTime?: string; dueTime?: string }
+
+function changedTime(day: string, time: string | undefined, original: string) {
+  const clock = kstClock.format(new Date(original))
+  const sameTime = !time || time === clock.slice(0, 5)
+  if (day === teamDay(original) && sameTime) return undefined
+  return day + 'T' + (sameTime ? clock : time + ':00') + '+09:00'
+}
+
+export function timedDateChanges(task: Pick<Task, 'start_date' | 'due' | 'end_date'> & { start_at?: string }, plan: TimedPlan) {
+  const start = task.start_at && changedTime(plan.start, plan.startTime, task.start_at)
+  const end = task.end_date && changedTime(plan.due, plan.dueTime, task.end_date)
+  return { ...(start && { start_date: start }), ...(end && { end_date: end }) }
+}

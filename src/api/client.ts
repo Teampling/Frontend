@@ -55,7 +55,7 @@ export function jsonRequest(method: string, data?: unknown): RequestInit {
 async function send(path: string, init?: RequestInit, token?: string) {
   if (!path.startsWith('/') || path.startsWith('//')) throw new Error('Invalid API path')
   const headers = new Headers(init?.headers)
-  headers.set('Accept', 'application/json')
+  if (!headers.has('Accept')) headers.set('Accept', 'application/json')
   if (token) headers.set('Authorization', 'Bearer ' + token)
   try {
     return await fetch('/api' + path, { ...init, headers })
@@ -105,7 +105,7 @@ function refreshSession(previous: SessionTokens): Promise<SessionTokens> {
   return promise
 }
 
-export async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
+async function authorizedResponse(path: string, init?: RequestInit) {
   const generation = sessionGeneration
   const previous = anonymousPaths.has(path) ? null : session
   let response = await send(path, init, previous?.access_token)
@@ -116,17 +116,29 @@ export async function apiRequest<T>(path: string, init?: RequestInit): Promise<T
     if (response.status === 401 && session === renewed) replaceSession(null)
   }
   if (previous && generation !== sessionGeneration && response.status !== 401) throw new ApiError('세션이 변경되었습니다.', 401)
-  return decode<T>(response)
+  return response
 }
 
-export async function apiList<T>(path: string): Promise<T[]> {
+export async function apiBlob(path: string): Promise<Blob> {
+  const response = await authorizedResponse(path, { headers: { Accept: '*/*' }, cache: 'no-store' })
+  if (!response.ok) return decode<never>(response)
+  return response.blob()
+}
+
+export async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
+  return decode<T>(await authorizedResponse(path, init))
+}
+
+export async function apiList<T>(path: string, options?: { size?: number; onPage?: (items: T[]) => void; signal?: AbortSignal }): Promise<T[]> {
   const items: T[] = []
   for (let page = 1; ; page++) {
     const result = await apiRequest<{ items: T[]; total: number }>(
-      path + (path.includes('?') ? '&' : '?') + new URLSearchParams({ page: String(page), size: '100' }),
+      path + (path.includes('?') ? '&' : '?') + new URLSearchParams({ page: String(page), size: String(options?.size ?? 100) }),
+      options?.signal ? { signal: options.signal } : undefined,
     )
     items.push(...result.items)
     if (!result.items.length || items.length >= result.total) return items
+    options?.onPage?.(items.slice())
   }
 }
 

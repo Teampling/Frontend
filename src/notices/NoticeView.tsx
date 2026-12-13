@@ -1,5 +1,7 @@
 import { useRef, useState } from 'react'
-import { deleteNotice, saveNotice } from '../api/notices'
+import { SmartText } from '../shared/ui/SmartText'
+import { acknowledge, remind, deleteNotice, saveNotice } from '../api/notices'
+import { ApiError } from '../api/client'
 import { useAuth } from '../app/AuthProvider'
 import type { Project } from '../data'
 import { projectUrl } from '../shared/navigation'
@@ -12,7 +14,7 @@ import { More } from '../shared/ui/ListControls'
 export function NoticeView({ project, selected, reload, onOpen, returnTo }: { project: Project; selected?: string; returnTo?: string; reload: () => Promise<void>; onOpen: RouteLinkClick }) {
   const memberId = useAuth().member?.id
   const [editorOpen, setEditorOpen] = useListState('notice-editing-' + memberId + '/' + project.id + '/' + (selected ?? 'new'), false)
-  const [draft, setDraft] = useListState<{ title?: string; detail?: string }>('notice-draft-' + memberId + '/' + project.id + '/' + (selected ?? 'new'), {})
+  const [draft, setDraft] = useListState<{ title?: string; detail?: string; pinned?: boolean; requires_ack?: boolean }>('notice-draft-' + memberId + '/' + project.id + '/' + (selected ?? 'new'), {})
   const [saveError, setSaveError] = useState('')
   const submitting = useRef(false)
   const [pending, setPending] = useState(false)
@@ -30,27 +32,39 @@ export function NoticeView({ project, selected, reload, onOpen, returnTo }: { pr
   }
 
   const [noticeLimit, setNoticeLimit] = useListState('notices-' + project.id, 10)
-  const notices = project.notices
+  const [search, setSearch] = useListState('notice-query-' + memberId + '/' + project.id, '')
+  const [message, setMessage] = useState('')
+  const notices = project.notices.filter(n => selected || n.title.toLowerCase().includes(search.trim().toLowerCase()))
+    .sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned))
   const selectedNotice = notices.find(notice => notice.id === selected)
   const isLeader = Boolean(memberId && project.leader_id === memberId)
   const editor = editorOpen && isLeader ? (selected ? selectedNotice : 'new') : undefined
   const shown = notices.slice(0, noticeLimit)
   const nextNotice = notices[noticeLimit]
   const listUrl = projectUrl(project, 'notices')
-  async function mutate(request: () => Promise<unknown>, afterSave?: () => void) {
+  async function mutate(request: () => Promise<unknown>, afterSave?: () => void, preserveDraft = false) {
     if (submitting.current) return
     submitting.current = true
+    setMessage('')
     setPending(true)
     setSaveError('')
     let saved = false
     try {
       await request()
       saved = true
-      setDraft({})
-      closeEditor()
+      if (!preserveDraft) { setDraft({}); closeEditor() }
       await reload()
       afterSave?.()
     } catch (error) {
+      if (error instanceof ApiError && error.status === 409 && error.code === 'NOTICE_CHANGED') {
+        try {
+          await reload()
+          setMessage('공지 내용이 바뀌었어요. 새 내용을 읽고 다시 확인해 주세요.')
+        } catch {
+          setSaveError('공지 내용이 바뀌었지만 새로 불러오지 못했어요. 다시 시도해 주세요.')
+        }
+        return
+      }
       setSaveError(saved ? '변경을 저장했지만 공지를 새로 불러오지 못했습니다.' :
         error instanceof Error ? error.message : '공지를 저장하지 못했습니다.')
     } finally {
@@ -61,10 +75,13 @@ export function NoticeView({ project, selected, reload, onOpen, returnTo }: { pr
 
   return <>
     {selected ? <a className="task-back" href={returnTo ?? listUrl}>{returnTo === '#home' ? '← 홈' : returnTo?.endsWith('/overview') ? '← 프로젝트 개요' : '← 공지 목록'}</a> : <Heading title="공지">{isLeader && <button ref={editorTrigger} className="primary" onClick={event => openEditor(event.currentTarget)}>공지 작성</button>}</Heading>}
-    {editor && <FormPanel title={editor === 'new' ? '새 공지' : '공지 수정'} onClose={closeEditor}>
+    {!selected && project.notices.length > 0 && <input className="notice-query" type="search" aria-label="공지 제목 검색" placeholder="공지 제목 검색" value={search}
+      onChange={e => { setSearch(e.target.value); setNoticeLimit(10) }} />}
+    {message && <p role="status">{message}</p>}
+    {editor && <FormPanel closeDisabled={pending} title={editor === 'new' ? '새 공지' : '공지 수정'} onClose={closeEditor}>
       <form className="edit-form" onChange={event => {
         const form = new FormData(event.currentTarget)
-        setDraft({ title: String(form.get('title') ?? ''), detail: String(form.get('detail') ?? '') })
+        setDraft({ title: String(form.get('title') ?? ''), detail: String(form.get('detail') ?? ''), pinned: form.has('pinned'), requires_ack: form.has('requires_ack') })
       }} onSubmit={event => {
         const field = readFields(event)
         if (!field('detail')) {
@@ -74,20 +91,33 @@ export function NoticeView({ project, selected, reload, onOpen, returnTo }: { pr
           return
         }
         void mutate(
-          () => saveNotice(project.id, { title: field('title'), detail: field('detail') }, editor === 'new' ? undefined : editor.id),
+          () => saveNotice(project.id, { title: field('title'), detail: field('detail'), pinned: !!field('pinned'), requires_ack: !!field('requires_ack') }, editor === 'new' ? undefined : editor.id),
         )
       }}>
         <p className="muted">작성 중인 내용은 이 탭의 초안으로 유지됩니다.</p>
         <label>제목<input name="title" autoFocus required pattern=".*\S.*" title="공백 외의 내용을 입력하세요." defaultValue={draft.title ?? (editor === 'new' ? '' : editor.title)} /></label>
         <label>내용<textarea name="detail" required onInput={event => event.currentTarget.setCustomValidity('')} defaultValue={draft.detail ?? (editor === 'new' ? '' : editor.detail)} /></label>
+        <div className="notice-options">
+          <label><input type="checkbox" name="pinned" defaultChecked={draft.pinned ?? (editor !== 'new' && editor.pinned)} />상단 고정</label>
+          <label><input type="checkbox" name="requires_ack" defaultChecked={draft.requires_ack ?? (editor !== 'new' && editor.requires_ack)} />팀원 확인 필요</label>
+        </div>
         <div className="actions form-footer"><button className="primary" disabled={pending}>저장</button></div>
       </form>
     </FormPanel>}
     {saveError && <p className="status-feedback is-error" role="status">{saveError}</p>}
     {selected ? selectedNotice ? <article className="notice notice-detail">
       <h2>{selectedNotice.title}</h2>
-      <p>{selectedNotice.detail}</p>
-      {isLeader && <div className="actions">
+      <NoticeMeta item={selectedNotice} />
+      <p><SmartText text={selectedNotice.detail ?? ''} /></p>
+      {!editor && selectedNotice.requires_ack && <div className="actions">
+        {!selectedNotice.acknowledged && <button disabled={pending} className="primary" onClick={() => void mutate(
+          () => acknowledge(project.id, selectedNotice), undefined, true)}>확인했어요</button>}
+        {isLeader && <button disabled={pending} onClick={() => void mutate(async () => {
+          const { count } = await remind(project.id, selectedNotice.id)
+          setMessage(count ? `미확인 팀원 ${count}명에게 알림을 요청했어요.` : '모두 확인했어요.')
+        }, undefined, true)}>미확인 팀원에게 다시 알리기</button>}
+      </div>}
+      {isLeader && !editor && <div className="actions">
         <button ref={editorTrigger} onClick={event => openEditor(event.currentTarget)}>수정</button>
         <button disabled={pending} onClick={() => {
           if (!window.confirm('이 공지를 삭제할까요?')) return
@@ -95,13 +125,23 @@ export function NoticeView({ project, selected, reload, onOpen, returnTo }: { pr
         }}>삭제</button>
       </div>}
     </article> : <Empty>공지를 찾을 수 없어요.</Empty> : <>
-      {!notices.length && <Empty>등록된 공지가 없어요.</Empty>}
+      {!notices.length && <Empty>{search ? '검색 결과가 없어요.' : '등록된 공지가 없어요.'}</Empty>}
       {shown.map(notice => <a className="summary-row" id={'notice-row-' + notice.id} key={notice.id}
         href={projectUrl(project, 'notices/' + notice.id)} onClick={onOpen}>
+        <NoticeMeta item={notice} />
         <strong className="text-preview">{notice.title}</strong>
         <small className="text-preview">{notice.detail}</small>
       </a>)}
       {notices.length > 10 && <More shown={shown.length} total={notices.length} label="공지" nextId={nextNotice && 'notice-row-' + nextNotice.id} onMore={() => setNoticeLimit(limit => limit + 10)} />}
     </>}
   </>
+}
+function NoticeMeta({ item }: { item: Project['notices'][number] }) {
+  const changed = item.updated_at && item.updated_at !== item.created_at
+  const time = item.updated_at || item.created_at
+  return <span className="notice-meta">
+    {item.pinned && <b>고정</b>}
+    {item.requires_ack && <b>{item.acknowledged ? '확인 완료' : '확인 필요'}</b>}
+    {time && <time dateTime={time}>{new Date(time).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', dateStyle: 'short', timeStyle: 'short' })}{changed && ' 수정'}</time>}
+  </span>
 }

@@ -1,0 +1,88 @@
+/* Project directory, shared artwork selector and team management */
+.team-directory, .studio-settings, .studio-team, .team-invitation {
+  min-inline-size: 0; overflow-wrap: anywhere; word-break: keep-all;
+}
+.team-directory .page-heading, .studio-team > .heading { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; }
+.team-directory .list-search { max-width: 32rem; margin-block: 1rem 1.5rem; }
+.team-directory .form-panel, .studio-settings.project-settings { max-inline-size: 50rem; margin-inline: auto; }
+.team-cta, .team-tools a, .team-tools button, .team-more summary, .team-pin {
+  display: inline-flex; align-items: center; justify-content: center; gap: .4rem;
+  min-height: 2.6rem; font-size: .89rem; font-weight: 600; border-radius: .6rem; cursor: pointer;
+}
+a.team-cta { color: #fff; background: #202126; padding: .55rem 1rem; }
+a.team-cta:hover { color: #fff; background: #393b42; }
+.team-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); gap: 1.25rem; }
+.team-cards > p { grid-column: 1/-1; }
+.team-card { position: relative; min-width: 0; border-radius: 1rem; background: #fff; box-shadow: 0 1px 3px #14151b0b; }
+.team-card > a { display: grid; gap: .5rem; padding-bottom: 1.2rem; border-radius: inherit; }
+.team-card > a:hover { box-shadow: 0 4px 16px #14151b12; color: inherit; }
+.team-art { display: block; position: relative; overflow: hidden; isolation: isolate; background: #202126; }
+.team-art .studio-banner { position: absolute; inset: 0; }
+.team-card .team-art { aspect-ratio: 3.2; border-radius: 1rem 1rem 0 0; margin-bottom: .65rem; }
+.team-card strong { margin-inline: 1.2rem 3.4rem; font-size: 1.14rem; line-height: 1.5; font-weight: 730; letter-spacing: -.03em; }
+.team-meta { display: flex; align-items: center; gap: .65rem; margin-inline: 1.2rem; color: #656870; font-size: .84rem; }
+.team-meta b { padding: .15rem .46rem; border-radius: .32rem; background: #f4f4f6; color: #43454c; font-weight: 600; }
+.team-card .team-pin { position: absolute; right: .65rem; bottom: 2.6rem; width: 2.65rem; padding: 0; border: 0; background: transparent; color: #737680; }
+.team-card .team-pin:hover { background: #f5f5f7; }
+.team-pin[aria-pressed=true] svg { color: #eb5025; fill: currentColor; }
+.team-picker { min-width: 0; border: 0; padding: 0; margin: .4rem 0 1rem; }
+.team-picker legend { padding: 0; font-size: .92rem; font-weight: 650; }
+.team-picker legend small { display: inline-block; color: #666971; font-weight: 450; margin-left: .4rem; }
+.team-picker > div { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .8rem; margin-top: .75rem; }
+.team-picker div label { display: grid; grid-template-columns: 1fr; min-width: 0; gap: .45rem; text-align: center; cursor: pointer; font-weight: 550; font-size: .84rem; }
+.team-picker .team-art { border-radius: .55rem; aspect-ratio: 2.8; }
+.team-picker label:has(input:checked) .team-art { outline: 2px solid #ed5227; outline-offset: 2px; }
+.team-picker input[type=radio] { width: 1rem; height: 1rem; min-height: 0; accent-color: #d64018; vertical-align: middle; margin: 0 .18rem 0 0; }
+.studio-team, .team-invitation, .studio-settings > section, .team-directory .form-panel {
+  padding: clamp(1rem, 2.7vw, 2rem); border-radius: 1rem; background: #fff;
+}
+.studio-settings.project-settings > .project-section + .project-section { border: 0; }
+.studio-settings p, .team-invites p { color: #62646b; font-size: .9rem; line-height: 1.65; margin-block: .55rem; }
+.studio-settings p a, .team-invitation a:not(.team-cta) { text-decoration: underline; text-underline-offset: .2rem; }
+.studio-settings .team-danger { background: #fff4f0; border-radius: .75rem; padding: 1rem; margin-top: .8rem; }
+.team-danger input { display: block; margin-block: .75rem; }
+.studio-settings .form-delete:not(:disabled), .team-more button, .studio-team .is-error, .studio-settings .is-error { color: #b42318; }
+.studio-settings .team-danger .form-delete:not(:disabled) { color: #fff; background: #b42318; border-color: #b42318; }
+.team-invitation { max-width: 34rem; margin: 1.6rem auto; }
+.team-invitation h2 { font-size: 1.6rem; margin: 0; }
+.team-invitation dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .8rem 1.4rem; margin-block: 1.5rem; }
+.team-invitation dt, .team-identity small { color: #686b74; }
+.team-invitation dd, .team-invites h3, .studio-team ul { margin: 0; }
+.team-invitation .actions, .team-danger .actions { display: flex; flex-wrap: wrap; gap: .7rem; align-items: center; }
+.studio-team ul { padding: 0; list-style: none; }
+.team-line, .team-tools { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; min-width: 0; }
+.team-line { justify-content: space-between; padding-block: .85rem; }
+li.team-line { border-top: 1px solid #ededf0; }
+.team-identity { display: grid; flex: 1 1 10rem; gap: .18rem; min-width: 0; }
+.team-identity strong { font-weight: 640; }
+.team-tools { gap: .25rem; }
+.team-tools a, .team-tools button, .team-more summary, .team-invites .team-line > button:not(.primary) {
+  background: transparent; padding-inline: .7rem; border: none; font-size: .86rem;
+}
+.team-tools .primary { background: #202126; color: #fff; }
+.team-tools button:disabled { color: #73767e; background: #f6f6f8; cursor: default; }
+.team-tools a:hover, .team-tools button:not(:disabled,.primary):hover, .team-more summary:hover, .team-more[open] summary { background: #f5f5f7; }
+.team-tools .primary:hover { background: #393b42; }
+.team-more { position: relative; }
+.team-more summary { list-style: none; }
+.team-more summary::-webkit-details-marker { display: none; }
+.team-more button { position: absolute; z-index: 3; top: 100%; right: 0; width: max-content; background: white; box-shadow: 0 3px 16px #14151b26; padding-inline: 1rem; }
+.team-invites { margin-block: .5rem 1rem; padding: .25rem 1rem; background: #f7f7f8; border-radius: .8rem; }
+.team-invites h3 { font-size: 1rem; }
+.team-invites > .team-line { padding-block: .25rem; }
+.team-invites summary { font-size: .88rem; padding-block: .75rem; cursor: pointer; }
+.team-search { padding-top: .8rem; }
+.team-search .team-tools { gap: .5rem; }
+.team-search input { flex: 1 1 14rem; width: auto; min-width: 0; background: white; }
+@media (max-width: 640px) {
+  .team-picker > div { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .team-line > .team-tools { flex-basis: 100%; justify-content: flex-end; }
+  .team-line { gap: .45rem; }
+  .team-tools a, .team-tools button, .team-more summary { padding-inline: .5rem; min-height: 2.75rem; }
+  .team-search input { flex-basis: 100%; }
+  .team-invites { padding-inline: .65rem; }
+  .team-invitation dl { grid-template-columns: 1fr; gap: .25rem; }
+  .team-invitation dd { margin-bottom: .6rem; }
+  .team-person > .team-identity { flex-basis: 6rem; }
+  .studio-settings .form-date-range, .team-directory .form-date-range { grid-template-columns: minmax(0, 1fr); }
+}

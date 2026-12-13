@@ -1,264 +1,180 @@
-import { useEffect, useRef, useState } from 'react'
-import type { PointerEvent } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { changeWorkStatus } from '../api/work'
 import { useAuth } from '../app/AuthProvider'
-import { statuses } from '../data'
-import type { Project, Status } from '../data'
-import { deadlineInfo } from '../shared/deadlines'
-import type { RouteLinkClick } from '../shared/navigation'
-import { useListState, useStored } from '../shared/storage'
-import { Empty, Heading } from '../shared/ui/Content'
+import { statuses, type Project, type Status } from '../data'
+import { projectUrl, type RouteLinkClick } from '../shared/navigation'
+import { useListState } from '../shared/storage'
+import { Icon } from '../shared/ui/Icon'
 import { More, SearchField, searchMatches } from '../shared/ui/ListControls'
-import { assigneeNames, taskKey, taskLinkId, taskUrl } from './model'
-import type { TaskEntry } from './model'
+import { assigneeNames, canMove, laneOf, lanes, memberLabel, statusLabel, taskKey, taskLinkId, type Lane, type TaskEntry } from './model'
 import { TaskCalendar } from './TaskCalendar'
+import { TaskCard } from './TaskCard'
 import { TaskEditor } from './TaskEditor'
-import { matchesTaskRelation, orderMyTasks } from './taskList'
-import type { TaskRelation } from './taskList'
+import { matchesTaskRelation, orderMyTasks, type TaskRelation } from './taskList'
 
-export function TaskView({ entries, project, reload, onTaskLink }: {
-  entries: TaskEntry[]; project?: Project; reload: () => Promise<void>; onTaskLink: RouteLinkClick
-}) {
+type Props = {
+  entries: TaskEntry[]; project?: Project; reload: () => Promise<void>; onTaskLink: RouteLinkClick; memberFilter?: string
+}
+const views = { board: '보드', list: '목록', cal: '달력' } as const
+type View = keyof typeof views
+const relations = { all: '전체', assigned: '내가 맡은 일', delegated: '부탁한 일', unassigned: '담당 지정 필요' } as const
+type Filters = { query: string; status: string; relation: Exclude<TaskRelation, 'authored'>; member: string }
+const clear: Filters = { query: '', status: '', relation: 'all', member: '' }
+
+export function TaskView(props: Props) {
   const memberId = useAuth().member?.id
-  const movementLock = useRef(new Set<string>())
-  const [moving, setMoving] = useState(new Set<string>())
-  const [view, setView] = useStored<'list' | 'board' | 'schedule'>('task-view', 'list')
-  const scope = 'tasks-' + memberId + '/' + (project?.id ?? 'mine')
-  const [relation, setRelation] = useListState<TaskRelation>(scope + '-relation', 'all')
-  const [statusFilter, setStatusFilter] = useListState(scope + '-status', '전체')
-  const [taskQuery, setTaskQuery] = useListState(scope + '-query', '')
-  const [taskLimit, setTaskLimit] = useListState(scope + '-limit', 15)
-  const [columnLimits, setColumnLimits] = useListState<Partial<Record<Status, number>>>(scope + '-columns', {})
-  const [creating, setCreating] = useListState(scope + '-creating', false)
-  const [dragging, setDragging] = useState<{ entry: TaskEntry; x: number; y: number } | null>(null)
-  const pointerDrag = useRef<{ id: number; entry: TaskEntry; x: number; y: number; moved: boolean; pointerType: string } | null>(null)
-  const boardElement = useRef<HTMLDivElement>(null)
-  const [dropTarget, setDropTarget] = useState<Status | null>(null)
+  const scope = `studio-${memberId}/${props.project?.id ?? 'mine'}/${props.memberFilter ?? ''}`
+  return <TaskCollection key={scope} {...props} scope={scope} memberId={memberId} />
+}
+
+function TaskCollection({ entries, project, reload, onTaskLink, memberFilter, scope, memberId }: Props & { scope: string; memberId?: string }) {
+  const [view, setView] = useListState<View>(scope + '-view', project ? 'board' : 'list')
+  const [filters, setFilters] = useListState<Filters>(scope + '-filters', project ? clear : { ...clear, relation: 'assigned' })
+  const [limits, setLimits] = useListState<Record<string, number>>(scope + '-limits', {})
+  const [lane, setLane] = useListState<Lane | null>(scope + '-lane', null)
+  const [panel, setPanel] = useState<'search' | 'filter' | ''>('')
+  const [creating, setCreating] = useState(false)
   const [feedback, setFeedback] = useState('')
-  const [movedLink, setMovedLink] = useState('')
+  const [moving, setMoving] = useState('')
+  const [drag, setDrag] = useState<TaskEntry>()
+  const [target, setTarget] = useState<Lane>()
   const addButton = useRef<HTMLButtonElement>(null)
-  const searchInput = useRef<HTMLInputElement>(null)
-  const filterControl = useRef<HTMLSelectElement>(null)
-  const matchingTasks = entries.filter(({ task, project: owner }) =>
-    (project || matchesTaskRelation(task, relation, memberId)) &&
-    searchMatches(taskQuery, task.title, project ? '' : owner.name, assigneeNames(owner, task)))
-  const visible = matchingTasks.filter(({ task }) => view === 'board' || statusFilter === '전체' || task.status === statusFilter)
-  const listTasks = view === 'list' && !project ? orderMyTasks(visible) : visible
-  const shownTasks = listTasks.slice(0, taskLimit)
-  const nextTask = listTasks[taskLimit]
-  const hasActiveFilters = Boolean(taskQuery.trim() || (!project && relation !== 'all') || (view !== 'board' && statusFilter !== '전체'))
-  const summaryTasks = project ? entries : visible
-
-  useEffect(() => {
-    if (!movedLink) return
-    if (view === 'board' || (view === 'list' && document.activeElement === document.body)) {
-      const link = document.getElementById(movedLink)
-      if (link) link.focus()
-      else if (view === 'list') filterControl.current?.focus()
-    }
-    setMovedLink('')
-  }, [movedLink, view])
-
-  function resetLimits() {
-    setTaskLimit(15)
-    setColumnLimits({})
+  const search = useRef<HTMLInputElement>(null)
+  const lock = useRef(false)
+  const allRoute = !project && globalThis.location?.hash === '#tasks/all'
+  const { query, relation, status } = filters
+  const member = memberFilter || filters.member
+  const defaultInbox = !project && relation === 'assigned' && !query && !status && !member
+  const filtered = Boolean(query || relation !== 'all' || status || member)
+  const visible = orderMyTasks(entries.filter(({ task, project: owner }) =>
+    (project || matchesTaskRelation(task, relation, memberId)) && (!member || task.assignee_ids?.includes(member)) &&
+    (!status || status === laneOf(task)) && searchMatches(query, task.title, owner.name, assigneeNames(owner, task))))
+  const groups = lanes.map(name => ({ name, items: visible.filter(({ task }) => laneOf(task) === name) }))
+  const active = status || lane || lanes[0]
+  function apply(change: Partial<Filters>) {
+    setFilters({ ...filters, ...change })
+    setLimits({})
+    setLane(null)
+    setFeedback('')
   }
-
-  function resetFilters() {
-    setTaskQuery('')
-    setRelation('all')
-    setStatusFilter('전체')
-    resetLimits()
-    searchInput.current?.focus()
+  function reset() {
+    apply(clear)
+    setPanel('')
+    if (project && memberFilter) location.hash = projectUrl(project, 'work')
   }
+  // Each explicit “all” entry starts clean; the same history entry on Back keeps its context.
+  useLayoutEffect(() => {
+    if (!allRoute || history.state?.taskListMember === memberId) return
+    history.replaceState({ ...history.state, taskListMember: memberId }, '')
+    reset()
+    setView('list')
+  }, [allRoute, memberId])
+  useLayoutEffect(() => { if (panel === 'search') search.current?.focus() }, [panel])
 
-  const noResults = <div className="task-no-results">
-    <Empty>{hasActiveFilters ? '검색·필터 조건에 맞는 할 일이 없어요.' : '등록된 할 일이 없어요.'}</Empty>
-    {hasActiveFilters && <button type="button" onClick={resetFilters}>검색·필터 초기화</button>}
-  </div>
-
-  async function changeTask({ project: owner, task }: TaskEntry, status: Status, source?: HTMLSelectElement) {
-    const key = taskKey(owner, task)
-    if (!memberId || task.author_id !== memberId || task.status === status || movementLock.current.has(key)) return
-    const startedWithFocus = source != null && source === document.activeElement
-    movementLock.current.add(key)
-    setMoving(new Set(movementLock.current))
+  async function changeTask({ project: owner, task }: TaskEntry, next: Status) {
+    if (lock.current || task.status === next || !canMove(task, memberId, next)) return
+    lock.current = true
+    setMoving(taskKey(owner, task))
     setFeedback('')
     let saved = false
     try {
-      await changeWorkStatus(owner.id, task.id, status)
+      await changeWorkStatus(owner.id, task.id, next)
       saved = true
       await reload()
+      const destination = laneOf({ ...task, status: next })
+      if (view === 'board' && !status) {
+        setLane(destination)
+        setLimits(prev => ({ ...prev, [destination]: Math.max(prev[destination] ?? 8, visible.length) }))
+      }
+      setFeedback(`‘${task.title}’ 상태 → ${statusLabel(next)}`)
+      requestAnimationFrame(() => document.getElementById(taskLinkId(owner, task))?.focus({ preventScroll: true }))
     } catch (error) {
-      setFeedback(saved ? '상태를 저장했지만 화면을 새로 불러오지 못했습니다.' :
-        error instanceof Error ? error.message : '업무 상태를 변경하지 못했습니다.')
-      return
+      setFeedback(saved ? '저장했지만 화면을 새로 불러오지 못했어요.' : error instanceof Error ? error.message : '상태를 변경하지 못했어요.')
     } finally {
-      movementLock.current.delete(key)
-      setMoving(new Set(movementLock.current))
-    }
-    setFeedback(`‘${task.title}’ 이동 완료: ${status}`)
-    if (view === 'board') {
-      const position = matchingTasks.filter(entry => entry.task.status === status || entry.task === task).findIndex(entry => entry.task === task)
-      if (position >= (columnLimits[status] ?? 8)) setColumnLimits(limits => ({ ...limits, [status]: position + 1 }))
-      setMovedLink(taskLinkId(owner, task))
-    }
-    else if (startedWithFocus && (document.activeElement === document.body || document.activeElement === source)) {
-      setMovedLink(taskLinkId(owner, task))
+      lock.current = false
+      setMoving('')
     }
   }
-
-  function dropStatus(x: number, y: number) {
-    const column = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-board-status]')
-    return statuses.find(status => status === column?.dataset.boardStatus) ?? null
-  }
-
-  const touchDragging = Boolean(dragging && pointerDrag.current?.pointerType !== 'mouse')
-  useEffect(() => {
-    if (!touchDragging) return
-    let frame = 0
-    function scrollAtEdge() {
-      const drag = pointerDrag.current
-      const board = boardElement.current
-      if (!drag || !board) return
-      const bounds = board.getBoundingClientRect()
-      const horizontal = drag.x < bounds.left + 35 ? -7 : drag.x > bounds.right - 35 ? 7 : 0
-      const vertical = drag.y < 75 ? -9 : drag.y > window.innerHeight - 115 ? 9 : 0
-      if (horizontal && board.scrollWidth > board.clientWidth) board.scrollLeft += horizontal
-      if (vertical) window.scrollBy({ top: vertical, behavior: 'instant' })
-      const status = dropStatus(drag.x, drag.y)
-      setDropTarget(status === drag.entry.task.status ? null : status)
-      frame = requestAnimationFrame(scrollAtEdge)
-    }
-    frame = requestAnimationFrame(scrollAtEdge)
-    return () => cancelAnimationFrame(frame)
-  }, [touchDragging])
-
-  function startDrag(event: PointerEvent<HTMLElement>, entry: TaskEntry) {
-    if (!memberId || entry.task.author_id !== memberId || movementLock.current.has(taskKey(entry.project, entry.task))) return
-    if (!event.isPrimary || event.button !== 0 || !(event.target instanceof Element) || event.target.closest('a, button')) return
-    if (event.pointerType !== 'mouse' && !event.target.closest('.task-grip')) return
-    event.preventDefault()
-    pointerDrag.current = { id: event.pointerId, entry, x: event.clientX, y: event.clientY, moved: false, pointerType: event.pointerType }
-    event.currentTarget.setPointerCapture(event.pointerId)
-  }
-
-  function moveDrag(event: PointerEvent<HTMLElement>) {
-    const drag = pointerDrag.current
-    if (!drag || drag.id !== event.pointerId) return
-    if (!drag.moved && Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 5) return
-    drag.moved = true
-    drag.x = event.clientX
-    drag.y = event.clientY
-    const status = dropStatus(drag.x, drag.y)
-    setDropTarget(status === drag.entry.task.status ? null : status)
-    setDragging({ entry: drag.entry, x: event.clientX, y: event.clientY })
-  }
-
-  function clearDrag() {
-    pointerDrag.current = null
-    setDragging(null)
-    setDropTarget(null)
-  }
-
-  function finishDrag(event: PointerEvent<HTMLElement>) {
-    const drag = pointerDrag.current
-    if (!drag || drag.id !== event.pointerId) return
-    const status = drag.moved ? dropStatus(event.clientX, event.clientY) : null
-    if (status) changeTask(drag.entry, status)
-    clearDrag()
-  }
-
+  function endDrag() { setDrag(undefined); setTarget(undefined) }
   function item(entry: TaskEntry) {
-    const { task, project: owner } = entry
-    const board = view === 'board'
-    const deadline = !board && task.status !== '완료' ? deadlineInfo(task.due) : null
-    const canEdit = Boolean(memberId && task.author_id === memberId)
-    const pendingMove = moving.has(taskKey(owner, task))
-    const canDrag = board && canEdit && !pendingMove
-    const index = statuses.indexOf(task.status)
-    const previous = statuses[index - 1]
-    const next = statuses[index + 1]
-    return <article key={taskKey(owner, task)} className="task" data-task-card={canDrag || undefined}
-      data-dragging={dragging && taskKey(owner, task) === taskKey(dragging.entry.project, dragging.entry.task) ? true : undefined}
-      onPointerDown={canDrag ? event => startDrag(event, entry) : undefined}
-      onPointerMove={canDrag ? moveDrag : undefined}
-      onPointerUp={canDrag ? finishDrag : undefined}
-      onPointerCancel={canDrag ? clearDrag : undefined}
-      onLostPointerCapture={canDrag ? clearDrag : undefined}>
-      {canDrag && <span className="task-grip" aria-hidden="true">⠿</span>}
-      <div className="task-title">
-        <a draggable={false} className="task-link text-preview" id={taskLinkId(owner, task)} href={taskUrl(owner, task)} onClick={onTaskLink}>{task.title}</a>
-        {!project && <small className="text-preview">{owner.name}</small>}
-      </div>
-      <span className="task-person text-preview">{assigneeNames(owner, task)}</span>
-      <span className="task-date" data-deadline={deadline?.kind}>{task.due ? <time dateTime={task.due} title={task.due}>
-        {deadline?.label ?? task.due.slice(5).replace('-', '.')}
-      </time> : '기한 없음'}</span>
-      {!canEdit ? !board && <span className="task-status">{task.status}</span> : board ? <div className="board-move" role="group" aria-label={task.title + ' 상태 이동'}>
-        {previous && <button type="button" className="move-button" disabled={pendingMove} aria-label={`${task.title}: 이전 상태(${previous})로 이동`} onClick={() => changeTask(entry, previous)}><span className="move-arrow previous" aria-hidden="true" />{previous}</button>}
-        {next && <button type="button" className="move-button" disabled={pendingMove} aria-label={`${task.title}: 다음 상태(${next})로 이동`} onClick={() => changeTask(entry, next)}>{next}<span className="move-arrow next" aria-hidden="true" /></button>}
-      </div> : <select className="status task-status" disabled={pendingMove} data-status={task.status} aria-label={task.title + ' 상태'} value={task.status} onChange={event => changeTask(entry, event.currentTarget.value as Status, event.currentTarget)}>
-        {statuses.map(status => <option key={status}>{status}</option>)}
-      </select>}
-    </article>
+    const key = taskKey(entry.project, entry.task)
+    return <TaskCard key={key} entry={entry} board={view === 'board'} personal={!project}
+      memberId={memberId} pending={moving === key} onTaskLink={onTaskLink}
+      onMove={next => void changeTask(entry, next)} onDrag={e => {
+        e.dataTransfer.setData('text/plain', key)
+        e.dataTransfer.effectAllowed = 'move'
+        setDrag(entry)
+      }} endDrag={endDrag} />
   }
-
-  return <>
-    {project && <Heading title="할 일"><button ref={addButton} className="primary" aria-expanded={creating} onClick={() => setCreating(true)}>할 일 추가</button></Heading>}
-    <div className={`toolbar task-toolbar${project ? '' : ' my-task-toolbar'}`}>
-      <SearchField className="task-search" label="업무 검색" placeholder={project ? '업무명 또는 담당자로 찾기' : '업무명·프로젝트·담당자 검색'} inputRef={searchInput} value={taskQuery} onChange={next => {
-        setTaskQuery(next)
-        resetLimits()
-      }} />
-      <div className="task-controls">
-        {!project && <select aria-label="담당·작성 필터" value={relation} onChange={event => {
-          setRelation(event.target.value as TaskRelation)
-          resetLimits()
-        }}>
-          <option value="all">담당·작성 전체</option>
-          <option value="assigned">내가 담당</option>
-          <option value="authored">내가 작성</option>
-        </select>}
-        {view !== 'board' && <select ref={filterControl} aria-label="상태 필터" value={statusFilter} onChange={event => { setStatusFilter(event.target.value); setTaskLimit(15) }}>
-          <option value="전체">{project ? '전체' : '상태 전체'}</option>
-          {statuses.map(status => <option key={status}>{status}</option>)}
-        </select>}
-        <div className="segmented" role="group" aria-label="할 일 보기">
-          <button aria-pressed={view === 'list'} onClick={() => setView('list')}>목록</button>
-          <button aria-pressed={view === 'board'} onClick={() => setView('board')}>칸반</button>
-          <button aria-pressed={view === 'schedule'} onClick={() => setView('schedule')}>달력</button>
-        </div>
-
-        <small className="muted task-summary" aria-live="polite">{summaryTasks.filter(({ task }) => task.status === '완료').length} / {summaryTasks.length} 완료</small>
+  function page(rows: TaskEntry[], name: string, size: number) {
+    const shown = limits[name] ?? size
+    const next = rows[shown]
+    return <>{rows.slice(0, shown).map(item)}
+      {rows.length > size && <More label={name} shown={shown} total={rows.length} nextId={next && taskLinkId(next.project, next.task)}
+        onMore={() => setLimits(prev => ({ ...prev, [name]: shown + size }))} />}</>
+  }
+  function close() {
+    setCreating(false)
+    requestAnimationFrame(() => addButton.current?.focus())
+  }
+  if (creating && project) return <TaskEditor project={project} onClose={close} onSaved={async () => {
+    close()
+    try { await reload() } catch { setFeedback('할 일을 저장했지만 화면을 새로 불러오지 못했어요.') }
+  }} />
+  return <section className="st-tasks" aria-label="할 일">
+    <div className="st-tools">
+      <div className="st-views" role="group" aria-label="할 일 보기">
+        {(Object.keys(views) as View[]).map(key => <button key={key} aria-pressed={view === key} onClick={() => setView(key)}>
+          <Icon name={key} size={16} />{views[key]}</button>)}
       </div>
+      <button aria-label="할 일 검색" aria-expanded={panel === 'search'} onClick={() => setPanel(panel === 'search' ? '' : 'search')}><Icon name="search" size={17} /></button>
+      <button aria-label={defaultInbox ? '필터: 내가 맡은 일' : '필터'} className={defaultInbox ? 'st-inbox-filter' : undefined}
+        aria-expanded={panel === 'filter'} onClick={() => setPanel(panel === 'filter' ? '' : 'filter')}>
+        <Icon name="filter" size={17} /><span>{defaultInbox ? '내가 맡은 일' : '필터'}</span>
+      </button>
+      {project && <button className="st-primary" ref={addButton} aria-label="할 일 추가" onClick={() => setCreating(true)}><Icon name="plus" size={18} /><span>할 일 추가</span></button>}
     </div>
-    {view === "board" && <p className="board-hint">손잡이를 끌거나 카드의 이동 버튼을 누르세요.</p>}
-    <p className="status-feedback" role="status">{feedback}</p>
-    {creating && project && <TaskEditor project={project} onSaved={async () => {
-      setCreating(false)
-      try { await reload() } catch { setFeedback('업무를 저장했지만 화면을 새로 불러오지 못했습니다.') }
-      addButton.current?.focus()
-    }} onClose={() => {
-      setCreating(false)
-      addButton.current?.focus()
-    }} />}
-    {!visible.length && (view === 'list' || hasActiveFilters) && noResults}
-    {view === 'list' ? shownTasks.length > 0 && <div className={`task-list${project ? '' : ' my-task-list'}`}>
-      <div className="table-head"><span>업무</span><span>담당자</span><span>마감일</span><span>상태</span></div>
-      {shownTasks.map(item)}
-    </div> : view === 'schedule' ? <TaskCalendar scope={scope} entries={visible} renderTask={item} /> : <div ref={boardElement} className="board" aria-label="칸반 보드">
-      {statuses.map(status => {
-        const group = visible.filter(({ task }) => task.status === status)
-        const nextCard = group[columnLimits[status] ?? 8]
-        return <section key={status} className="column" aria-label={status} data-board-status={status} data-drop-active={dropTarget === status || undefined}>
-          <h3 className="column-header">{status} <span>{group.length}</span></h3>
-          {group.length ? group.slice(0, columnLimits[status] ?? 8).map(item) : <Empty>할 일이 없어요.</Empty>}
-          {group.length > 8 && <More shown={columnLimits[status] ?? 8} total={group.length} label={status} nextId={nextCard && taskLinkId(nextCard.project, nextCard.task)} onMore={() => setColumnLimits(limits => ({ ...limits, [status]: (limits[status] ?? 8) + 8 }))} />}
-        </section>
-      })}
-      {dragging && <div className="drag-preview" aria-hidden="true" style={{ left: dragging.x, top: dragging.y }}>{dragging.entry.task.title}</div>}
+    {panel === 'search' && <SearchField label="할 일 검색" placeholder="제목·프로젝트·담당자 검색" inputRef={search} value={query} onChange={value => apply({ query: value })} />}
+    {panel === 'filter' && <div className="st-line st-filters">
+      {project ? <select aria-label="담당자 필터" value={member} onChange={e => {
+        const id = e.target.value
+        if (memberFilter) location.hash = projectUrl(project, id ? 'work/member-' + id : 'work')
+        else apply({ member: id })
+      }}><option value="">모든 담당자</option>{project.member_records?.map(({ id }) => <option key={id} value={id}>{memberLabel(project, id)}</option>)}</select> :
+        <select aria-label="관계 필터" value={relation} onChange={e => apply({ relation: e.target.value as Filters['relation'] })}>
+          {Object.entries(relations).map(([key, text]) => <option key={key} value={key}>{text}</option>)}
+        </select>}
+      <select aria-label="상태 필터" value={status} onChange={e => apply({ status: e.target.value })}>
+        <option value="">모든 상태</option>{lanes.map(name => <option key={name}>{name}</option>)}
+      </select>
+      <button onClick={reset}>초기화</button>
     </div>}
-    {view === 'list' && listTasks.length > 15 && <More shown={taskLimit} total={listTasks.length} label="업무" nextId={nextTask && taskLinkId(nextTask.project, nextTask.task)} onMore={() => setTaskLimit(limit => limit + 15)} />}
-  </>
+    {filtered && !defaultInbox && <div className="st-chips">
+      {query && <button onClick={() => apply({ query: '' })}>검색: {query} ×</button>}
+      {relation !== 'all' && <button onClick={() => apply({ relation: 'all' })}>{relations[relation]} ×</button>}
+      {project && member && <button onClick={() => memberFilter ? location.hash = projectUrl(project, 'work') : apply({ member: '' })}>담당: {memberLabel(project, member)} ×</button>}
+      {status && <button onClick={() => apply({ status: '' })}>{status} ×</button>}
+      <small aria-live="polite">검색 결과 {visible.length}건 · 전체 {entries.length}건</small>
+    </div>}
+    {feedback && <p role="status">{feedback}</p>}
+    {!visible.length && (filtered || view === 'list') && <p className="st-empty">{filtered ? '조건에 맞는 할 일이 없어요.' : '등록된 할 일이 없어요.'}
+      {filtered && <button onClick={reset}>검색·필터 초기화</button>}</p>}
+    {view === 'list' ? page(visible, '할 일', 15) : view === 'cal' ? <TaskCalendar scope={scope} entries={visible} renderTask={item} /> : <>
+      <div className="st-tabs" role="group" aria-label="상태별 할 일">{groups.map(({ name, items }) =>
+        <button key={name} aria-pressed={active === name} onClick={() => { if (status) apply({ status: '' }); setLane(name) }}>{name}<span>{items.length}</span></button>)}</div>
+      <div className="st-board" aria-label="칸반 보드">
+        {groups.map(({ name, items }) => {
+          const next = statuses.find(value => statusLabel(value) === name)
+          const accepts = drag && next && drag.task.status !== next && canMove(drag.task, memberId, next)
+          return <section key={name} data-board-status={name} data-active={active === name} data-target={target === name}
+            onDragOver={e => { if (accepts) e.preventDefault(); setTarget(accepts ? name : undefined) }}
+            onDrop={e => { e.preventDefault(); if (drag && next && accepts) void changeTask(drag, next); endDrag() }}>
+            <h2><i aria-hidden="true">{name === '완료' && <Icon name="check" size={12} />}</i>{name} <small>{items.length}</small></h2>
+            {name === '검토 요청' && <p className="st-lane-hint">할 일 상세에서 검토 요청을 보내면 여기에 표시돼요.</p>}
+            {items.length ? page(items, name, 8) : <p className="st-empty">할 일이 없어요.</p>}
+          </section>
+        })}
+      </div>
+    </>}
+  </section>
 }

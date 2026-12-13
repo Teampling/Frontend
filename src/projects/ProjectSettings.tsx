@@ -1,7 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { findMemberByEmail } from '../api/members'
-import type { Account } from '../api/members'
-import { deleteProject, editProject, inviteMember, transferLeadership } from '../api/projects'
+import { BannerPicker } from './BannerPicker'
+import { deleteProject, editProject, transferLeadership } from '../api/projects'
 import { useApiAction } from '../api/useApiAction'
 import { useAuth } from '../app/AuthProvider'
 import type { Project } from '../data'
@@ -14,11 +13,11 @@ import { DateRangeFields, readFields } from '../shared/ui/FormFields'
 export function ProjectSettings({ project, reload }: { project: Project; reload: () => Promise<void> }) {
   const { member } = useAuth()
   const info = useApiAction()
-  const invitation = useApiAction()
   const transfer = useApiAction()
   const deletion = useApiAction()
-  const [invitee, setInvitee] = useState<Account | null>(null)
-  const [inviteFeedback, setInviteFeedback] = useState('')
+  const [reviewName, setReviewName] = useState<string>()
+  const [typedName, setTypedName] = useState('')
+  const reviewDeletion = useRef<HTMLButtonElement>(null)
   const [infoFeedback, setInfoFeedback] = useState('')
   const [candidateId, setCandidateId] = useState('')
   const [confirmTransfer, setConfirmTransfer] = useState(false)
@@ -32,12 +31,14 @@ export function ProjectSettings({ project, reload }: { project: Project; reload:
 
   const candidates = projectMembers(project).filter(item => item.id !== member.id)
   const candidate = candidates.find(item => item.id === candidateId)
-  const alreadyMember = projectMembers(project).some(item => item.id === invitee?.id)
+  const solo = project.member_records?.length === 1 && project.member_records[0].id === member.id
+  const reviewing = solo && reviewName === project.name
+  const busy = transfer.pending || info.pending || deletion.pending
 
-  return <div className="project-settings">
+  return <div className="project-settings studio-settings">
     <section className="project-section">
       <Heading title="프로젝트 정보" />
-      <form className="edit-form" onSubmit={event => {
+      <form className="edit-form" onChange={() => setInfoFeedback('')} onSubmit={event => {
         const field = readFields(event)
         const name = field('name')
         const detail = field('description')
@@ -46,41 +47,23 @@ export function ProjectSettings({ project, reload }: { project: Project; reload:
         if (!name || dateRangeReversed(start_date ?? '', end_date ?? '')) return
         setInfoFeedback('')
         void info.run(async () => {
-          await editProject(project.id, { name, detail, start_date, end_date })
+          await editProject(project.id, { name, detail, start_date, end_date, banner: field('banner') })
           setInfoFeedback('프로젝트 정보를 저장했습니다.')
           await reload()
         })
       }}>
         <label>프로젝트명<input name="name" required pattern=".*\S.*" defaultValue={project.name} /></label>
         <label>소개<textarea name="description" defaultValue={project.description} /></label>
-        <DateRangeFields initialStart={project.start_date} initialDue={project.due} />
-        <button className="primary" disabled={info.pending}>정보 저장</button>
+        <DateRangeFields required initialStart={project.start_date} initialDue={project.due} />
+        <BannerPicker project={project} />
+        <button className="primary" disabled={busy}>정보 저장</button>
       </form>
       <p className="status-feedback" role="status">{infoFeedback}</p>
       <p className="status-feedback is-error" role="status">{info.error}</p>
     </section>
     <section className="project-section">
-      <Heading title="팀원 초대" />
-      <form className="composer project-invite-search" onSubmit={event => {
-        const email = readFields(event)('email')
-        setInvitee(null)
-        setInviteFeedback('')
-        void invitation.run(async () => setInvitee(await findMemberByEmail(email)))
-      }}><input type="email" name="email" aria-label="회원 이메일" placeholder="이메일 주소" disabled={invitation.pending} onChange={() => {
-        setInvitee(null)
-        setInviteFeedback('')
-      }} required /><button className="primary" disabled={invitation.pending}>회원 찾기</button></form>
-      {invitee && <div className="invite-preview-row"><span>{invitee.username || invitee.email}{invitee.username && ' · ' + invitee.email}</span>
-        {alreadyMember ? <span>이미 프로젝트 팀원입니다.</span> : <button type="button" disabled={invitation.pending} onClick={() => {
-          void invitation.run(async () => {
-            await inviteMember(project.id, invitee.id)
-            setInvitee(null)
-            setInviteFeedback('초대 이메일을 보냈습니다.')
-          })
-        }}>초대 보내기</button>}
-      </div>}
-      <p className="status-feedback" role="status">{inviteFeedback}</p>
-      <p className="status-feedback is-error" role="status">{invitation.error}</p>
+      <a className="team-cta" href={projectUrl(project, 'members/invite')}>팀원 초대</a>
+      <p className="muted">팀원 탭에서 보낸 초대를 확인하고 관리할 수 있어요.</p>
     </section>
     <section className="project-section">
       <Heading title="팀장 위임" />
@@ -89,7 +72,7 @@ export function ProjectSettings({ project, reload }: { project: Project; reload:
         event.preventDefault()
         if (candidate) setConfirmTransfer(true)
       }}>
-        <label>새 팀장<select value={candidateId} disabled={transfer.pending} onChange={event => {
+        <label>새 팀장<select value={candidateId} disabled={busy} onChange={event => {
           setCandidateId(event.target.value)
           setConfirmTransfer(false)
         }}>
@@ -98,13 +81,13 @@ export function ProjectSettings({ project, reload }: { project: Project; reload:
         </select></label>
         {confirmTransfer && candidate && <p className="status-feedback is-warning" role="status">{candidate.username}님에게 팀장 권한을 위임할까요? 위임 후에는 프로젝트 설정을 열 수 없습니다.</p>}
         <div className="actions">
-          <button ref={reviewButton} type="submit" className="primary" disabled={!candidate || transfer.pending} aria-expanded={confirmTransfer}>위임 검토</button>
+          <button ref={reviewButton} type="submit" className="primary" disabled={!candidate || busy} aria-expanded={confirmTransfer}>위임 검토</button>
           {confirmTransfer && candidate && <>
-            <button ref={cancelButton} type="button" disabled={transfer.pending} onClick={() => {
+            <button ref={cancelButton} type="button" disabled={busy} onClick={() => {
               setConfirmTransfer(false)
               reviewButton.current?.focus()
             }}>위임 취소</button>
-            <button type="button" disabled={transfer.pending} onClick={() => void transfer.run(async () => {
+            <button type="button" disabled={busy} onClick={() => void transfer.run(async () => {
               await transferLeadership(project.id, candidate.id)
               setConfirmTransfer(false)
               location.hash = projectUrl(project, 'members')
@@ -117,16 +100,30 @@ export function ProjectSettings({ project, reload }: { project: Project; reload:
     </section>
     <section className="project-section">
       <Heading title="프로젝트 삭제" />
-      <p className="muted">삭제하면 프로젝트가 참여 목록에서 사라집니다.</p>
-      <button type="button" className="form-delete" disabled={deletion.pending} onClick={() => {
-        if (!window.confirm('이 프로젝트를 삭제할까요?')) return
-        void deletion.run(async () => {
-          await deleteProject(project.id)
-          location.hash = '#projects'
-          await reload()
-        })
-      }}>프로젝트 삭제</button>
-      <p className="status-feedback is-error" role="status">{deletion.error}</p>
+      <p><strong>{project.name}</strong> 전체를 삭제하는 작업이에요. 나만 나가려면 다른 팀원에게 팀장을 위임한 뒤 팀원 탭에서 나가세요.</p>
+      <p>팀장만 남아 있을 때 삭제할 수 있어요. 모든 팀원의 목록에서 사라지고, 업무·공지·자료와 고정도 함께 삭제돼요. 대기 중인 초대는 취소돼요.</p>
+      <p>완전 삭제 전에는 팀장이 서버에서 프로젝트를 복구할 수 있지만, 이 화면에서는 복구할 수 없어요. 함께 삭제된 데이터와 초대는 자동으로 복구되지 않아요.</p>
+      {!solo && <p><a href={projectUrl(project, 'members')}>현재 팀원 확인</a></p>}
+      {!reviewing ? <button ref={reviewDeletion} type="button" className="form-delete" disabled={!solo || busy}
+        onClick={() => { setReviewName(project.name); setTypedName('') }}>삭제 검토</button> :
+        <div className="team-danger">
+          <label>계속하려면 프로젝트명 <strong>{project.name}</strong>을 정확히 입력하세요.
+            <input autoFocus autoComplete="off" value={typedName} disabled={busy} onChange={event => setTypedName(event.target.value)} />
+          </label>
+          <div className="actions">
+            <button type="button" disabled={busy} onClick={() => {
+              setReviewName(undefined)
+              requestAnimationFrame(() => reviewDeletion.current?.focus())
+            }}>삭제 취소</button>
+            <button type="button" className="form-delete" disabled={busy || !typedName || typedName !== project.name}
+              onClick={() => void deletion.run(async () => {
+                await deleteProject(project.id)
+                location.hash = '#projects'
+                await reload()
+              })}>삭제 확정</button>
+          </div>
+        </div>}
+      {deletion.error && <p className="status-feedback is-error" role="alert">{deletion.error}</p>}
     </section>
   </div>
 }
