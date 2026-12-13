@@ -117,6 +117,9 @@
   .st-board h2, .st-board [data-active=false], .st-tools > button span { display: none; }
   .st-tools { min-height: 54px; gap: 4px; flex-wrap: wrap; }
   .st-tools > button { width: 44px; padding: 0; min-height: 44px; }
+  .st-tools > button.st-inbox-filter { flex: 0 0 auto; width: auto; padding-inline: 8px; font-size: 12px; }
+  .st-tools > button.st-inbox-filter span { display: inline; white-space: nowrap; }
+  .st-tools > button.st-inbox-filter svg { display: none; }
   .st-tasks .st-views button { font-size: 13px; padding: 0 8px; min-height: 44px; }
   .st-tabs { display: flex; gap: 4px; margin-bottom: 12px; }
   .st-tabs button { border: 0; background: transparent; flex: 1 1 auto; font-size: 14px; gap: 5px; padding: 4px; white-space: nowrap; min-height: 44px; }

@@ -44,6 +44,7 @@ function TaskCollection({ entries, project, reload, onTaskLink, memberFilter, sc
   const allRoute = !project && globalThis.location?.hash === '#tasks/all'
   const { query, relation, status } = filters
   const member = memberFilter || filters.member
+  const defaultInbox = !project && relation === 'assigned' && !query && !status && !member
   const filtered = Boolean(query || relation !== 'all' || status || member)
   const visible = orderMyTasks(entries.filter(({ task, project: owner }) =>
     (project || matchesTaskRelation(task, relation, memberId)) && (!member || task.assignee_ids?.includes(member)) &&
@@ -127,7 +128,10 @@ function TaskCollection({ entries, project, reload, onTaskLink, memberFilter, sc
           <Icon name={key} size={16} />{views[key]}</button>)}
       </div>
       <button aria-label="할 일 검색" aria-expanded={panel === 'search'} onClick={() => setPanel(panel === 'search' ? '' : 'search')}><Icon name="search" size={17} /></button>
-      <button aria-label="필터" aria-expanded={panel === 'filter'} onClick={() => setPanel(panel === 'filter' ? '' : 'filter')}><Icon name="filter" size={17} /><span>필터</span></button>
+      <button aria-label={defaultInbox ? '필터: 내가 맡은 일' : '필터'} className={defaultInbox ? 'st-inbox-filter' : undefined}
+        aria-expanded={panel === 'filter'} onClick={() => setPanel(panel === 'filter' ? '' : 'filter')}>
+        <Icon name="filter" size={17} /><span>{defaultInbox ? '내가 맡은 일' : '필터'}</span>
+      </button>
       {project && <button className="st-primary" ref={addButton} aria-label="할 일 추가" onClick={() => setCreating(true)}><Icon name="plus" size={18} /><span>할 일 추가</span></button>}
     </div>
     {panel === 'search' && <SearchField label="할 일 검색" placeholder="제목·프로젝트·담당자 검색" inputRef={search} value={query} onChange={value => apply({ query: value })} />}
@@ -145,7 +149,7 @@ function TaskCollection({ entries, project, reload, onTaskLink, memberFilter, sc
       </select>
       <button onClick={reset}>초기화</button>
     </div>}
-    {filtered && <div className="st-chips">
+    {filtered && !defaultInbox && <div className="st-chips">
       {query && <button onClick={() => apply({ query: '' })}>검색: {query} ×</button>}
       {relation !== 'all' && <button onClick={() => apply({ relation: 'all' })}>{relations[relation]} ×</button>}
       {project && member && <button onClick={() => memberFilter ? location.hash = projectUrl(project, 'work') : apply({ member: '' })}>담당: {memberLabel(project, member)} ×</button>}
