@@ -1,50 +1,70 @@
 import type { ReactNode } from 'react'
-import { localDateKey } from '../shared/dates'
 import { useListState } from '../shared/storage'
-import { Empty } from '../shared/ui/Content'
 import type { TaskEntry } from './model'
+import { shiftDay, teamDay } from './taskDates'
+import { orderMyTasks } from './taskList'
+
+const weekdays = ['일', '월', '화', '수', '목', '금', '토']
+const weekday = (key: string) => new Date(key + 'T00:00:00Z').getUTCDay()
+const pretty = (key: string) => `${Number(key.slice(5, 7))}월 ${Number(key.slice(8))}일`
 
 export function TaskCalendar({ entries, scope, renderTask }: { entries: TaskEntry[]; scope: string; renderTask: (entry: TaskEntry) => ReactNode }) {
-  const today = localDateKey(new Date())
-  const [selected, setSelected] = useListState(scope + '-calendar-date', today)
-  const [year, month, day] = selected.split('-').map(Number)
-  const first = new Date(year, month - 1, 1)
-  const count = new Date(year, month, 0).getDate()
+  const today = teamDay()
+  const [pinned, setSelected] = useListState(scope + '-calendar-date', '')
+  const selected = pinned || today
+  const [week, setWeek] = useListState(scope + '-week', typeof matchMedia === 'function' && matchMedia('(max-width: 680px)').matches)
+  const [includeDone, setIncludeDone] = useListState(scope + '-done', true)
+  const [year, month] = selected.split('-').map(Number)
+  const first = selected.slice(0, 8) + '01'
+  const count = new Date(Date.UTC(year, month, 0)).getUTCDate()
+  const sunday = shiftDay(selected, -weekday(selected))
+  const agenda = week ? Array.from({ length: 7 }, (_, i) => shiftDay(sunday, i)) : [selected]
   const byDate = new Map<string, TaskEntry[]>()
-  for (const entry of entries) {
+  for (const entry of orderMyTasks(entries)) {
+    if (!includeDone && entry.task.status === '완료') continue
     const date = entry.task.due || ''
     const group = byDate.get(date) ?? []
     group.push(entry)
     byDate.set(date, group)
   }
-  const selectedTasks = byDate.get(selected) ?? []
-  const noDate = byDate.get('') ?? []
-  return <section className="task-calendar" aria-label="업무 마감 달력">
-    <div className="calendar-header">
-      <h3 aria-live="polite">{year}년 {month}월</h3>
-      <div className="calendar-actions">
-        <button type="button" aria-label="이전 달" onClick={() => setSelected(localDateKey(new Date(year, month - 2, 1)))}>‹</button>
-        <button type="button" onClick={() => setSelected(today)}>오늘</button>
-        <button type="button" aria-label="다음 달" onClick={() => setSelected(localDateKey(new Date(year, month, 1)))}>›</button>
-      </div>
+  function step(direction: number) {
+    setSelected(week ? shiftDay(selected, 7 * direction) : shiftDay(first, direction < 0 ? -1 : count))
+  }
+  return <section className="st-calendar" aria-label="할 일 마감 달력">
+    <div className="st-line">
+      <button aria-pressed={week} onClick={() => { setWeek(true); setSelected('') }}>이번 주</button>
+      <button aria-pressed={!week} onClick={() => setWeek(false)}>월간</button>
+      <label><input type="checkbox" checked={includeDone} onChange={e => setIncludeDone(e.target.checked)} />완료 포함</label>
     </div>
-    <div className="calendar-days">
-      {['일', '월', '화', '수', '목', '금', '토'].map(name => <span className="calendar-weekday" key={name}>{name}</span>)}
-      {Array.from({ length: first.getDay() }, (_, index) => <span className="calendar-gap" key={'blank-' + index} aria-hidden="true" />)}
+    <div className="st-line">
+      <h3 aria-live="polite">{week ? `${pretty(sunday)} – ${pretty(agenda[6])}` : `${year}년 ${month}월`}</h3>
+      <button aria-label={week ? '이전 주' : '이전 달'} onClick={() => step(-1)}>‹</button>
+      <button onClick={() => setSelected('')}>오늘</button>
+      <button aria-label={week ? '다음 주' : '다음 달'} onClick={() => step(1)}>›</button>
+    </div>
+    {!week && <div className="st-month">
+      {weekdays.map(name => <span key={name}>{name}</span>)}
+      {Array.from({ length: weekday(first) }, (_, i) => <span key={'blank-' + i} />)}
       {Array.from({ length: count }, (_, index) => {
-        const date = localDateKey(new Date(year, month - 1, index + 1))
-        const tasks = byDate.get(date)?.length ?? 0
-        return <button key={date} type="button" className="calendar-day" aria-pressed={date === selected}
-          aria-current={date === today ? 'date' : undefined} aria-label={`${month}월 ${index + 1}일, 업무 ${tasks}건`}
-          onClick={() => setSelected(date)}>
-          <span>{index + 1}</span>{tasks > 0 && <small>{tasks}건</small>}
+        const date = shiftDay(first, index)
+        const rows = byDate.get(date) ?? []
+        const open = rows.filter(({ task }) => task.status !== '완료').length
+        const done = rows.length - open
+        const late = date < today ? open : 0
+        return <button key={date} aria-pressed={date === selected} aria-current={date === today ? 'date' : undefined}
+          aria-label={`${pretty(date)}, 미완료 ${open}건, 지연 ${late}건, 완료 ${done}건`} onClick={() => setSelected(date)}>
+          <span>{index + 1}</span>{date === today && <small>오늘</small>}
+          {open > 0 && <b data-late={late > 0}>{late ? '!' : ''}{open}건</b>}{done > 0 && <small>✓ {done}</small>}
         </button>
       })}
-    </div>
-    <section className="calendar-agenda">
-      <h3>{month}월 {day}일 마감 <small>{selectedTasks.length}건</small></h3>
-      {selectedTasks.length ? <div className="task-list">{selectedTasks.map(renderTask)}</div> : <Empty>이 날 마감하는 업무가 없어요.</Empty>}
-    </section>
-    {noDate.length > 0 && <details className="calendar-agenda"><summary>마감일 없는 업무 · {noDate.length}건</summary><div className="task-list">{noDate.map(renderTask)}</div></details>}
+    </div>}
+    {agenda.map(date => {
+      const rows = byDate.get(date) ?? []
+      return <section key={date}>
+        <h3>{date === today ? '오늘 · ' : ''}{pretty(date)} ({weekdays[weekday(date)]}) <small>{rows.length ? `${rows.length}건` : '마감 없음'}</small></h3>
+        {rows.map(renderTask)}
+      </section>
+    })}
+    {byDate.has('') && <details><summary>마감일 없는 할 일</summary>{byDate.get('')?.map(renderTask)}</details>}
   </section>
 }

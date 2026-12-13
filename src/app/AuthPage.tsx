@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { apiErrorMessage } from '../api/client'
 import { confirmPasswordReset, register, requestPasswordReset, requestSignupCode, verifySignupCode } from '../api/members'
+import { Brand } from '../shared/ui/Icon'
 import { FormPanel } from '../shared/ui/FormFields'
 import { useAuth } from './AuthProvider'
 
@@ -50,13 +51,17 @@ export function AuthPage() {
   }
 
   const retrySession = Boolean(auth.accessToken && !auth.member && auth.error)
-  return <div className="surface">
-    <header className="topbar"><a className="brand" href="#home"><span className="brand-mark">T</span>팀플링</a></header>
+  const invited = location.pathname === '/project/invite/accept' || location.hash.startsWith('#invite/')
+  return <div className="auth-studio">
     <main>
-      {auth.loading ? <p role="status">로그인 상태를 확인하는 중입니다.</p> : <FormPanel title={signup ? '회원가입' : reset ? '비밀번호 재설정' : '로그인'} onClose={() => {
-        if (retrySession) auth.logout()
-        changeMode('login')
-      }}>
+      <Brand />
+      {invited && <p>초대받은 계정으로 로그인하면 프로젝트 초대로 돌아가요.</p>}
+      {auth.loading ? <p role="status">로그인 상태를 확인하는 중입니다.</p> : <FormPanel title={signup ? '회원가입' : reset ? '비밀번호 재설정' : '로그인'}>
+        {mode !== 'login' && <p className="auth-step">{!codeSent ? '1 · 이메일 입력' : verified ? '3 · 계정 정보 입력' : '2 · 이메일 인증'}
+          {codeSent && <button type="button" disabled={pending} onClick={() => {
+            setVerified(false); setCodeSent(false); setFeedback(''); setCode('')
+            document.querySelector<HTMLInputElement>('input[name=email]')?.focus()
+          }}>이메일 변경</button>}</p>}
         {retrySession ? <>
           <p className="status-feedback is-error" role="status">{auth.error}</p>
           <button type="button" onClick={() => void auth.refresh().catch(() => {})}>다시 시도</button>

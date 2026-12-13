@@ -1,83 +1,178 @@
-import { useRef, useState } from 'react'
-import { changeWorkStatus } from '../api/work'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { openDirectRoom } from '../api/messaging'
+import { changeWorkStatus, handoverWork } from '../api/work'
 import { useAuth } from '../app/AuthProvider'
-import { statuses } from '../data'
-import type { Project, Status } from '../data'
+import type { Project, Task } from '../data'
 import { projectUrl } from '../shared/navigation'
-import { useListState } from '../shared/storage'
+import { projectMembers } from '../shared/project'
 import { Empty } from '../shared/ui/Content'
-import { assigneeNames } from './model'
+import { Icon } from '../shared/ui/Icon'
+import { SmartText } from '../shared/ui/SmartText'
+import { canMove, findTaskConversation, laneOf, memberLabel, statusLabel } from './model'
+import { StatusPicker, TaskDue } from './TaskCard'
+import { TaskActivity } from './TaskActivity'
 import { TaskEditor } from './TaskEditor'
 
-export function TaskDetail({ project, taskId, reload, returnTo }: { project: Project; taskId: string; returnTo?: string; reload: () => Promise<void> }) {
-  const memberId = useAuth().member?.id
-  const [editing, setEditing] = useListState('task-editing-' + memberId + '/' + project.id + '/' + taskId, false)
-  const editButton = useRef<HTMLButtonElement>(null)
-  const [feedback, setFeedback] = useState('')
-  const [moving, setMoving] = useState(false)
-  const moveLock = useRef(false)
+type Props = { project: Project; taskId: string; returnTo?: string; reload: () => Promise<void> }
+
+export function TaskDetail({ project, taskId, reload, returnTo }: Props) {
+  const memberId = useAuth().member?.id ?? ''
+  // The back link and Escape create a new hash entry, unlike the browser Back button.
+  // Mark only a direct return to the launching list, before its layout effect runs.
+  useLayoutEffect(() => () => {
+    if (returnTo === '#tasks/all' && location.hash === returnTo) {
+      history.replaceState({ ...history.state, taskListMember: memberId }, '')
+    }
+  }, [memberId, returnTo])
   const task = project.tasks.find(item => item.id === taskId)
+  const back = returnTo ?? projectUrl(project, 'work')
+  const previous = returnTo?.startsWith('#tasks') ? '내 할 일' : returnTo === '#home' ? '홈'
+    : returnTo?.endsWith('/overview') ? '프로젝트 개요' : returnTo?.endsWith('/resources') ? '자료' : '프로젝트 할 일'
+  return <section className="st-detail">
+    <a className="st-back" href={back}><Icon name="back" size={17} />{previous}</a>
+    {task ? <Details key={`${memberId}/${project.id}/${taskId}`} {...{ memberId, project, task, reload, back }} />
+      : <Empty>할 일을 찾을 수 없어요. 프로젝트에서 다른 할 일을 선택하세요.</Empty>}
+  </section>
+}
 
-  const canEdit = Boolean(memberId && task?.author_id === memberId)
-
-  async function refreshAfterSave() {
+function Details({ memberId, project, task, reload, back }: Pick<Props, 'project' | 'reload'> & {
+  task: Task; memberId: string; back: string
+}) {
+  const [editing, setEditing] = useState(false)
+  const [feedback, setFeedback] = useState('')
+  const [pending, setPending] = useState(false)
+  const edit = useRef<HTMLButtonElement>(null)
+  const lock = useRef(false)
+  const mounted = useRef(false)
+  useEffect(() => {
+    mounted.current = true
+    return () => { mounted.current = false }
+  }, [])
+  const owner = Boolean(memberId && task.author_id === memberId)
+  const assigned = Boolean(task.assignee_ids?.includes(memberId))
+  const orphan = Boolean(project.member_records && !projectMembers(project).some(m => m.id === task.author_id))
+  const contact = orphan ? project.leader_id : task.author_id
+  const canContact = Boolean(memberId && contact && memberId !== contact)
+  async function refresh() {
+    try { await reload() } catch { setFeedback('저장했지만 화면을 새로 불러오지 못했어요.') }
+  }
+  async function update(request: () => Promise<unknown>) {
+    if (lock.current) return false
+    lock.current = true
+    setFeedback('')
+    setPending(true)
     try {
-      await reload()
-    } catch {
-      setFeedback('변경을 저장했지만 화면을 새로 불러오지 못했습니다.')
+      await request()
+      await refresh()
+      return true
+    } catch (error) {
+      setFeedback(error instanceof Error ? error.message : '변경하지 못했어요.')
+      return false
+    } finally {
+      lock.current = false
+      setPending(false)
     }
   }
-
-  async function changeStatus(status: Status) {
-    if (!task || !canEdit || moveLock.current) return
-    moveLock.current = true
-    setMoving(true)
+  async function contactMember() {
+    if (!canContact || !contact || lock.current) return
+    const from = location.hash
+    lock.current = true
+    setPending(true)
     setFeedback('')
     try {
-      await changeWorkStatus(project.id, task.id, status)
-      await refreshAfterSave()
+      const room = await openDirectRoom(project.id, contact)
+      if (mounted.current && location.hash === from) location.hash = projectUrl(project, 'rooms/' + room.id)
     } catch (error) {
-      setFeedback(error instanceof Error ? error.message : '업무 상태를 변경하지 못했습니다.')
+      setFeedback(error instanceof Error ? error.message : '대화방을 열지 못했어요.')
     } finally {
-      moveLock.current = false
-      setMoving(false)
+      lock.current = false
+      setPending(false)
+    }
+  }
+  function close() {
+    setEditing(false)
+    requestAnimationFrame(() => edit.current?.focus())
+  }
+  if (editing && owner) return <TaskEditor project={project} task={task} onClose={close}
+    onSaved={async () => { close(); await refresh() }} onDeleted={async () => { await refresh(); location.hash = back }} />
+  return <>
+    <div className="st-line st-detail-top">
+      <strong data-lane={laneOf(task)}>{laneOf(task)}</strong>
+      {canMove(task, memberId) && <StatusPicker task={task} memberId={memberId} pending={pending} onChange={status => {
+        if (status !== task.status && canMove(task, memberId, status)) void update(() => changeWorkStatus(project.id, task.id, status))
+      }} compact />}
+      {task.review_status === 'requested' && <span>{statusLabel(task.status)}</span>}
+      <small title={task.id}>/　{task.id.slice(0, 8)}</small>
+      {owner && <button ref={edit} disabled={pending} onClick={() => setEditing(true)}>할 일 수정</button>}
+    </div>
+    <h2>{task.title}</h2>
+    <dl className="st-facts">
+      <dt>담당</dt><dd>{task.assignee_ids?.length ? task.assignee_ids.map(id => memberLabel(project, id)).join(', ') : task.assignee || '담당 지정 필요'}</dd>
+      <dt>마감</dt><dd><TaskDue task={task} full /></dd>
+      {task.reviewer_id && <><dt>검토자</dt><dd>{memberLabel(project, task.reviewer_id)}</dd></>}
+      <dt>작성자</dt><dd>{orphan ? '탈퇴한 팀원' : task.author_id && memberLabel(project, task.author_id)}</dd>
+      <dt>프로젝트</dt><dd>{project.name}</dd>
+      {task.start_date && <><dt>시작일</dt><dd>{task.start_date}</dd></>}
+    </dl>
+    {!owner && <div className="st-permission">
+      {assigned ? '담당자는 상태만 바꿀 수 있어요. 일정과 담당은 작성자가 수정해요.' : '작성자와 담당자만 상태를 바꿀 수 있어요.'}{' '}
+      {orphan && memberId && project.leader_id === memberId ? <button disabled={pending} onClick={() => {
+        if (window.confirm('탈퇴한 작성자에게서 이 할 일을 인계받을까요?')) void update(() => handoverWork(project.id, task.id))
+      }}>할 일 인계받기</button> : canContact && <button disabled={pending} onClick={() => void contactMember()}>
+        {orphan ? '팀장에게 인계 요청' : '작성자에게 문의'}</button>}
+    </div>}
+    {feedback && <p role="alert">{feedback}</p>}
+    {task.source_message_id && <TaskConversation key={task.source_message_id} project={project} sourceId={task.source_message_id} />}
+    {task.detail && <p className="st-description"><SmartText text={task.detail} /></p>}
+    <TaskActivity {...{ memberId, project, task, pending, update }} collaborator={owner || assigned} />
+  </>
+}
+
+function TaskConversation({ project, sourceId }: { project: Project; sourceId: string }) {
+  const [conversation, setConversation] = useState<Awaited<ReturnType<typeof findTaskConversation>>>()
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+  const request = useRef<AbortController | null>(null)
+  const source = useRef<HTMLLIElement>(null)
+
+  useEffect(() => () => request.current?.abort(), [])
+  useLayoutEffect(() => {
+    source.current?.focus()
+  }, [conversation])
+
+  async function load() {
+    if (request.current) return
+    const controller = new AbortController()
+    request.current = controller
+    setLoading(true)
+    setError('')
+    try {
+      const result = await findTaskConversation(project, sourceId, controller.signal)
+      if (!controller.signal.aborted) setConversation(result)
+    } catch {
+      if (!controller.signal.aborted) setError('원문 대화를 불러오지 못했어요.')
+    } finally {
+      request.current = null
+      if (!controller.signal.aborted) setLoading(false)
     }
   }
 
-  return <section className="task-detail">
-    <div className="task-detail-toolbar">
-      <a className="task-back" href={returnTo ?? projectUrl(project, 'work')}>
-        {returnTo === '#tasks' ? '← 내 할 일' : returnTo === '#home' ? '← 홈' : returnTo?.endsWith('/overview') ? '← 프로젝트 개요' : '← 프로젝트 할 일'}
-      </a>
-      {canEdit &&
-        <button ref={editButton} onClick={() => setEditing(true)} aria-expanded={editing}>업무 수정</button>}
-    </div>
-    {task ? <>
-      <dl className="task-detail-meta">
-        <div><dt>프로젝트</dt><dd>{project.name}</dd></div>
-        <div><dt>담당자</dt><dd>{assigneeNames(project, task)}</dd></div>
-        <div><dt>시작일</dt><dd>{task.start_date || '기록 없음'}</dd></div>
-        <div><dt>마감일</dt><dd>{task.due ? <time dateTime={task.due}>{task.due}</time> : '기한 없음'}</dd></div>
-        <div><dt>상태</dt><dd>{canEdit ?
-          <select className="status" data-status={task.status} aria-label="업무 상태 변경" value={task.status} onChange={event => { void changeStatus(event.target.value as Status) }} disabled={editing || moving}>{statuses.map(status => <option key={status}>{status}</option>)}</select> : task.status}</dd></div>
-      </dl>
-      <p className="status-feedback" role="status">{feedback}</p>
-      {editing && canEdit && <TaskEditor project={project} task={task} onClose={() => {
-        setEditing(false)
-        editButton.current?.focus()
-      }} onSaved={async () => {
-        setEditing(false)
-        await refreshAfterSave()
-        editButton.current?.focus()
-      }} onDeleted={async () => {
-        setEditing(false)
-        await refreshAfterSave()
-        location.hash = returnTo ?? projectUrl(project, 'work')
-      }} />}
-      {!editing && <section className="task-description" aria-labelledby="task-description-heading">
-        <h2 id="task-description-heading">업무 내용</h2>
-        <p className={task.detail?.trim() ? undefined : 'muted'}>{task.detail?.trim() || '등록된 업무 내용이 없어요.'}</p>
-      </section>}
-    </> : <Empty>업무를 찾을 수 없어요. 프로젝트 할 일에서 다른 업무를 선택하세요.</Empty>}
+  return <section className="st-source" aria-label="원문 대화">
+    {!conversation && <button disabled={loading} onClick={() => void load()}>
+      {error ? '원문 대화 다시 시도' : '원문 대화 보기'}
+    </button>}
+    {loading && <span role="status">대화를 찾는 중…</span>}
+    {error && <p role="alert">{error}</p>}
+    {conversation === null && <p role="status">접근 가능한 프로젝트 채팅에서 원문을 찾을 수 없어요.</p>}
+    {conversation && <>
+      <a href={projectUrl(project, 'rooms/' + conversation.roomId)}>채팅방 열기</a>
+      <ol>
+        {conversation.messages.map(message => <li key={message.id} data-original={message.id === sourceId}
+          ref={message.id === sourceId ? source : undefined} tabIndex={message.id === sourceId ? -1 : undefined}>
+          <strong>{message.sender?.username || '팀원'}{message.id === sourceId && ' · 원문'}</strong>
+          <p>{message.content}</p>
+        </li>)}
+      </ol>
+    </>}
   </section>
 }

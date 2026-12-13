@@ -1,57 +1,127 @@
+import { useState } from 'react'
 import type { Notice, Project } from '../data'
-import { ProjectRows } from '../projects/ProjectList'
-import { previewAttention, prioritizeDeadlines } from '../shared/deadlines'
-import { projectUrl } from '../shared/navigation'
-import type { RouteLinkClick } from '../shared/navigation'
+import { listProjectMembers } from '../api/projects'
+import { projectUrl, type RouteLinkClick } from '../shared/navigation'
+import { assignment, rankProjects, shiftDay } from '../shared/studio'
+import { readStored, useListState } from '../shared/storage'
+import { Banner, themeFor } from '../shared/ui/Banner'
+import { Icon } from '../shared/ui/Icon'
 import { LoadingSkeleton } from '../shared/ui/LoadingSkeleton'
-import { Empty, Heading } from '../shared/ui/Content'
-import { taskKey, taskLinkId, taskUrl } from '../tasks/model'
-import type { TaskEntry } from '../tasks/model'
+import { TaskEditor } from '../tasks/TaskEditor'
+import { TaskDue } from '../tasks/TaskCard'
+import { TaskThumbnail } from '../tasks/TaskThumbnail'
+import { laneOf, memberLabel, taskLinkId, taskUrl, type TaskEntry } from '../tasks/model'
+import { useProjectFeed } from './useProjectFeed'
 
-export function HomeDashboard({ projects, mine, workLoading, notices, noticesLoading, noticesError, retryNotices, onOpen }: {
-  projects: Project[]; mine?: TaskEntry[]; workLoading: boolean; onOpen: RouteLinkClick
-  notices?: { projectId: string; notice: Notice }[]; noticesLoading: boolean; noticesError: string; retryNotices: () => Promise<void>
-}) {
-  const { attention, upcoming } = prioritizeDeadlines(mine ?? [], entry => entry.task)
-  const groups = [
-    { key: 'attention', label: '기한이 지났거나 오늘 마감', rows: previewAttention(attention, upcoming.length ? 3 : 5) },
-    { key: 'upcoming', label: '다가오는 마감', rows: upcoming.slice(0, Math.max(2, 5 - attention.length)) },
-  ]
-  return <div className="home-dashboard">
-    <section className="home-priority">
-      <Heading title="다음에 할 일"><a href="#tasks">내 할 일 전체</a></Heading>
-      {!mine && workLoading && <LoadingSkeleton variant="list" label="내 할 일을 불러오는 중이에요." />}
-      {mine && (attention.length || upcoming.length ? groups.map(({ key, label, rows }) => rows.length > 0 &&
-        <div className="deadline-group" key={key}>
-          <h3 id={`home-deadlines-${key}`}>{label}</h3>
-          <ol aria-labelledby={`home-deadlines-${key}`} role="list">
-            {rows.map(({ item: { task, project: owner }, deadline }) => <li key={taskKey(owner, task)}>
-              <a className="deadline-row" data-deadline={deadline.kind} id={taskLinkId(owner, task)} href={taskUrl(owner, task)} onClick={onOpen}>
-                <span className="deadline-content">
-                  <strong className="text-preview">{task.title}</strong>
-                  <small className="text-preview">{owner.name} · {task.status}</small>
-                </span>
-                <time dateTime={task.due} title={task.due}>{deadline.label}</time>
-                <span className="deadline-arrow" aria-hidden="true" />
-              </a>
-            </li>)}
-          </ol>
-        </div>) : <Empty>마감일이 있는 미완료 업무가 없어요.</Empty>)}
-    </section>
-    <div className="home-context">
-      <section><Heading title="내 프로젝트"><a href="#projects">전체 보기</a></Heading><ProjectRows projects={projects} limit={4} onOpen={onOpen} /></section>
-      <section><Heading title="프로젝트 공지" />
-        {!notices && noticesLoading && <LoadingSkeleton rows={2} label="프로젝트 공지를 불러오는 중이에요." />}
-        {noticesError && <div className="status-feedback is-error" role="alert">{noticesError} <button type="button" onClick={() => void retryNotices().catch(() => {})}>다시 시도</button></div>}
-        {notices?.length === 0 && <Empty>등록된 공지가 없어요.</Empty>}
-        {notices?.map(({ projectId, notice }) => {
-          const owner = projects.find(item => item.id === projectId)
-          return owner && <a className="summary-row" key={projectId + '/' + notice.id} id={'notice-link-' + projectId + '/' + notice.id}
-            href={projectUrl(owner, 'notices/' + notice.id)} onClick={onOpen}>
-            <strong className="text-preview">{notice.title}</strong><small className="text-preview">{owner.name}</small>
-          </a>
-        })}
-      </section>
+type Props = {
+  projects: Project[]; mine: TaskEntry[]; workLoading: boolean; onOpen: RouteLinkClick
+  notices: { projectId: string; notice: Notice }[]; noticesLoading: boolean; noticesError: string
+  retryNotices: () => Promise<void>; memberId: string; today: string; reload: () => Promise<void>
+}
+
+export function NewTask({ projects, reload }: Pick<Props, 'projects' | 'reload'>) {
+  const [selected, setSelected] = useState('')
+  const [open, setOpen] = useState(false)
+  const [refreshError, setRefreshError] = useState(false)
+  const project = projects.find(item => item.id === selected)
+  const members = useProjectFeed(project?.id ?? '', listProjectMembers)
+  if (!projects.length) return null
+  return <>
+    <button type="button" className="primary desk-add" aria-expanded={open} onClick={() => {
+      setRefreshError(false)
+      if (projects.length === 1) setSelected(projects[0].id)
+      setOpen(true)
+    }}><Icon name="plus" /> 할 일 추가</button>
+    {refreshError && <p role="status">할 일을 저장했지만 목록을 새로 불러오지 못했어요. <button type="button" onClick={() => {
+      void reload().then(() => setRefreshError(false)).catch(() => {})
+    }}>다시 불러오기</button></p>}
+    {open && <div className="new-task-wrap">
+      <label>저장할 프로젝트 <select value={project?.id ?? ''} onChange={e => setSelected(e.target.value)}>
+        <option value="" disabled>프로젝트를 선택하세요</option>
+        {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+      </select></label>
+      {members.loading && <p role="status">팀원 확인 중…</p>}
+      {!!members.failed.length && <p role="alert">팀원을 불러오지 못했어요. <button onClick={members.retry}>다시 시도</button></p>}
+      {!project || !members.results.has(project.id) ? <button type="button" onClick={() => setOpen(false)}>닫기</button> :
+        <TaskEditor key={project.id} project={{ ...project, member_records: members.results.get(project.id) }} onClose={() => setOpen(false)}
+          onSaved={async () => { setOpen(false); setSelected(''); try { await reload() } catch { setRefreshError(true) } }} />}
+    </div>}
+  </>
+}
+
+const filters = { mine: '내가 맡은 일', sent: '부탁한 일', unassigned: '담당 지정 필요', review: '내가 검토할 일' }
+const days = ['일', '월', '화', '수', '목', '금', '토']
+const dateLabel = (key: string) => `${Number(key.slice(5, 7))}월 ${Number(key.slice(8))}일`
+
+export function HomeDashboard({ projects, mine, workLoading, onOpen, notices, noticesLoading, noticesError,
+  retryNotices, memberId, today, reload }: Props) {
+  const [filter, setFilter] = useListState<keyof typeof filters>('desk-role-' + memberId, 'mine')
+  const [day, setDay] = useListState('desk-date-' + memberId + '-' + today, today)
+  const recent = readStored<string[]>('recent-' + memberId, [])
+  const ranked = rankProjects(projects, Array.isArray(recent) ? recent : [])
+  const pending = mine.filter(({ task }) => task.status !== '완료' && (filter === 'review'
+    ? task.reviewer_id === memberId && task.review_status === 'requested' : assignment(task, memberId) === filter))
+    .sort((a, b) => a.task.due.localeCompare(b.task.due))
+  const first = shiftDay(day, -new Date(day).getUTCDay())
+  const overdue = pending.filter(({ task }) => task.due < today)
+  const selected = pending.filter(({ task }) => task.due === day)
+  const later = pending.filter(({ task }) => task.due > day && task.due >= today)
+  function rows(items: TaskEntry[]) {
+    return items.slice(0, 6).map(({ task, project }) => {
+      const others = task.assignee_ids?.filter(id => id !== memberId).map(id => memberLabel(project, id)).join(', ')
+      return <a key={task.id} className="desk-task" data-banner={themeFor(project)} href={taskUrl(project, task)} id={taskLinkId(project, task)} onClick={onOpen}>
+        {task.preview_id ? <TaskThumbnail projectId={project.id} workId={task.id} attachmentId={task.preview_id} /> : <i aria-hidden="true" data-state={laneOf(task)} />}
+        <span><strong>{task.title}</strong><small><i className="project-dot" />{project.name} · {laneOf(task)}{others && ` · ${others}`}</small></span>
+        <TaskDue task={task} />
+      </a>
+    })
+  }
+  if (!projects.length) return <section className="first-project">
+    <Banner project={{ id: '', banner: 'loop' }} />
+    <h2>첫 프로젝트를 시작해 보세요.</h2><a href="#projects/new">새 프로젝트 만들기 <Icon name="arrow" /></a>
+    <p>초대받았나요? 가입한 이메일의 초대장을 확인하세요.</p>
+  </section>
+  return <div className="desk">
+    <div className="desk-title"><h2>내 작업</h2><span>{day.slice(0, 4)}년 {Number(day.slice(5, 7))}월</span>
+      <button aria-label="이전 주" onClick={() => setDay(shiftDay(day, -7))}><Icon name="right" /></button>
+      <button aria-label="다음 주" onClick={() => setDay(shiftDay(day, 7))}><Icon name="right" /></button>
+      {day !== today && <button onClick={() => setDay(today)}>오늘</button>}
+      <NewTask projects={ranked} reload={reload} />
     </div>
+    <div className="week-strip" aria-label="주간 마감 일정">{days.map((label, i) => {
+      const key = shiftDay(first, i)
+      const due = pending.filter(({ task }) => task.due === key)
+      return <button key={key} aria-pressed={key === day} aria-current={key === today ? 'date' : undefined}
+        aria-label={`${dateLabel(key)} ${label}요일 미완료 ${due.length}건`} onClick={() => setDay(key)}>
+        <strong>{Number(key.slice(-2))}</strong>{label}{key === today && <b>오늘</b>}
+        <span>{due.slice(0,4).map(({ task, project }) => <i key={task.id} className="project-dot" data-banner={themeFor(project)} />)}</span>
+      </button>
+    })}</div>
+    <div className="desk-columns"><section>
+      <div className="desk-heading"><h2>{day === today ? '오늘' : dateLabel(day)}</h2>{day === today && <small>{dateLabel(day)}</small>}
+        <select aria-label="할 일 관계" value={filter} onChange={e => setFilter(e.target.value as keyof typeof filters)}>
+          {Object.entries(filters).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+        </select></div>
+      {workLoading && !mine.length ? <LoadingSkeleton label="내 할 일 확인 중" /> : <>
+        {selected.length ? rows(selected) : <p className="muted">이날 마감하는 할 일이 없어요.</p>}
+        {overdue.length > 0 && day >= today && <><h3 className="late-heading">기한이 지난 일 · {overdue.length}</h3>{rows(overdue)}</>}
+        <div className="desk-heading next"><h2>다가오는 마감</h2><small>{later.length}</small><a href="#tasks/all">전체 보기 <Icon name="right" size={15} /></a></div>
+        {later.length ? rows(later) : <p className="muted">예정된 마감이 없어요.</p>}
+      </>}
+    </section><aside>
+      <div className="desk-heading"><h2>내 프로젝트</h2><a href="#projects">전체 보기 <Icon name="right" size={15} /></a></div>
+      {ranked.slice(0, 3).map(project => <a key={project.id} className="cover-tile" data-banner={themeFor(project)} id={'desk-' + project.id} onClick={onOpen} href={projectUrl(project, 'work')}>
+        <Banner project={project} /><strong>{project.name}</strong><span>{project.favorite ? '고정 · ' : ''}{project.leader_id === memberId ? '팀장' : '팀원'}</span>
+        <span>{project.due && `${dateLabel(project.due)} 종료`}</span>
+      </a>)}
+      <h3>최근 공지</h3>
+      {noticesError && <p role="alert">{noticesError} <button onClick={retryNotices}>다시 시도</button></p>}
+      {!notices.length && !noticesError && <small>{noticesLoading ? '공지 확인 중…' : '등록된 공지가 없어요.'}</small>}
+      {notices.map(({projectId, notice}) => <a key={notice.id} className="desk-note" id={'notice-link-' + projectId + '/' + notice.id}
+        href={`#project/${projectId}/notices/${notice.id}`} onClick={onOpen}>
+        <small>{projects.find(p => p.id === projectId)?.name}{notice.requires_ack && !notice.acknowledged && ' · 확인 필요'}</small>
+        <strong>{notice.title}</strong>
+      </a>)}
+    </aside></div>
   </div>
 }
