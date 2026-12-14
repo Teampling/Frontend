@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react'
 import { useListState } from '../shared/storage'
 import type { TaskEntry } from './model'
-import { shiftDay, teamDay } from './taskDates'
+import { shiftDay } from '../shared/dates'
+import { teamDay } from './taskDates'
 import { orderMyTasks } from './taskList'
 
 const weekdays = ['일', '월', '화', '수', '목', '금', '토']

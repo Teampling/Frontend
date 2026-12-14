@@ -8,7 +8,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 
 const { outputFiles } = await build({
   stdin: { contents: `
-    export { useResource } from './src/app/App'
+    export { useResource } from './src/app/useResource'
     export { ChatDirectory } from './src/chat/RoomLists'
     export { useLiveSocket } from './src/chat/useLiveSocket'
     export { NotificationControl } from './src/notifications/NotificationControl'
@@ -16,14 +16,15 @@ const { outputFiles } = await build({
     export { HomeDashboard } from './src/app/HomeDashboard'
     export { ProjectMembers } from './src/projects/ProjectMembers'
     export { ProjectSettings } from './src/projects/ProjectSettings'
+    export { projectDeadlineLabel } from './src/projects/projectDeadline'
     export { ProjectRows } from './src/projects/ProjectList'
     export { TaskView } from './src/tasks/TaskView'
   `, resolveDir: process.cwd() },
   bundle: true, write: false, jsx: 'automatic', platform: 'node', format: 'cjs', packages: 'external',
   define: { 'import.meta.env': '{}' }, loader: { '.css': 'empty' },
   plugins: [{ name: 'hotfix-fixtures', setup(builder) {
-    builder.onLoad({ filter: /\/(App|RoomLists|NotificationControl|useLiveSocket)\.tsx?$/ }, async ({ path }) => ({
-      contents: (await readFile(path, 'utf8')).replace("from 'react'", "from 'test-hooks'").replaceAll("'../api/messaging'", "'test-messaging'").replace("'../shared/storage'", "'test-storage'") + (path.endsWith('/App.tsx') ? '\nexport { useResource }' : ''),
+    builder.onLoad({ filter: /\/(useResource|RoomLists|NotificationControl|useLiveSocket)\.tsx?$/ }, async ({ path }) => ({
+      contents: (await readFile(path, 'utf8')).replace("from 'react'", "from 'test-hooks'").replaceAll("'../api/messaging'", "'test-messaging'").replace("'../shared/storage'", "'test-storage'"),
       loader: path.endsWith('.tsx') ? 'tsx' : 'ts',
     }))
     builder.onResolve({ filter: /^(test-hooks|.*AuthProvider|test-messaging|test-storage)$/ }, ({ path }) =>
@@ -217,6 +218,11 @@ test('empty review lane shows one message while other lanes retain their empty c
   assert.match(review, /할 일 상세에서 검토 요청을 보내면 여기에 표시돼요/)
   assert.doesNotMatch(review, /할 일이 없어요/)
   assert.equal([...html.matchAll(/>할 일이 없어요\.</g)].length, 3)
+})
+
+test('project deadlines compare calendar days in Seoul, including a UTC midnight crossing', () => {
+  const summary = { due: '2026-12-31', next_due: '2026-12-17T15:00:00Z' }
+  assert.equal(module.exports.projectDeadlineLabel(summary), '다음 마감 2026-12-18')
 })
 
 test('home and project cards both label the earliest task or project deadline as the next deadline', () => {

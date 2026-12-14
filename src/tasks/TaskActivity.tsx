@@ -4,6 +4,7 @@ import type { Project, Task } from '../data'
 import { projectMembers } from '../shared/project'
 import { ActivityFeed } from './ActivityFeed'
 import { memberLabel } from './model'
+import { needsReview } from './taskList'
 
 type Props = {
   project: Project; task: Task; memberId: string; collaborator: boolean; pending: boolean
@@ -25,7 +26,7 @@ export function TaskActivity({ project, task, memberId, collaborator, pending, u
   const message = useRef<HTMLTextAreaElement>(null)
   const waiting = task.review_status === 'requested'
   const changes = task.review_status === 'changes'
-  const decide = waiting && task.reviewer_id === memberId
+  const decide = needsReview(task, memberId)
   const submitWork = collaborator && !waiting && task.status !== '완료'
   const reviewers = projectMembers(project).filter(m => m.id !== memberId)
   const requestLabel = changes ? '다시 검토 요청' : '검토 요청'

@@ -16,19 +16,11 @@ import { Empty, PageHeading } from '../shared/ui/Content'
 import { DateRangeFields, FormPanel, readFields } from '../shared/ui/FormFields'
 import { Icon } from '../shared/ui/Icon'
 import { More, SearchField, searchMatches } from '../shared/ui/ListControls'
-import { teamDay } from '../tasks/taskDates'
+import { projectDeadlineLabel } from './projectDeadline'
 import { BannerPicker } from './BannerPicker'
 
-type ProjectSummary = Project & { next_due?: string | null }
-
-export function projectDeadlineLabel(project: ProjectSummary) {
-  const taskDue = project.next_due ? teamDay(project.next_due) : ''
-  const due = taskDue && (!project.due || taskDue < project.due) ? taskDue : project.due
-  return '다음 마감 ' + (due || '없음')
-}
-
 export function ProjectRows({ projects, limit, onOpen, reload }: {
-  projects: ProjectSummary[]; limit: number; onOpen: RouteLinkClick; reload?: () => Promise<void>
+  projects: Project[]; limit: number; onOpen: RouteLinkClick; reload?: () => Promise<void>
 }) {
   const memberId = useAuth().member?.id
   const pin = useApiAction()

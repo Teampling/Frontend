@@ -7,12 +7,6 @@ export function teamDay(value: string | Date = new Date()) {
   if (typeof value === 'string' && value.length === 10) return value
   return kst.format(new Date(value))
 }
-export function shiftDay(key: string, offset: number) {
-  const date = new Date(key + 'T00:00:00Z')
-  date.setUTCDate(date.getUTCDate() + offset)
-  return date.toISOString().slice(0, 10)
-}
-
 const kstTime = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
 
 export function teamTime(value: string) {

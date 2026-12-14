@@ -4,6 +4,7 @@ import type { Account } from './members'
 import { teamDay } from '../tasks/taskDates'
 
 type ProjectDto = {
+  next_due?: string | null
   favorite?: boolean; banner?: string | null
   id: string; leader_id: string; name: string; start_date: string; end_date: string; detail?: string | null
 }

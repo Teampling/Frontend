@@ -18,7 +18,7 @@ type Props = {
 const listColumns = ['할 일', '마감', '담당자', '상태']
 const views = { board: '보드', list: '목록', cal: '달력' } as const
 type View = keyof typeof views
-const relations = { all: '전체', assigned: '내가 맡은 일', delegated: '부탁한 일', unassigned: '담당 지정 필요' } as const
+const relations = { all: '전체', assigned: '내가 맡은 일', delegated: '부탁한 일', unassigned: '담당 지정 필요', review: '내가 검토할 일' } as const
 type Filters = { query: string; status: string; relation: Exclude<TaskRelation, 'authored'>; member: string }
 const clear: Filters = { query: '', status: '', relation: 'all', member: '' }
 

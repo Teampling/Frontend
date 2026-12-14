@@ -1,9 +1,11 @@
 import { useState } from 'react'
 import type { Notice, Project } from '../data'
 import { listProjectMembers } from '../api/projects'
-import { projectDeadlineLabel } from '../projects/ProjectList'
+import { projectDeadlineLabel } from '../projects/projectDeadline'
 import { projectUrl, type RouteLinkClick } from '../shared/navigation'
-import { assignment, rankProjects, shiftDay } from '../shared/studio'
+import { shiftDay } from '../shared/dates'
+import { rankProjects } from '../shared/studio'
+import { assignment, needsReview } from '../tasks/taskList'
 import { readStored, useListState } from '../shared/storage'
 import { Banner, themeFor } from '../shared/ui/Banner'
 import { Icon } from '../shared/ui/Icon'
@@ -61,7 +63,7 @@ export function HomeDashboard({ projects, mine, workLoading, onOpen, notices, no
   const recent = readStored<string[]>('recent-' + memberId, [])
   const ranked = rankProjects(projects, Array.isArray(recent) ? recent : [])
   const pending = mine.filter(({ task }) => task.status !== '완료' && (filter === 'review'
-    ? task.reviewer_id === memberId && task.review_status === 'requested' : assignment(task, memberId) === filter))
+    ? needsReview(task, memberId) : assignment(task, memberId) === filter))
     .sort((a, b) => a.task.due.localeCompare(b.task.due))
   const first = shiftDay(day, -new Date(day).getUTCDay())
   const overdue = pending.filter(({ task }) => task.due < today)
