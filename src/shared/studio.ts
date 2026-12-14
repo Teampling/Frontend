@@ -9,22 +9,6 @@ export function rankProjects<T extends { id: string; favorite?: boolean }>(proje
   return [...projects].sort((a, b) => Number(!!b.favorite) - Number(!!a.favorite) || weight(a.id) - weight(b.id))
 }
 
-export function assignment(task: { author_id?: string; assignee_ids?: string[] }, user: string) {
-  if (task.assignee_ids?.includes(user)) return 'mine'
-  if (task.author_id !== user) return null
-  return task.assignee_ids?.length ? 'sent' : 'unassigned'
-}
-
-export function workIsRelevant(task: Parameters<typeof assignment>[0] & { reviewer_id?: string | null; review_status?: string }, user: string) {
-  return assignment(task, user) !== null || (task.review_status === 'requested' && task.reviewer_id === user)
-}
-
-export function shiftDay(day: string, amount: number) {
-  const date = new Date(day + 'T00:00:00Z')
-  date.setUTCDate(date.getUTCDate() + amount)
-  return date.toISOString().slice(0, 10)
-}
-
 export function parts(text: string) {
   const result: { text: string; href?: string; host?: string }[] = []
   let offset = 0

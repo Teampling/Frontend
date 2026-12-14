@@ -8,9 +8,10 @@ import { projectMembers } from '../shared/project'
 import { Empty } from '../shared/ui/Content'
 import { Icon } from '../shared/ui/Icon'
 import { SmartText } from '../shared/ui/SmartText'
-import { canMove, findTaskConversation, laneOf, memberLabel, statusLabel } from './model'
+import { canMove, findTaskConversation, laneOf, memberLabel } from './model'
 import { StatusPicker, TaskDue } from './TaskCard'
 import { TaskActivity } from './TaskActivity'
+import { reviewLabel, taskLabel } from './taskReview'
 import { TaskEditor } from './TaskEditor'
 
 type Props = { project: Project; taskId: string; returnTo?: string; reload: () => Promise<void> }
@@ -42,12 +43,19 @@ function Details({ memberId, project, task, reload, back }: Pick<Props, 'project
   const [feedback, setFeedback] = useState('')
   const [pending, setPending] = useState(false)
   const edit = useRef<HTMLButtonElement>(null)
+  const completion = useRef<HTMLButtonElement>(null)
+  const reviewStatus = useRef(task.review_status)
   const lock = useRef(false)
   const mounted = useRef(false)
   useEffect(() => {
     mounted.current = true
     return () => { mounted.current = false }
   }, [])
+  useEffect(() => {
+    if (pending) return
+    if (reviewStatus.current === 'requested' && task.review_status === 'approved') completion.current?.focus()
+    reviewStatus.current = task.review_status
+  }, [pending, task.review_status])
   const owner = Boolean(memberId && task.author_id === memberId)
   const assigned = Boolean(task.assignee_ids?.includes(memberId))
   const orphan = Boolean(project.member_records && !projectMembers(project).some(m => m.id === task.author_id))
@@ -95,17 +103,20 @@ function Details({ memberId, project, task, reload, back }: Pick<Props, 'project
   }
   if (editing && owner) return <TaskEditor project={project} task={task} onClose={close}
     onSaved={async () => { close(); await refresh() }} onDeleted={async () => { await refresh(); location.hash = back }} />
-  return <>
+  const waiting = task.review_status === 'requested'
+  const metadata = <>
     <div className="st-line st-detail-top">
       <strong data-lane={laneOf(task)}>{laneOf(task)}</strong>
       {canMove(task, memberId) && <StatusPicker task={task} memberId={memberId} pending={pending} onChange={status => {
         if (status !== task.status && canMove(task, memberId, status)) void update(() => changeWorkStatus(project.id, task.id, status))
       }} compact />}
-      {task.review_status === 'requested' && <span>{statusLabel(task.status)}</span>}
-      <small title={task.id}>/　{task.id.slice(0, 8)}</small>
+      <small>{taskLabel(task, '할 일')}</small>
+      {!waiting && reviewLabel(task) && <small className="st-row-review" data-review={task.review_status}>{reviewLabel(task)}</small>}
+      {task.review_status === 'approved' && task.status !== '완료' && canMove(task, memberId, '완료') &&
+        <button ref={completion} className="st-primary" disabled={pending} onClick={() => void update(() => changeWorkStatus(project.id, task.id, '완료'))}>할 일 완료로 이동</button>}
       {owner && <button ref={edit} disabled={pending} onClick={() => setEditing(true)}>할 일 수정</button>}
     </div>
-    <h2>{task.title}</h2>
+    {waiting ? <p className="tp-full-title">{task.title}</p> : <h2>{task.title}</h2>}
     <dl className="st-facts">
       <dt>담당</dt><dd>{task.assignee_ids?.length ? task.assignee_ids.map(id => memberLabel(project, id)).join(', ') : task.assignee || '담당 지정 필요'}</dd>
       <dt>마감</dt><dd><TaskDue task={task} full /></dd>
@@ -121,11 +132,16 @@ function Details({ memberId, project, task, reload, back }: Pick<Props, 'project
       }}>할 일 인계받기</button> : canContact && <button disabled={pending} onClick={() => void contactMember()}>
         {orphan ? '팀장에게 인계 요청' : '작성자에게 문의'}</button>}
     </div>}
-    {feedback && <p role="alert">{feedback}</p>}
     {task.source_message_id && <TaskConversation key={task.source_message_id} project={project} sourceId={task.source_message_id} />}
     {task.detail && <p className="st-description"><SmartText text={task.detail} /></p>}
-    <TaskActivity {...{ memberId, project, task, pending, update }} collaborator={owner || assigned} />
   </>
+  const notice = feedback && <p role="alert">{feedback}</p>
+  const activityProps = { memberId, project, task, pending, update, refresh, collaborator: owner || assigned }
+  if (waiting) return <TaskActivity {...activityProps}>
+    {notice}
+    <details className="tp-detail-meta"><summary>할 일 정보</summary>{metadata}</details>
+  </TaskActivity>
+  return <>{metadata}{notice}<TaskActivity {...activityProps} /></>
 }
 
 function TaskConversation({ project, sourceId }: { project: Project; sourceId: string }) {

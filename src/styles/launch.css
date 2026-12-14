@@ -1,0 +1,45 @@
+/* Project workspace: keep the primary actions reachable on touch screens. */
+.project-links { gap: clamp(.4rem, 1.5vw, 1.5rem); }
+.project-links a { min-width:44px; justify-content:center; flex-shrink:0; }
+.review-inbox, .review-inbox-list summary { display:flex; align-items:center; min-height:48px; gap:12px; padding:10px 14px; background:#fff4eb; border-radius:8px; margin:12px 0; color:#913209; }
+.review-inbox-list summary { cursor:pointer; font-weight:650; }
+.review-inbox-list summary::after { content:'펼치기'; font-size:.84rem; margin-left:auto; }
+.review-inbox-list[open] summary::after { content:'접기'; }
+.review-inbox span { flex:1; min-width:0; color:var(--ink); overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.desk-more { min-height:44px; width:100%; margin-top:5px; font-weight:600; }
+.auth-promise { font-size:.96rem; margin:.6rem 0 1rem; text-align:center; color:var(--muted); }
+.public-guide { margin-top:14px; font-size:.9rem; line-height:1.65; overflow-wrap:anywhere; }
+.public-guide details, .project-files article { border-top:1px solid var(--line); padding:.25rem 0; }
+.public-guide a, .project-files article a { text-decoration:underline; text-underline-offset:3px; }
+.public-guide summary, .progress-share summary, .project-files summary { font-weight:620; cursor:pointer; min-height:44px; line-height:1.5; padding:.7rem 0; }
+.progress-share { margin:0 0 20px; border-bottom:1px solid var(--line); padding:6px 0; }
+.progress-share textarea { width:100%; margin:0 0 8px; resize:vertical; line-height:1.5; }
+.progress-share label { display:flex; align-items:center; gap:8px; min-height:44px; }
+.progress-share input { width:18px; height:18px; }
+.progress-share p, .resource-file small { color:var(--muted); font-size:.9rem; }
+.progress-share button, .resource-file button { min-height:44px; padding:8px 12px; }
+.project-files { max-width:880px; margin:auto; overflow-wrap:anywhere; }
+.project-files input { max-width:100%; width:30rem; margin:12px 0 18px; }
+.project-files article { padding:18px 0; }
+.resource-file { display:flex; gap:12px; align-items:center; margin:10px 0; flex-wrap:wrap; }
+.resource-file > div { flex:1 1 130px; min-width:0; }
+.resource-file small { display:block; line-height:1.5; margin-top:4px; }
+.resource-file .st-thumb { width:80px; height:60px; flex:none; }
+.resource-file button { margin-left:auto; }
+@media (max-width:760px) {
+  .project-links { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:0; }
+  .project-links a { min-height:44px; font-size:.85rem; }
+  .review-inbox { flex-wrap:wrap; gap:5px; }
+  .review-inbox strong { width:100%; }
+  .st-tasks .st-tools > button { min-height:44px; }
+}
+@media (pointer:coarse), (max-width:600px) {
+  .jump-trigger:not(:focus-visible) kbd { display:none; }
+}
+
+/* The detail has a back link; keep the project title, not a second tab bar. */
+@media (max-width:800px) {
+  .project-links:has(+ .project-space .st-detail) { display:none; }
+  .st-detail .st-back { min-height:44px; display:inline-flex; align-items:center; }
+  .project-space:has(.st-detail) { padding-top:4px; }
+}

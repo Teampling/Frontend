@@ -7,7 +7,7 @@ import { createRequire } from 'node:module'
 async function load(entry, plugins = []) {
   const { outputFiles } = await build({
     entryPoints: [entry], bundle: true, write: false, platform: 'node', format: 'cjs',
-    jsx: 'automatic', external: ['react', 'react-dom'], plugins,
+    jsx: 'automatic', loader: { '.css': 'empty' }, external: ['react', 'react-dom'], plugins,
   })
   const mod = { exports: {} }
   new Function('module', 'exports', 'require', outputFiles[0].text)(mod, mod.exports, createRequire(import.meta.url))
@@ -215,7 +215,7 @@ test('short dated plans allow an empty description; editor respects server field
 })
 test('rejects oversized private files without sending a multipart body', async t => {
   const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ data: null }))
-  await assert.rejects(async () => work.uploadAttachment('p', 'w', new File([new Uint8Array(5 * 1024 * 1024 + 1)], 'art.png', { type: 'image/png' })), /5 ?MB/)
+  await assert.rejects(async () => work.uploadAttachment('p', 'w', new File([new Uint8Array(10 * 1024 * 1024 + 1)], 'art.png', { type: 'image/png' })), /10 MiB/)
   assert.equal(fetch.mock.callCount(), 0)
 })
 test('reviewer can see the referenced result and latest file even after a long comment thread', async () => {

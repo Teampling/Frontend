@@ -1,3 +1,4 @@
+import { exitProject } from './exitProject'
 import { openDirectRoom } from '../api/messaging'
 import { leaveProject, removeMember } from '../api/projects'
 import { useApiAction } from '../api/useApiAction'
@@ -18,8 +19,7 @@ export function ProjectMembers({ project, photo, refreshAfterMemberRemoval, remo
   const action = useApiAction()
   const members = projectMembers(project)
   const isLeader = !!member && project.leader_id === member.id
-  const canLeave = members.some(item => item.id === member?.id) &&
-    (!isLeader || members.every(item => item.id === member?.id))
+  const canLeave = !isLeader && members.some(item => item.id === member?.id)
   const inviteUrl = projectUrl(project, 'members/invite')
   const open = location.hash === inviteUrl
 
@@ -63,18 +63,10 @@ export function ProjectMembers({ project, photo, refreshAfterMemberRemoval, remo
         </details>}
       </div>
     </li>)}</ul>
+    {isLeader && members.length === 1 && <p>팀장만 남아 있어요. 프로젝트를 종료하려면 <a href={projectUrl(project, 'settings')}>설정에서 삭제 검토</a>를 선택하세요.</p>}
     {canLeave && <button type="button" disabled={action.pending} onClick={() => {
-      const warning = isLeader
-        ? '팀장만 남아 있어 나가면 프로젝트 전체가 삭제돼요. 나갈까요?'
-        : '나만 이 프로젝트에서 나갑니다. 팀과 자료는 그대로 남고, 다시 참여하려면 초대가 필요해요. 나갈까요?'
-      if (!window.confirm(warning)) return
-      const from = location.hash
-      void action.run(async () => {
-        await leaveProject(project.id)
-        const refreshing = removeProjectFromList(project.id)
-        if (location.hash === from) location.hash = '#projects'
-        await refreshing
-      })
+      if (!window.confirm('나만 이 프로젝트에서 나갑니다. 팀과 자료는 그대로 남고, 다시 참여하려면 초대가 필요해요. 나갈까요?')) return
+      void action.run(() => exitProject(project.id, leaveProject, removeProjectFromList))
     }}>프로젝트 나가기</button>}
   </section>
 }

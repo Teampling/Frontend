@@ -8,7 +8,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 
 const { outputFiles } = await build({
   stdin: { contents: `
-    export { useResource } from './src/app/App'
+    export { useResource } from './src/app/useResource'
     export { ChatDirectory } from './src/chat/RoomLists'
     export { useLiveSocket } from './src/chat/useLiveSocket'
     export { NotificationControl } from './src/notifications/NotificationControl'
@@ -16,14 +16,15 @@ const { outputFiles } = await build({
     export { HomeDashboard } from './src/app/HomeDashboard'
     export { ProjectMembers } from './src/projects/ProjectMembers'
     export { ProjectSettings } from './src/projects/ProjectSettings'
+    export { projectDeadlineLabel } from './src/projects/projectDeadline'
     export { ProjectRows } from './src/projects/ProjectList'
     export { TaskView } from './src/tasks/TaskView'
   `, resolveDir: process.cwd() },
   bundle: true, write: false, jsx: 'automatic', platform: 'node', format: 'cjs', packages: 'external',
   define: { 'import.meta.env': '{}' }, loader: { '.css': 'empty' },
   plugins: [{ name: 'hotfix-fixtures', setup(builder) {
-    builder.onLoad({ filter: /\/(App|RoomLists|NotificationControl|useLiveSocket)\.tsx?$/ }, async ({ path }) => ({
-      contents: (await readFile(path, 'utf8')).replace("from 'react'", "from 'test-hooks'").replaceAll("'../api/messaging'", "'test-messaging'").replace("'../shared/storage'", "'test-storage'") + (path.endsWith('/App.tsx') ? '\nexport { useResource }' : ''),
+    builder.onLoad({ filter: /\/(useResource|RoomLists|NotificationControl|useLiveSocket)\.tsx?$/ }, async ({ path }) => ({
+      contents: (await readFile(path, 'utf8')).replace("from 'react'", "from 'test-hooks'").replaceAll("'../api/messaging'", "'test-messaging'").replace("'../shared/storage'", "'test-storage'"),
       loader: path.endsWith('.tsx') ? 'tsx' : 'ts',
     }))
     builder.onResolve({ filter: /^(test-hooks|.*AuthProvider|test-messaging|test-storage)$/ }, ({ path }) =>
@@ -186,7 +187,8 @@ function render(Component, props) {
 
 test('project actions reflect leader and membership permissions', () => {
   const solo = render(ProjectMembers, { project })
-  assert.match(solo, /프로젝트 나가기/)
+  assert.doesNotMatch(solo, /프로젝트 나가기/)
+  assert.match(solo, /href="#project\/project\/settings"/)
   assert.match(render(ProjectSettings, { project }), /class="form-delete">삭제 검토/)
   const team = { ...project, member_records: [me, otherMember] }
   assert.match(render(ProjectMembers, { project: team }), /팀원 제외/)
@@ -217,6 +219,11 @@ test('empty review lane shows one message while other lanes retain their empty c
   assert.match(review, /할 일 상세에서 검토 요청을 보내면 여기에 표시돼요/)
   assert.doesNotMatch(review, /할 일이 없어요/)
   assert.equal([...html.matchAll(/>할 일이 없어요\.</g)].length, 3)
+})
+
+test('project deadlines compare calendar days in Seoul, including a UTC midnight crossing', () => {
+  const summary = { due: '2026-12-31', next_due: '2026-12-17T15:00:00Z' }
+  assert.equal(module.exports.projectDeadlineLabel(summary), '다음 마감 2026-12-18')
 })
 
 test('home and project cards both label the earliest task or project deadline as the next deadline', () => {
@@ -397,4 +404,22 @@ test('chat directory hides removed rooms while remaining rooms reload and after 
   roomRequests[2].reject(new Error('rooms failed'))
   await new Promise(setImmediate)
   assert.doesNotMatch(renderWithEffects(ChatDirectory, next), /Removed room/)
+})
+
+test('home surfaces off-filter reviews and expands every deadline group beyond six', () => {
+  const entry = (id, due, role) => ({ project, task: { id, title: id, due, status: '진행 중', ...role } })
+  const mine = [entry('waiting', '2026-12-14', { reviewer_id: 'me', review_status: 'requested' })]
+  for (const due of ['2026-12-13','2026-12-14','2026-12-15']) {
+    for (let i = 0; i < 13; i++) mine.push(entry(`${due}-${i}`, due, { assignee_ids: ['me'] }))
+  }
+  const markup = render(HomeDashboard, { projects: [project], memberId: 'me', today: '2026-12-14', notices: [], mine })
+  assert.match(markup, /내 검토 대기 1건/)
+  assert.match(markup, /href="#project\/project\/work\/waiting"/)
+  assert.equal((markup.match(/6 \/ 13/g) ?? []).length, 3)
+})
+
+test('reviewers who also own the work see only one actionable link', () => {
+  const task = { id: 'owned', title: '내가 검토하는 일', due: '2026-12-14', status: '진행 중', assignee_ids: ['me'], reviewer_id: 'me', review_status: 'requested' }
+  const markup = render(HomeDashboard, { projects: [project], memberId: 'me', today: '2026-12-14', notices: [], mine: [{ project, task }] })
+  assert.equal((markup.match(/href="#project\/project\/work\/owned"/g) ?? []).length, 1)
 })

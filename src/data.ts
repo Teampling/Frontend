@@ -13,6 +13,7 @@ export function localId() {
 }
 export type Member = { id: string; username: string; email?: string; profile_url?: string }
 export type Task = {
+  work_number?: number
   review_status?: 'none' | 'requested' | 'changes' | 'approved'
   reviewer_id?: string | null; comment_count?: number; attachment_count?: number; preview_id?: string | null
   checklist_done?: number; checklist_total?: number; all_day?: boolean; source_message_id?: string | null
@@ -21,6 +22,7 @@ export type Notice = { id: string; content_revision?: number; title: string; bod
 export type Message = { id: string; author?: string; body?: string; sender_id?: string; content?: string; created_at?: string }
 export type Room = { id: string; name: string | null; messages: Message[]; type?: 'group' | 'direct' | 'legacy'; member_ids?: string[]; last_read_message_id?: string }
 export type Project = {
+  next_due?: string | null
   banner?: string | null
   id: string; name: string; description: string; due: string; favorite: boolean
   scaleDemoVersion?: number; start_date?: string; end_date?: string; detail?: string; leader_id?: string; members: string[]; member_records?: Member[]; invitations: string[]; invitation_records?: Invitation[]; tasks: Task[]; notices: Notice[]; rooms: Room[]

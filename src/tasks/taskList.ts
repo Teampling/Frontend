@@ -1,16 +1,31 @@
 import type { Task } from '../data'
 
-export type TaskRelation = 'all' | 'assigned' | 'authored' | 'delegated' | 'unassigned'
+type Participants = Pick<Task, 'assignee_ids' | 'author_id' | 'reviewer_id' | 'review_status'>
+export type TaskRelation = 'all' | 'assigned' | 'authored' | 'delegated' | 'unassigned' | 'review'
 
-export function matchesTaskRelation(task: Pick<Task, 'assignee_ids' | 'author_id'>, relation: TaskRelation, memberId?: string) {
+export function assignment(task: Participants, memberId: string) {
+  if (task.assignee_ids?.includes(memberId)) return 'mine'
+  if (task.author_id !== memberId) return null
+  return task.assignee_ids?.length ? 'sent' : 'unassigned'
+}
+
+export function needsReview(task: Participants, memberId: string) {
+  return task.review_status === 'requested' && task.reviewer_id === memberId
+}
+
+export function workIsRelevant(task: Participants, memberId: string) {
+  return assignment(task, memberId) !== null || needsReview(task, memberId)
+}
+
+export function matchesTaskRelation(task: Participants, relation: TaskRelation, memberId?: string) {
   if (relation === 'all') return true
   if (!memberId) return false
-  const assigned = Boolean(task.assignee_ids?.includes(memberId))
-  if (relation === 'assigned') return assigned
-  if (task.author_id !== memberId) return false
-  if (relation === 'authored') return true
-  if (relation === 'unassigned') return !task.assignee_ids?.length
-  return !assigned && Boolean(task.assignee_ids?.length)
+  if (relation === 'authored') return task.author_id === memberId
+  if (relation === 'review') return needsReview(task, memberId)
+  const role = assignment(task, memberId)
+  if (relation === 'assigned') return role === 'mine'
+  if (relation === 'delegated') return role === 'sent'
+  return role === 'unassigned'
 }
 
 export function orderMyTasks<T extends { task: Pick<Task, 'due' | 'status'> }>(entries: readonly T[]) {

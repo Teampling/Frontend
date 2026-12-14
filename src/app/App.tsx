@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ApiError, apiErrorMessage } from '../api/client'
+import { useCallback, useEffect, useState } from 'react'
+import { ApiError } from '../api/client'
 import type { Account } from '../api/members'
 import { listMyWork, listProjectWork } from '../api/work'
 import { listProjectNotices } from '../api/notices'
-import { recentNotices, workIsRelevant } from '../shared/studio'
+import { recentNotices } from '../shared/studio'
+import { workIsRelevant } from '../tasks/taskList'
 import { teamDay } from '../tasks/taskDates'
 import { useProjectFeed } from './useProjectFeed'
+import { useResource } from './useResource'
 import { listProjectMembers, newestNotices, runProjectQuery } from '../api/projects'
 import { ChatDirectory } from '../chat/RoomLists'
 import type { Project } from '../data'
@@ -22,74 +24,6 @@ import { AuthPage } from './AuthPage'
 import { AuthProvider, useAuth } from './AuthProvider'
 import { HomeDashboard, NewTask } from './HomeDashboard'
 import { useHashRoute } from './useHashRoute'
-
-function useResource<T>(scope: string | null, load: (publish: (data: T) => void, signal: AbortSignal) => Promise<T>) {
-  const cache = useRef(new Map<string, T>())
-  const version = useRef(0)
-  const pending = useRef<AbortController | null>(null)
-  const reconcileQueued = useRef(false)
-  const active = useRef({ scope, load })
-  const [status, setStatus] = useState<{ scope: string; loading: boolean; error: string }>()
-
-  useLayoutEffect(() => {
-    active.current = { scope, load }
-    version.current++
-    return () => {
-      version.current++
-      pending.current?.abort()
-      pending.current = null
-      reconcileQueued.current = false
-    }
-  }, [scope, load])
-
-  const refresh = useCallback(async (updateCached?: (data: T) => T, key = active.current.scope): Promise<void> => {
-    if (key === null) return
-    const cached = cache.current.get(key)
-    if (updateCached && cached !== undefined) cache.current.set(key, updateCached(cached))
-    if (key !== active.current.scope) return
-    reconcileQueued.current = false
-    const request = ++version.current
-    const fetchResource = active.current.load
-    pending.current?.abort()
-    const controller = new AbortController()
-    pending.current = controller
-    setStatus({ scope: key, loading: true, error: '' })
-    try {
-      const data = await fetchResource(partial => {
-        if (request !== version.current) return
-        cache.current.set(key, partial)
-        setStatus({ scope: key, loading: true, error: '' })
-      }, controller.signal)
-      if (request !== version.current) return
-      cache.current.set(key, data)
-      setStatus({ scope: key, loading: false, error: '' })
-    } catch (failure) {
-      if (request !== version.current) return
-      if (failure instanceof ApiError && [401, 403, 404].includes(failure.status)) cache.current.delete(key)
-      setStatus({ scope: key, loading: false, error: apiErrorMessage(failure) })
-      throw failure
-    } finally {
-      if (pending.current === controller) {
-        pending.current = null
-        if (reconcileQueued.current) void refresh().catch(() => {})
-      }
-    }
-  }, [])
-
-  useEffect(() => {
-    if (scope !== null) void refresh().catch(() => {})
-  }, [scope, load, refresh])
-
-  const reconcile = useCallback(() => {
-    // A response already in flight may predate the reconnect or resume.
-    if (pending.current) reconcileQueued.current = true
-    else void refresh().catch(() => {})
-  }, [refresh])
-
-  const data = scope === null ? undefined : cache.current.get(scope)
-  const current = status?.scope === scope ? status : undefined
-  return { data, loading: scope !== null && (current?.loading ?? data === undefined), error: current?.error ?? '', refresh, reconcile }
-}
 
 function useDayRollover() {
   const [day, setDay] = useState(() => teamDay())
@@ -139,7 +73,7 @@ function Workspace({ member }: { member: Account }) {
   const loadTasks = useCallback(() => listProjectWork(selectedId!), [selectedId])
   const loadMembers = useCallback(() => listProjectMembers(selectedId!), [selectedId])
   const loadNotices = useCallback(() => listProjectNotices(selectedId!), [selectedId])
-  const needsTasks = ['overview', 'work', 'resources', 'rooms'].includes(tab)
+  const needsTasks = ['overview', 'work', 'resources', 'rooms', 'submission', 'coordination'].includes(tab)
   const tasks = useResource(needsTasks ? selectedId ?? null : null, loadTasks)
   const members = useResource(selectedId ?? null, loadMembers)
   const { refresh: refreshMembers } = members
@@ -171,7 +105,7 @@ function Workspace({ member }: { member: Account }) {
   const reload = useCallback(async () => {
     const necessary = [projectList.refresh()]
     if (workspaceWork) necessary.push(work.refresh(), fallback.refresh())
-    if (tab === 'work' || tab === 'resources') necessary.push(tasks.refresh())
+    if (['work', 'resources', 'coordination', 'submission'].includes(tab)) necessary.push(tasks.refresh())
     if (tab === 'notices') necessary.push(notices.refresh())
     if (tab === 'members' || tab === 'settings') necessary.push(members.refresh())
     if (tab === 'rooms') void tasks.refresh().catch(() => {})

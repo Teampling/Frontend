@@ -119,8 +119,8 @@ async function authorizedResponse(path: string, init?: RequestInit) {
   return response
 }
 
-export async function apiBlob(path: string): Promise<Blob> {
-  const response = await authorizedResponse(path, { headers: { Accept: '*/*' }, cache: 'no-store' })
+export async function apiBlob(path: string, signal?: AbortSignal): Promise<Blob> {
+  const response = await authorizedResponse(path, { headers: { Accept: '*/*' }, cache: 'no-store', signal })
   if (!response.ok) return decode<never>(response)
   return response.blob()
 }
@@ -140,6 +140,14 @@ export async function apiList<T>(path: string, options?: { size?: number; onPage
     if (!result.items.length || items.length >= result.total) return items
     options?.onPage?.(items.slice())
   }
+}
+
+export function isProjectAccessDenied(error: unknown) {
+  return error instanceof ApiError && (error.status === 403 || error.status === 404)
+}
+
+export function isAccessFailure(error: unknown) {
+  return isProjectAccessDenied(error) || (error instanceof ApiError && error.status === 401)
 }
 
 export function apiErrorMessage(error: unknown) {

@@ -1,16 +1,17 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { apiRequest } from '../api/client'
-import { deleteWork, savePlan, updateWork, type TaskPlan } from '../api/work'
+import { deleteWork, savePlan, type TaskPlan } from '../api/work'
 import { useAuth } from '../app/AuthProvider'
 import type { Project, Task } from '../data'
-import { dateRangeReversed } from '../shared/dates'
+import { dateRangeReversed, shiftDay } from '../shared/dates'
 import { projectMembers } from '../shared/project'
 import { useListState } from '../shared/storage'
 import { SearchField, searchMatches } from '../shared/ui/ListControls'
 import { memberLabel } from './model'
-import { shiftDay, teamDay, teamTime, timedDateChanges, timedEnd, type TimedPlan } from './taskDates'
+import { taskEditorCss } from './taskMobileStyles'
+import { planDates, teamDay, teamTime, timedDateChanges, timedEnd } from './taskDates'
 
-type Draft = TaskPlan & TimedPlan
+type Draft = TaskPlan
 type Field = 'title' | 'detail' | 'start' | 'due' | 'startTime' | 'dueTime'
 type FormError = { message: string; field?: Field }
 
@@ -50,13 +51,18 @@ function PlanForm({ project, task, initial, onClose, onSaved, onDeleted, scope, 
   const { startTime, dueTime, ...datePlan } = snapshot
   const plan = {
     ...datePlan, ...draft,
-    startTime: draft?.startTime ?? startTime, dueTime: draft?.dueTime ?? dueTime,
+    allDay: draft?.allDay ?? !end,
+    startTime: draft?.startTime ?? startTime ?? (!end ? '00:00' : undefined), dueTime: draft?.dueTime ?? dueTime,
   }
-  const dates = task && end ? timedDateChanges({ ...task, start_at: startAt }, plan) : {}
-  const startInstant = dates.start_date || startAt
-  const endInstant = dates.end_date || end
-  const reversed = dateRangeReversed(plan.start, plan.due) ||
-    Boolean(end && startInstant && endInstant && Date.parse(startInstant) > Date.parse(endInstant))
+  function reversed(startValue = startAt) {
+    if (dateRangeReversed(plan.start, plan.due)) return true
+    if (plan.allDay) return false
+    const dates = planDates(plan)
+    if (!task || !end) return Date.parse(dates.start_date) > Date.parse(dates.end_date)
+    if (!startValue) return false
+    const changes = timedDateChanges({ ...task, start_at: startValue }, plan)
+    return Date.parse(changes.start_date ?? startValue) > Date.parse(changes.end_date ?? end)
+  }
 
   useEffect(() => {
     if (!end || originalStart || !workId) return
@@ -132,22 +138,17 @@ function PlanForm({ project, task, initial, onClose, onSaved, onDeleted, scope, 
     }
   }
   async function save(title: string, detail: string) {
-    if (!task || !end) return savePlan(project.id, { ...plan, title, detail }, task, initial?.source_message_id)
     let rawStart = startAt
-    if (!rawStart && plan.start !== task.start_date) {
+    if (task && end && !plan.allDay && !rawStart &&
+      (plan.start !== task.start_date || plan.due !== task.due || plan.dueTime !== dueTime || plan.startTime)) {
       const work = await apiRequest<{ start_date: string }>(`/project/${project.id}/work/${task.id}`)
       if (!work.start_date.includes('T') || !Number.isFinite(Date.parse(work.start_date))) {
-        throw new Error('기존 시작 시간을 불러오지 못했어요.')
+        throw new Error('기존 시작 시간을 불러오지 못했어요. 다시 저장해 주세요.')
       }
       rawStart = work.start_date
     }
-    const patch = {
-      ...timedDateChanges({ ...task, start_at: rawStart }, plan),
-      ...(title !== task.title && { title }),
-      ...(detail !== (task.detail ?? '') && { detail }),
-      ...(plan.ids.join() !== (task.assignee_ids ?? []).join() && { assignee_ids: plan.ids }),
-    }
-    if (Object.keys(patch).length) await updateWork(project.id, task.id, patch)
+    if (reversed(rawStart)) throw new Error('마감을 시작 이후로 선택하세요.')
+    return savePlan(project.id, { ...plan, title, detail }, task && { ...task, start_at: rawStart }, initial?.source_message_id)
   }
   return <form ref={form} className="st-editor" noValidate data-keyboard={keyboard} onKeyDown={event => {
     if (event.key === 'Escape' && !event.nativeEvent.isComposing) {
@@ -162,11 +163,12 @@ function PlanForm({ project, task, initial, onClose, onSaved, onDeleted, scope, 
     if (detail.length > 20000) return setError({ field: 'detail', message: '내용을 20,000자 이내로 입력하세요.' })
     if (!plan.start) return setError({ field: 'start', message: '시작일을 선택하세요.' })
     if (!plan.due) return setError({ field: 'due', message: '마감일을 선택하세요.' })
-    if (startAt && plan.startTime === '') return setError({ field: 'startTime', message: '시작 시간을 입력하세요.' })
-    if (end && !plan.dueTime) return setError({ field: 'dueTime', message: '마감 시간을 입력하세요.' })
-    if (reversed) return setError({ field: end && plan.start === plan.due ? 'dueTime' : 'due', message: '마감을 시작 이후로 선택하세요.' })
+    if (!plan.allDay && !plan.startTime && (!end || startAt)) return setError({ field: 'startTime', message: '시작 시간을 입력하세요.' })
+    if (!plan.allDay && !plan.dueTime) return setError({ field: 'dueTime', message: '마감 시간을 입력하세요.' })
+    if (reversed()) return setError({ field: !plan.allDay && plan.start === plan.due ? 'dueTime' : 'due', message: '마감을 시작 이후로 선택하세요.' })
     void mutate(() => save(title, detail), onSaved)
   }}>
+    <style>{taskEditorCss}</style>
     <header><h2>{task ? '할 일 수정' : '새 할 일'}</h2><button type="button" disabled={pending} onClick={onClose}>닫기</button></header>
     <p><strong>{project.name}</strong> · 팀원 전체에게 공유{initial && ' · 대화에서 만들기'}</p>
     <fieldset disabled={pending}>
@@ -183,14 +185,19 @@ function PlanForm({ project, task, initial, onClose, onSaved, onDeleted, scope, 
           <input type="checkbox" checked={plan.ids.includes(id)} onChange={() => toggle(id)} />{memberLabel(project, id)}
         </label>) : '선택할 팀원이 없어요.'}</div>
       </details>
+      <label className="tp-all-day"><input type="checkbox" checked={plan.allDay}
+        onChange={e => {
+          const allDay = e.target.checked
+          change(allDay ? { allDay } : { allDay, startTime: plan.startTime, dueTime: plan.dueTime ?? '23:59' })
+        }} />종일 <small>서울 기준</small></label>
       <div className="st-dates">
         <label>시작일<input type="date" name="start" required value={plan.start} {...fieldError('start')} onChange={e => change({ start: e.target.value })} />{inlineError('start')}</label>
         <label>마감일<input type="date" name="due" required value={plan.due} min={plan.start} {...fieldError('due')} onChange={e => change({ due: e.target.value })} />{inlineError('due')}</label>
-        {startAt && <label>시작 시간<input type="time" name="startTime" required value={plan.startTime ?? ''} {...fieldError('startTime')} onChange={e => change({ startTime: e.target.value })} />{inlineError('startTime')}</label>}
-        {end && <label>마감 시간<input type="time" name="dueTime" required value={plan.dueTime ?? ''} {...fieldError('dueTime')} onChange={e => change({ dueTime: e.target.value })} />{inlineError('dueTime')}</label>}
+        {!plan.allDay && <label>시작 시간<input type="time" name="startTime" required value={plan.startTime ?? (end ? '' : '00:00')} {...fieldError('startTime')} onChange={e => change({ startTime: e.target.value })} />{inlineError('startTime')}</label>}
+        {!plan.allDay && <label>마감 시간<input type="time" name="dueTime" required value={plan.dueTime ?? ''} {...fieldError('dueTime')} onChange={e => change({ dueTime: e.target.value })} />{inlineError('dueTime')}</label>}
       </div>
       <div className="st-quick">{['오늘', '내일'].map((text, index) => <button key={text} type="button" onClick={() => change({ due: shiftDay(today, index) })}>{text}</button>)}
-        <small>서울 기준 · {end ? '시간 지정' : '종일 마감'}</small>
+        <small>서울 기준 · {plan.allDay ? '종일 마감' : '시간 지정'}</small>
       </div>
       <label>내용 (선택)<textarea name="detail" maxLength={20000} {...fieldError('detail')} value={plan.detail} onChange={e => change({ detail: e.target.value })} />{inlineError('detail')}</label>
       {task && onDeleted && <button className="st-danger" type="button" onClick={() => {

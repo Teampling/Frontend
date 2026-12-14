@@ -1,4 +1,4 @@
-@import "pretendard/dist/web/variable/pretendardvariable.css";
+@import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 /* Import order preserves the cascade across shared and responsive styles. */
 @import "./styles/foundation.css";
 @import "./styles/shared-components.css";
@@ -12,3 +12,4 @@
 @import "./styles/studio-team.css";
 @import "./styles/studio-tasks.css";
 @import "./styles/studio-talk.css";
+@import "./styles/launch.css";

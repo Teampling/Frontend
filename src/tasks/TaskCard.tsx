@@ -5,6 +5,7 @@ import { Avatar } from '../shared/ui/Avatar'
 import { Icon } from '../shared/ui/Icon'
 import { assigneeNames, canMove, laneOf, memberLabel, statusLabel, taskLinkId, taskUrl, type TaskEntry } from './model'
 import { TaskThumbnail } from './TaskThumbnail'
+import { reviewLabel, taskLabel } from './taskReview'
 import { taskDeadline, timedEnd, teamTime } from './taskDates'
 
 export function TaskDue({ task, full = false }: { task: Task; full?: boolean }) {
@@ -31,8 +32,8 @@ export function StatusPicker({ task, memberId, pending, onChange, compact }: {
   </span>
 }
 
-export function TaskCard({ entry, board, list, personal, memberId, pending, onTaskLink, onMove, onDrag, endDrag }: {
-  entry: TaskEntry; board: boolean; list: boolean; personal: boolean; memberId?: string; pending: boolean
+export function TaskCard({ entry, view, personal, memberId, pending, onTaskLink, onMove, onDrag, endDrag }: {
+  entry: TaskEntry; view: 'board' | 'list' | 'cal'; personal: boolean; memberId?: string; pending: boolean
   onTaskLink: RouteLinkClick; onMove: (status: Status) => void; onDrag: (event: DragEvent) => void; endDrag: () => void
 }) {
   const { task, project } = entry
@@ -44,21 +45,23 @@ export function TaskCard({ entry, board, list, personal, memberId, pending, onTa
   const title = <a draggable={false} id={taskLinkId(project, task)} href={link} onClick={onTaskLink}
     aria-current={globalThis.location?.hash === link ? 'page' : undefined}>{task.title}</a>
   const lane = laneOf(task)
-  const status = movable ? <StatusPicker task={task} memberId={memberId} pending={pending} onChange={onMove} compact={board} /> : <span>{lane}</span>
+  const status = movable ? <StatusPicker task={task} memberId={memberId} pending={pending} onChange={onMove} compact={view === 'board'} /> : <span>{lane}</span>
   const people = <span className="st-assignees" title={names}>
     {ids.slice(0, 3).map(id => <Avatar key={id} name={memberLabel(project, id)} src={project.member_records?.find(m => m.id === id)?.profile_url} />)}
     <span>{ids.length ? names : task.assignee || '담당 지정 필요'}</span>
   </span>
-  const rowTitle = <>{title}{personal && <small>{project.name}</small>}
-    {movable && task.review_status === 'requested' && <small className="st-row-review">검토 요청</small>}
+  const review = reviewLabel(task)
+  const label = taskLabel(task, '할 일')
+  const rowTitle = <>{title}<small>{label}{personal && ` · ${project.name}`}</small>
+    {review && <small className="st-row-review" data-review={task.review_status}>{review}</small>}
   </>
-  if (list) return <article className="st-row" data-lane={lane} role="row">
+  if (view === 'list') return <article className="st-row" data-lane={lane} role="row">
     <div role="cell">{rowTitle}</div>
     <div role="cell"><TaskDue task={task} /></div>
     <div role="cell">{people}</div>
     <div role="cell">{status}</div>
   </article>
-  if (!board) return <article className="st-row" data-lane={lane}>
+  if (view === 'cal') return <article className="st-row" data-lane={lane}>
     <div>{rowTitle}</div>
     <TaskDue task={task} />{people}{status}
   </article>
@@ -67,11 +70,11 @@ export function TaskCard({ entry, board, list, personal, memberId, pending, onTa
     <div className="st-body">
       <div className="st-meta">
         <span>{personal ? project.name : author ? `${author.username} 작성` : '할 일'}</span>
-        <small title={task.id}>/　{task.id.slice(0, 8)}</small>
+        {(label !== '할 일' || personal || author) && <small>{label}</small>}
         {movable && status}
       </div>
       <h3>{title}</h3>
-      {task.review_status === 'changes' && <strong className="st-danger">보완 요청</strong>}
+      {review && <small className="st-row-review" data-review={task.review_status}>{review}</small>}
       {task.detail && task.detail !== task.title && <p>{task.detail}</p>}
       {!!task.checklist_total && <div className="st-progress"><progress aria-label="체크리스트" value={task.checklist_done ?? 0} max={task.checklist_total} />
         {task.checklist_done ?? 0} / {task.checklist_total}</div>}

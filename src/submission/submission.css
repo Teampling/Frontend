@@ -1,0 +1,110 @@
+.submission-page {
+  --submission-orange: #a23b0b;
+  --submission-border: #e0ded9;
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  max-width: 980px;
+  min-width: 0;
+  margin-inline: auto;
+  padding: clamp(12px, 3vw, 32px);
+  color: #252420;
+  overflow-wrap: anywhere;
+}
+
+.submission-page :is(h1, h2, h3, p, dl, dd) { margin: 0; }
+.submission-page h1 { font-size: clamp(1.4rem, 3.5vw, 2rem); }
+.submission-page h2 { font-size: 1.15rem; }
+.submission-page h3 { font-size: 1rem; }
+.submission-header, .submission-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+}
+.submission-header { justify-content: space-between; }
+.submission-header p { margin-top: 6px; }
+.submission-panel, .submission-condition {
+  min-width: 0;
+  margin: 0;
+  padding: clamp(12px, 2.5vw, 24px);
+  border: 1px solid var(--submission-border);
+  border-radius: 6px;
+  background: #fff;
+}
+.submission-panel, .submission-panel form, .submission-fields, .submission-condition {
+  display: grid;
+  gap: 14px;
+}
+.submission-fields {
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+  border: 0;
+}
+.submission-grid, .submission-details {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: 12px;
+}
+.submission-page label:not(.submission-checkbox) {
+  display: grid;
+  align-content: start;
+  min-width: 0;
+  gap: 5px;
+  font-weight: 600;
+}
+.submission-page :is(input, textarea, select):not([type="checkbox"]) {
+  width: 100%;
+  min-width: 0;
+  padding: 8px;
+  min-height: 42px;
+  border: 1px solid #aaa69f;
+  border-radius: 4px;
+  background: #fff;
+  color: #252420;
+  font: inherit;
+  font-weight: normal;
+  box-sizing: border-box;
+}
+.submission-page textarea { resize: vertical; }
+.submission-page button {
+  justify-self: start;
+  min-height: 42px;
+  max-width: 100%;
+  padding: 7px 12px;
+  border: 1px solid var(--submission-orange);
+  border-radius: 5px;
+  background: var(--submission-orange);
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  white-space: normal;
+  cursor: pointer;
+}
+.submission-page button.submission-secondary { background: #fff; color: #34302c; border-color: #aaa69f; }
+.submission-page button:disabled { opacity: .62; cursor: default; }
+.submission-page :is(button, input, textarea, select, summary, a):focus-visible { outline: 2px solid #a23b0b; outline-offset: 3px; }
+.submission-page :is(summary, a) { cursor: pointer; color: var(--submission-orange); }
+.submission-page a { text-decoration: underline; }
+.submission-page dt, .submission-muted, .submission-checks p { color: #625d55; }
+.submission-details dt { font-size: .88rem; }
+.submission-details dd { margin-top: 3px; }
+.submission-ready { color: #246449; }
+.submission-error { color: #8a2e0d; }
+.submission-page .submission-source { margin-top: 8px; white-space: pre-wrap; }
+.submission-checkbox { display: flex; align-items: start; gap: 8px; }
+.submission-checkbox input { flex: none; width: 18px; height: 18px; accent-color: var(--submission-orange); }
+.submission-checks { list-style: none; margin: 0; padding: 0; }
+.submission-checks li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: start;
+  gap: 10px 20px;
+  padding: 12px 0;
+  border-top: 1px solid var(--submission-border);
+}
+.submission-checks li > div { flex: 1 1 230px; min-width: 0; display: grid; gap: 4px; }
+.submission-receipt { border-inline-start: 3px solid var(--submission-orange); padding-inline-start: 12px; }
+.submission-sr { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
