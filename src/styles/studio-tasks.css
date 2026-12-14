@@ -92,7 +92,10 @@
 .st-progress progress { flex: 1; width: 0; height: 5px; accent-color: #5382f4; border: 0; border-radius: 5px; overflow: hidden; }
 .st-progress progress::-webkit-progress-bar { background: #eaecf0; }
 .st-progress progress::-webkit-progress-value { background: #5382f4; border-radius: 5px; }
-.st-row { display: grid; grid-template-columns: minmax(0,1fr) 100px minmax(0,24%) 110px; align-items: center; gap: 12px; padding: 9px 16px; border-bottom: 1px solid var(--st-line); }
+.st-row, .st-list-head { display: grid; grid-template-columns: minmax(0,1fr) 100px minmax(0,24%) 110px; align-items: center; gap: 12px; padding: 9px 16px; border-bottom: 1px solid var(--st-line); }
+.st-list-head { background: #f7f8fb; color: var(--st-muted); font-size: 13px; font-weight: 650; }
+.st-list [role="cell"] { min-width: 0; overflow-wrap: anywhere; font-size: 14px; }
+.st-list .st-state { display: block; }
 .st-row:hover { background: #fafafd; }
 .st-row a { font-weight: 650; display: flex; align-items: center; min-height: 44px; }
 .st-row time, .st-row > span { font-size: 14px; }
@@ -132,6 +135,15 @@
   .st-body { padding: 14px 16px; }
   .st-foot { margin-top: 14px; }
   .st-calendar .st-row { padding-inline: 0; }
+  .st-list :is(.st-list-head, .st-row) {
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1fr) minmax(4.5rem, 1fr);
+    gap: 6px;
+    padding-inline: 8px;
+  }
+  .st-list .st-row > :nth-child(even) { justify-self: stretch; }
+  .st-list .st-assignees .avatar { display: none; }
+  .st-list .st-assignees > span:last-child { white-space: normal; overflow-wrap: anywhere; }
+  .st-list .st-state select { padding-inline: 3px; font-size: 12px; }
   .st-month { gap: 1px; }
   .st-month small, .st-month b { font-size: 12px; }
 }

@@ -10,7 +10,9 @@ import { projectMembers } from '../shared/project'
 import { Heading } from '../shared/ui/Content'
 import { DateRangeFields, readFields } from '../shared/ui/FormFields'
 
-export function ProjectSettings({ project, reload }: { project: Project; reload: () => Promise<void> }) {
+export function ProjectSettings({ project, reload, removeProjectFromList }: {
+  project: Project; reload: () => Promise<void>; removeProjectFromList: (projectId: string) => Promise<void>
+}) {
   const { member } = useAuth()
   const info = useApiAction()
   const transfer = useApiAction()
@@ -117,9 +119,11 @@ export function ProjectSettings({ project, reload }: { project: Project; reload:
             }}>삭제 취소</button>
             <button type="button" className="form-delete" disabled={busy || !typedName || typedName !== project.name}
               onClick={() => void deletion.run(async () => {
+                const from = location.hash
                 await deleteProject(project.id)
-                location.hash = '#projects'
-                await reload()
+                const refreshing = removeProjectFromList(project.id)
+                if (location.hash === from) location.hash = '#projects'
+                await refreshing
               })}>삭제 확정</button>
           </div>
         </div>}

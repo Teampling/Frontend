@@ -10,11 +10,16 @@ import { Empty, Heading } from '../shared/ui/Content'
 import { Icon } from '../shared/ui/Icon'
 import { TeamInvites } from './TeamInvites'
 
-export function ProjectMembers({ project, photo, reload }: { project: Project; photo: string; reload: () => Promise<void> }) {
+export function ProjectMembers({ project, photo, refreshAfterMemberRemoval, removeProjectFromList }: {
+  project: Project; photo: string; refreshAfterMemberRemoval: (projectId: string, memberId: string) => Promise<void>
+  removeProjectFromList: (projectId: string) => Promise<void>
+}) {
   const { member } = useAuth()
   const action = useApiAction()
   const members = projectMembers(project)
   const isLeader = !!member && project.leader_id === member.id
+  const canLeave = members.some(item => item.id === member?.id) &&
+    (!isLeader || members.every(item => item.id === member?.id))
   const inviteUrl = projectUrl(project, 'members/invite')
   const open = location.hash === inviteUrl
 
@@ -50,17 +55,25 @@ export function ProjectMembers({ project, photo, reload }: { project: Project; p
           <summary aria-label={item.username + '님 더보기'}><Icon name="more" /></summary>
           <button type="button" disabled={action.pending} onClick={() => {
             if (!window.confirm(item.username + '님을 프로젝트에서 제외할까요? 다시 참여하려면 새 초대가 필요해요.')) return
-            void action.run(async () => { await removeMember(project.id, item.id); await reload() })
+            void action.run(async () => {
+              await removeMember(project.id, item.id)
+              await refreshAfterMemberRemoval(project.id, item.id)
+            })
           }}>팀원 제외</button>
         </details>}
       </div>
     </li>)}</ul>
-    {!isLeader && member && <button type="button" disabled={action.pending} onClick={() => {
-      if (!window.confirm('나만 이 프로젝트에서 나갑니다. 팀과 자료는 그대로 남고, 다시 참여하려면 초대가 필요해요. 나갈까요?')) return
+    {canLeave && <button type="button" disabled={action.pending} onClick={() => {
+      const warning = isLeader
+        ? '팀장만 남아 있어 나가면 프로젝트 전체가 삭제돼요. 나갈까요?'
+        : '나만 이 프로젝트에서 나갑니다. 팀과 자료는 그대로 남고, 다시 참여하려면 초대가 필요해요. 나갈까요?'
+      if (!window.confirm(warning)) return
+      const from = location.hash
       void action.run(async () => {
         await leaveProject(project.id)
-        location.hash = '#projects'
-        await reload()
+        const refreshing = removeProjectFromList(project.id)
+        if (location.hash === from) location.hash = '#projects'
+        await refreshing
       })
     }}>프로젝트 나가기</button>}
   </section>

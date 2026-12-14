@@ -17,6 +17,25 @@ test('an invite target requires an active recipient-specific token', () => {
   assert.equal(alerts.describeNotification({ ...invite, invitation_token: 'token' }).target, '#invite/token')
 })
 
+test('answered invitations show their historical outcome instead of opening a token', () => {
+  const invite = { ...alert, event_type: 'project_invited', target_type: 0, invitation_token: 'stale' }
+  const accepted = alerts.describeNotification({ ...invite, invitation_status: 'accepted' })
+  const declined = alerts.describeNotification({ ...invite, invitation_status: 'declined' })
+  assert.equal(accepted.detail, '초대를 수락했어요.')
+  assert.equal(declined.detail, '초대를 거절했어요.')
+  assert.equal(accepted.target, undefined)
+  assert.equal(declined.target, undefined)
+  assert.equal(alerts.describeNotification({ ...invite, invitation_status: 'expired' }).detail, '초대가 만료됐어요.')
+  assert.equal(alerts.describeNotification({ ...invite, invitation_status: 'cancelled' }).detail, '초대가 취소됐어요.')
+})
+
+test('project removal invalidates only the affected project for the recipient', () => {
+  assert.equal(alerts.removedProjectId({ event_type: 'project_member_removed', project_id: 'team' }), 'team')
+  assert.equal(alerts.removedProjectId({ event_type: 'project_invited', project_id: 'team' }), undefined)
+  assert.equal(alerts.removedProjectId({ event_type: 'project_member_removed' }), undefined)
+  assert.equal(alerts.removedProjectId(null), undefined)
+})
+
 test('navigate immediately, keep a failed read pending for retry, deduplicate rapid opens', async () => {
   const pending = new Set()
   const failures = new Set()

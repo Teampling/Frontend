@@ -7,9 +7,11 @@ import { useLiveSocket } from '../chat/useLiveSocket'
 import { Empty } from '../shared/ui/Content'
 import { LoadingSkeleton } from '../shared/ui/LoadingSkeleton'
 import type { Project } from '../data'
-import { describeNotification, groupAlerts, openAlert, trackRead } from './presentation'
+import { describeNotification, groupAlerts, openAlert, removedProjectId, trackRead } from './presentation'
 
-export function NotificationControl({ route, projects = [] }: { route: string; projects?: Project[] }) {
+export function NotificationControl({ route, projects = [], onProjectRemoved, onReconcileProjects }: {
+  route: string; projects?: Project[]; onProjectRemoved?: (id: string) => Promise<void>; onReconcileProjects?: () => void
+}) {
   const { accessToken } = useAuth()
   const [open, setOpen] = useState(route === '#notifications')
   const [items, setItems] = useState<Notification[]>([])
@@ -68,16 +70,27 @@ export function NotificationControl({ route, projects = [] }: { route: string; p
     }
   }, [open, pages, unreadOnly, revision])
 
-  useLiveSocket('/notifications/ws', accessToken, () => void refresh(), () => void refresh())
+  useLiveSocket('/notifications/ws', accessToken, event => {
+    // Redis confirms delivery is active; a browser open alone is too early.
+    if (event.type === 'notification_subscription_ready') onReconcileProjects?.()
+    const removed = removedProjectId(event)
+    if (removed) void onProjectRemoved?.(removed).catch(() => {})
+    void refresh()
+  })
   useEffect(() => {
     void refresh()
-    function onVisible() { if (document.visibilityState === 'visible') void refresh() }
-    document.addEventListener('visibilitychange', onVisible)
-    return () => {
-      request.current?.abort()
-      document.removeEventListener('visibilitychange', onVisible)
-    }
+    return () => request.current?.abort()
   }, [refresh])
+
+  useLayoutEffect(() => {
+    function onVisible() {
+      if (document.visibilityState !== 'visible') return
+      onReconcileProjects?.()
+      void refresh()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => document.removeEventListener('visibilitychange', onVisible)
+  }, [refresh, onReconcileProjects])
 
   useLayoutEffect(() => setOpen(route === '#notifications'), [route])
   useEffect(() => {

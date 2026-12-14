@@ -1,4 +1,4 @@
-import type { Notification } from '../api/messaging'
+import type { InvitationStatus, Notification } from '../api/messaging'
 
 const eventLabels = new Map([
   ['notice_created', '새 공지가 등록됐어요'],
@@ -12,13 +12,23 @@ const eventLabels = new Map([
   ['project_leadership_transferred', '프로젝트 팀장 권한을 받았어요'],
 ])
 
+const inviteOutcomes: Record<Exclude<InvitationStatus, 'pending'>, string> = {
+  accepted: '초대를 수락했어요.',
+  declined: '초대를 거절했어요.',
+  expired: '초대가 만료됐어요.',
+  cancelled: '초대가 취소됐어요.',
+  unavailable: '현재 검토할 수 없는 초대예요.',
+}
+
 export function describeNotification(item: Notification, projects: { id: string; name: string }[] = []) {
   const label = eventLabels.get(item.event_type) ?? '새 알림'
   const subject = item.title.trim()
   const source = projects.find(project => project.id === item.project_id)?.name
   const invite = item.event_type === 'project_invited'
-  const detail = invite ? (item.invitation_token ? '초대 검토하기' : '현재 검토할 수 없는 초대예요.') : item.detail?.trim()
-  let target = invite && item.invitation_token ? '#invite/' + encodeURIComponent(item.invitation_token) : undefined
+  const outcome = item.invitation_status && item.invitation_status !== 'pending' ? inviteOutcomes[item.invitation_status] : undefined
+  const token = !outcome && item.invitation_token
+  const detail = invite ? outcome ?? (token ? '초대 검토하기' : '현재 검토할 수 없는 초대예요.') : item.detail?.trim()
+  let target = invite && token ? '#invite/' + encodeURIComponent(token) : undefined
   if (item.project_id && item.event_type !== 'project_invited' && item.event_type !== 'project_member_removed') {
     const root = '#project/' + item.project_id
     if (item.target_type === 1 && item.target_id) target = root + '/work/' + item.target_id
@@ -27,6 +37,11 @@ export function describeNotification(item: Notification, projects: { id: string;
   }
   return { label, subject, detail, target, source }
 }
+export function removedProjectId(event: unknown) {
+  if (!event || typeof event !== 'object' || !('event_type' in event) || event.event_type !== 'project_member_removed') return
+  if ('project_id' in event && typeof event.project_id === 'string' && event.project_id) return event.project_id
+}
+
 export function groupAlerts(items: Notification[]) {
   const groups: Notification[][] = []
   for (const item of items) {
