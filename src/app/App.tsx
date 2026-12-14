@@ -27,19 +27,29 @@ function useResource<T>(scope: string | null, load: (publish: (data: T) => void,
   const cache = useRef(new Map<string, T>())
   const version = useRef(0)
   const pending = useRef<AbortController | null>(null)
+  const reconcileQueued = useRef(false)
   const active = useRef({ scope, load })
   const [status, setStatus] = useState<{ scope: string; loading: boolean; error: string }>()
 
   useLayoutEffect(() => {
     active.current = { scope, load }
     version.current++
-    return () => { version.current++; pending.current?.abort() }
+    return () => {
+      version.current++
+      pending.current?.abort()
+      pending.current = null
+      reconcileQueued.current = false
+    }
   }, [scope, load])
 
-  const refresh = useCallback(async () => {
-    const request = ++version.current
-    const { scope: key, load: fetchResource } = active.current
+  const refresh = useCallback(async (updateCached?: (data: T) => T, key = active.current.scope): Promise<void> => {
     if (key === null) return
+    const cached = cache.current.get(key)
+    if (updateCached && cached !== undefined) cache.current.set(key, updateCached(cached))
+    if (key !== active.current.scope) return
+    reconcileQueued.current = false
+    const request = ++version.current
+    const fetchResource = active.current.load
     pending.current?.abort()
     const controller = new AbortController()
     pending.current = controller
@@ -59,7 +69,10 @@ function useResource<T>(scope: string | null, load: (publish: (data: T) => void,
       setStatus({ scope: key, loading: false, error: apiErrorMessage(failure) })
       throw failure
     } finally {
-      if (pending.current === controller) pending.current = null
+      if (pending.current === controller) {
+        pending.current = null
+        if (reconcileQueued.current) void refresh().catch(() => {})
+      }
     }
   }, [])
 
@@ -67,9 +80,15 @@ function useResource<T>(scope: string | null, load: (publish: (data: T) => void,
     if (scope !== null) void refresh().catch(() => {})
   }, [scope, load, refresh])
 
+  const reconcile = useCallback(() => {
+    // A response already in flight may predate the reconnect or resume.
+    if (pending.current) reconcileQueued.current = true
+    else void refresh().catch(() => {})
+  }, [refresh])
+
   const data = scope === null ? undefined : cache.current.get(scope)
   const current = status?.scope === scope ? status : undefined
-  return { data, loading: scope !== null && (current?.loading ?? data === undefined), error: current?.error ?? '', refresh }
+  return { data, loading: scope !== null && (current?.loading ?? data === undefined), error: current?.error ?? '', refresh, reconcile }
 }
 
 function useDayRollover() {
@@ -93,6 +112,9 @@ function Workspace({ member }: { member: Account }) {
     ? new URLSearchParams(location.search).get('token') ?? '' : undefined
   const visiblePage = inviteToken !== undefined ? 'invite' : page
   const projectList = useResource('projects', runProjectQuery)
+  const { refresh: refreshProjects } = projectList
+  const removeProjectFromList = useCallback((projectId: string) =>
+    refreshProjects(items => items.filter(item => item.id !== projectId)), [refreshProjects])
   const projects = projectList.data ?? []
   const selected = visiblePage === 'project' ? projects.find(item => item.id === id) : undefined
   const selectedId = selected?.id
@@ -120,6 +142,10 @@ function Workspace({ member }: { member: Account }) {
   const needsTasks = ['overview', 'work', 'resources', 'rooms'].includes(tab)
   const tasks = useResource(needsTasks ? selectedId ?? null : null, loadTasks)
   const members = useResource(selectedId ?? null, loadMembers)
+  const { refresh: refreshMembers } = members
+  const refreshAfterMemberRemoval = useCallback(async (projectId: string, memberId: string) => {
+    await Promise.all([refreshProjects(), refreshMembers(items => items.filter(item => item.id !== memberId), projectId)])
+  }, [refreshProjects, refreshMembers])
   const notices = useResource(['overview', 'notices'].includes(tab) ? selectedId ?? null : null, loadNotices)
   const project = selected && { ...selected, member_records: members.data, members: members.data?.map(m => m.username) ?? [],
     tasks: tasks.data ?? [], notices: notices.data ?? [] }
@@ -158,7 +184,8 @@ function Workspace({ member }: { member: Account }) {
   const needsProjects = visiblePage !== 'account' && visiblePage !== 'invite'
   const ready = projectList.data !== undefined
   const fromChat = tab === 'rooms' && returnTo === '#chat'
-  return <AppShell active={fromChat ? 'chat' : selected ? 'projects' : visiblePage} route={route} name={name} photo={photo} projects={projects}>
+  return <AppShell active={fromChat ? 'chat' : selected ? 'projects' : visiblePage} route={route} name={name} photo={photo} projects={projects}
+    onProjectRemoved={removeProjectFromList} onReconcileProjects={projectList.reconcile}>
     {visiblePage === 'home' || selected ? <h1 className="studio-access" ref={heading} tabIndex={-1}>{title}</h1>
       : (visiblePage !== 'projects' || !ready) && <PageHeading title={title} headingRef={heading}>{visiblePage === 'tasks' && <NewTask projects={projects} reload={reload} />}</PageHeading>}
     {needsProjects && !ready && projectList.loading && <LoadingSkeleton label="프로젝트를 불러오는 중이에요." />}
@@ -171,7 +198,8 @@ function Workspace({ member }: { member: Account }) {
       {work.loading && !!work.data?.tasks.length && <p role="status">나머지 할 일을 불러오는 중이에요.</p>}
     </>}
     {project && <ProjectPage project={project} returnTo={returnTo} tab={tab} detail={detail} photo={photo} reload={reload} onOpen={rememberLink}
-      tasks={tasks} members={members} notices={notices} refreshProjects={projectList.refresh} />}
+      tasks={tasks} members={members} notices={notices} refreshProjects={refreshProjects} removeProjectFromList={removeProjectFromList}
+      refreshAfterMemberRemoval={refreshAfterMemberRemoval} />}
     {visiblePage === 'invite' && <InvitationPage token={inviteToken ?? tab} reload={reload} />}
     {ready && visiblePage === 'home' && <HomeDashboard projects={projects} mine={entries} workLoading={work.loading && !work.data || fallback.loading}
       notices={latest} noticesLoading={homeNotices.loading} noticesError={missing(homeNotices.failed)} retryNotices={homeNotices.retry}

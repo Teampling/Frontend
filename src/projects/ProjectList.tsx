@@ -21,6 +21,12 @@ import { BannerPicker } from './BannerPicker'
 
 type ProjectSummary = Project & { next_due?: string | null }
 
+export function projectDeadlineLabel(project: ProjectSummary) {
+  const taskDue = project.next_due ? teamDay(project.next_due) : ''
+  const due = taskDue && (!project.due || taskDue < project.due) ? taskDue : project.due
+  return '다음 마감 ' + (due || '없음')
+}
+
 export function ProjectRows({ projects, limit, onOpen, reload }: {
   projects: ProjectSummary[]; limit: number; onOpen: RouteLinkClick; reload?: () => Promise<void>
 }) {
@@ -34,7 +40,7 @@ export function ProjectRows({ projects, limit, onOpen, reload }: {
         <span className="team-art"><Banner project={item} /></span>
         <strong className="text-preview">{item.name}</strong>
         <span className="team-meta"><b>{item.leader_id === memberId ? '팀장' : '팀원'}</b>
-          {item.next_due ? '다음 마감 ' + teamDay(item.next_due) : item.due ? '프로젝트 마감 ' + item.due : '마감 없음'}
+          {projectDeadlineLabel(item)}
         </span>
       </a>
       {reload && <button className="team-pin" type="button" aria-label={item.name + ' 고정'}

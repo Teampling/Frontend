@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { Notice, Project } from '../data'
 import { listProjectMembers } from '../api/projects'
+import { projectDeadlineLabel } from '../projects/ProjectList'
 import { projectUrl, type RouteLinkClick } from '../shared/navigation'
 import { assignment, rankProjects, shiftDay } from '../shared/studio'
 import { readStored, useListState } from '../shared/storage'
@@ -112,7 +113,7 @@ export function HomeDashboard({ projects, mine, workLoading, onOpen, notices, no
       <div className="desk-heading"><h2>내 프로젝트</h2><a href="#projects">전체 보기 <Icon name="right" size={15} /></a></div>
       {ranked.slice(0, 3).map(project => <a key={project.id} className="cover-tile" data-banner={themeFor(project)} id={'desk-' + project.id} onClick={onOpen} href={projectUrl(project, 'work')}>
         <Banner project={project} /><strong>{project.name}</strong><span>{project.favorite ? '고정 · ' : ''}{project.leader_id === memberId ? '팀장' : '팀원'}</span>
-        <span>{project.due && `${dateLabel(project.due)} 종료`}</span>
+        <span>{projectDeadlineLabel(project)}</span>
       </a>)}
       <h3>최근 공지</h3>
       {noticesError && <p role="alert">{noticesError} <button onClick={retryNotices}>다시 시도</button></p>}

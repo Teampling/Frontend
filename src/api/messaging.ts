@@ -4,7 +4,8 @@ import { apiRequest, jsonRequest } from './client'
 export type ChatMember = { id: string; username: string; profile_url: string | null }
 export type ChatMessage = { id: string; chat_room_id: string; sender_id: string | null; sender: ChatMember | null; content: string; created_at: string }
 export type ChatRoom = { id: string; project_wide?: boolean; project_id: string; type: 'group' | 'direct'; name: string | null; members: ChatMember[]; unread_count: number; last_message: ChatMessage | null }
-export type Notification = { notification_id: string; created_at?: string; invitation_token?: string | null; event_type: string; title: string; detail: string | null; target_type: number; target_id: string | null; project_id: string | null; is_read: boolean }
+export type InvitationStatus = 'pending' | 'accepted' | 'declined' | 'expired' | 'cancelled' | 'unavailable'
+export type Notification = { notification_id: string; created_at?: string; invitation_token?: string | null; invitation_status?: InvitationStatus | null; event_type: string; title: string; detail: string | null; target_type: number; target_id: string | null; project_id: string | null; is_read: boolean }
 type Page<T> = { items: T[]; total: number }
 
 export const listRooms = (projectId: string, signal?: AbortSignal) =>

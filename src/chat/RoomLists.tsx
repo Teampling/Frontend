@@ -73,15 +73,19 @@ export function ChatDirectory({ projects, onOpen }: { projects: Project[]; onOpe
     return () => controller.abort()
   }, [projects, retry])
 
-  const results = useMemo(() => records.filter(({ project, room }) => searchMatches(query, project.name, roomTitle(room, memberId)))
-    .sort((left, right) => (right.room.last_message?.created_at ?? '').localeCompare(left.room.last_message?.created_at ?? '')), [records, query, memberId])
+  const accessibleRecords = useMemo(() => {
+    const projectIds = new Set(projects.map(project => project.id))
+    return records.filter(({ project }) => projectIds.has(project.id))
+  }, [projects, records])
+  const results = useMemo(() => accessibleRecords.filter(({ project, room }) => searchMatches(query, project.name, roomTitle(room, memberId)))
+    .sort((left, right) => (right.room.last_message?.created_at ?? '').localeCompare(left.room.last_message?.created_at ?? '')), [accessibleRecords, query, memberId])
   const nextRoom = results[limit]
   return <section className="chat-directory" aria-label="전체 채팅" aria-busy={loading}>
     <SearchField className="chat-directory-search" label="프로젝트 또는 채팅방 검색" placeholder="프로젝트명, 채팅방 또는 팀원 이름" value={query} onChange={next => {
       setQuery(next)
       setLimit(15)
     }} />
-    {loading && !records.length && <LoadingSkeleton label="채팅방을 불러오는 중이에요." />}
+    {loading && !accessibleRecords.length && <LoadingSkeleton label="채팅방을 불러오는 중이에요." />}
     {failed && <div role="alert">일부 채팅방을 불러오지 못했어요. <button type="button" onClick={() => setRetry(value => value + 1)}>다시 시도</button></div>}
     {results.slice(0, limit).map(({ project, room }) => <RoomLink key={project.id + '/' + room.id} project={project} room={room} directory onOpen={onOpen} />)}
     {!loading && !failed && !results.length && <Empty>{query.trim() ? '검색 결과가 없어요.' : '참여 중인 프로젝트 채팅이 없어요.'}</Empty>}

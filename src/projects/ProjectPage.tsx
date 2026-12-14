@@ -61,9 +61,10 @@ function Issue({ source, label }: { source: Resource; label: string }) {
   return source.loading && !source.data ? <p role="status">{label} 불러오는 중…</p> : null
 }
 
-export function ProjectPage({ project, tab, detail, photo, onOpen, returnTo, reload, tasks, members, notices, refreshProjects }: {
+export function ProjectPage({ project, tab, detail, photo, onOpen, returnTo, reload, tasks, members, notices, refreshProjects, removeProjectFromList, refreshAfterMemberRemoval }: {
   project: Project; tab: string; detail?: string; returnTo?: string; photo: string; reload: () => Promise<void>; onOpen: RouteLinkClick
-  tasks: Resource; members: Resource; notices: Resource; refreshProjects: () => Promise<void>
+  tasks: Resource; members: Resource; notices: Resource; refreshProjects: () => Promise<void>; removeProjectFromList: (projectId: string) => Promise<void>
+  refreshAfterMemberRemoval: (projectId: string, memberId: string) => Promise<void>
 }) {
   const { member } = useAuth()
   const isLeader = Boolean(member && project.leader_id === member.id)
@@ -113,8 +114,9 @@ export function ProjectPage({ project, tab, detail, photo, onOpen, returnTo, rel
       {tab !== 'settings' && !projectTabs.some(([key]) => key === tab) && <Empty>프로젝트 메뉴를 찾을 수 없어요. <a href={projectUrl(project)}>프로젝트 개요</a></Empty>}
       {tab === 'notices' && notices.data != null && <NoticeView key={detail ?? 'notice-list'} onOpen={onOpen} project={project} selected={detail} returnTo={returnTo} reload={reload} />}
       {tab === 'rooms' && <ChatView key={detail ?? 'room-list'} onRoomLink={onOpen} photo={photo} project={project} roomId={detail} returnTo={returnTo} reload={reload} />}
-      {tab === 'members' && members.data != null && <ProjectMembers project={project} photo={photo} reload={reload} />}
-      {tab === 'settings' && isLeader && members.data != null && <ProjectSettings project={project} reload={reload} />}
+      {tab === 'members' && members.data != null && <ProjectMembers project={project} photo={photo} removeProjectFromList={removeProjectFromList}
+        refreshAfterMemberRemoval={refreshAfterMemberRemoval} />}
+      {tab === 'settings' && isLeader && members.data != null && <ProjectSettings project={project} reload={reload} removeProjectFromList={removeProjectFromList} />}
     </div>
   </>
 }

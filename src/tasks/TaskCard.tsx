@@ -31,8 +31,8 @@ export function StatusPicker({ task, memberId, pending, onChange, compact }: {
   </span>
 }
 
-export function TaskCard({ entry, board, personal, memberId, pending, onTaskLink, onMove, onDrag, endDrag }: {
-  entry: TaskEntry; board: boolean; personal: boolean; memberId?: string; pending: boolean
+export function TaskCard({ entry, board, list, personal, memberId, pending, onTaskLink, onMove, onDrag, endDrag }: {
+  entry: TaskEntry; board: boolean; list: boolean; personal: boolean; memberId?: string; pending: boolean
   onTaskLink: RouteLinkClick; onMove: (status: Status) => void; onDrag: (event: DragEvent) => void; endDrag: () => void
 }) {
   const { task, project } = entry
@@ -49,10 +49,17 @@ export function TaskCard({ entry, board, personal, memberId, pending, onTaskLink
     {ids.slice(0, 3).map(id => <Avatar key={id} name={memberLabel(project, id)} src={project.member_records?.find(m => m.id === id)?.profile_url} />)}
     <span>{ids.length ? names : task.assignee || '담당 지정 필요'}</span>
   </span>
+  const rowTitle = <>{title}{personal && <small>{project.name}</small>}
+    {movable && task.review_status === 'requested' && <small className="st-row-review">검토 요청</small>}
+  </>
+  if (list) return <article className="st-row" data-lane={lane} role="row">
+    <div role="cell">{rowTitle}</div>
+    <div role="cell"><TaskDue task={task} /></div>
+    <div role="cell">{people}</div>
+    <div role="cell">{status}</div>
+  </article>
   if (!board) return <article className="st-row" data-lane={lane}>
-    <div>{title}{personal && <small>{project.name}</small>}
-      {movable && task.review_status === 'requested' && <small className="st-row-review">검토 요청</small>}
-    </div>
+    <div>{rowTitle}</div>
     <TaskDue task={task} />{people}{status}
   </article>
   return <article className="st-card" data-lane={lane} draggable={movable && !pending} onDragStart={onDrag} onDragEnd={endDrag}>

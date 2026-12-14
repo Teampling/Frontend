@@ -98,8 +98,9 @@
   .studio-banner svg,.studio-banner[data-banner=loop]::after { width:55%; }
   .cover-title { max-width:58%; }
   .studio-nav { gap:1rem; margin-left:.75rem; }
-  .jump-trigger { min-width:44px; justify-content:center; background:none; }
-  .jump-trigger span,.jump-trigger kbd { display:none; }
+  .jump-trigger { min-width:44px; justify-content:center; background:none; gap:.25rem; padding-inline:.35rem; }
+  .jump-trigger > span { display:none; }
+  .jump-trigger kbd { padding:.1rem .25rem; font-size:.75rem; white-space:nowrap; }
 }
 @media (max-width:800px) {
   .studio { --gutter:clamp(.8rem,4vw,1.4rem); }

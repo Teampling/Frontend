@@ -38,6 +38,7 @@ function Jump({ projects, route, memberId }: { projects: Project[]; route: strin
   const storageKey = 'recent-' + memberId
   const [recent, setRecent] = useState(() => readStored<unknown>(storageKey, []))
   const groups = groupProjectMatches(projects, recent, query)
+  const mac = /^Mac/.test(globalThis.navigator?.platform ?? '')
 
   const openPicker = useCallback(() => {
     const picker = dialog.current
@@ -70,7 +71,7 @@ function Jump({ projects, route, memberId }: { projects: Project[]; route: strin
   }, [openPicker])
   return <>
     <button type="button" className="jump-trigger" ref={trigger} onClick={openPicker}
-      aria-label="프로젝트 검색" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K F"><Icon name="search" /><span>프로젝트 검색</span><kbd aria-hidden="true">⌘ K</kbd></button>
+      aria-label="프로젝트 검색" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K F"><Icon name="search" /><span>프로젝트 검색</span><kbd aria-hidden="true">{mac ? 'Cmd+K' : 'Ctrl+K'}</kbd></button>
     <dialog className="jump" ref={dialog} aria-label="프로젝트 검색" onKeyDown={event => {
       if (event.key !== 'Escape' || event.nativeEvent.isComposing) return
       event.preventDefault()
@@ -89,8 +90,10 @@ function Jump({ projects, route, memberId }: { projects: Project[]; route: strin
   </>
 }
 
-export function AppShell({ projects, active, route, name, photo, children }: {
+export function AppShell({ projects, active, route, name, photo, children, onProjectRemoved, onReconcileProjects }: {
   projects: Project[]; active: string; route: string; name: string; photo: string; children: ReactNode
+  onProjectRemoved?: (id: string) => Promise<void>
+  onReconcileProjects?: () => void
 }) {
   const main = useRef<HTMLElement>(null)
   const memberId = useAuth().member?.id ?? ''
@@ -107,7 +110,7 @@ export function AppShell({ projects, active, route, name, photo, children }: {
       <nav className="studio-nav" aria-label="주 메뉴">{links()}</nav>
       <div className="topbar-actions">
         <Jump key={memberId} projects={projects} route={route} memberId={memberId} />
-        <NotificationControl route={route} projects={projects} />
+        <NotificationControl route={route} projects={projects} onProjectRemoved={onProjectRemoved} onReconcileProjects={onReconcileProjects} />
         <a className="topbar-profile" href="#account" aria-label={name + ' 프로필'} title={name}>
           <Avatar name={name} src={photo} />
         </a>

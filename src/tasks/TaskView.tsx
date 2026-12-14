@@ -15,6 +15,7 @@ import { matchesTaskRelation, orderMyTasks, type TaskRelation } from './taskList
 type Props = {
   entries: TaskEntry[]; project?: Project; reload: () => Promise<void>; onTaskLink: RouteLinkClick; memberFilter?: string
 }
+const listColumns = ['할 일', '마감', '담당자', '상태']
 const views = { board: '보드', list: '목록', cal: '달력' } as const
 type View = keyof typeof views
 const relations = { all: '전체', assigned: '내가 맡은 일', delegated: '부탁한 일', unassigned: '담당 지정 필요' } as const
@@ -98,7 +99,7 @@ function TaskCollection({ entries, project, reload, onTaskLink, memberFilter, sc
   function endDrag() { setDrag(undefined); setTarget(undefined) }
   function item(entry: TaskEntry) {
     const key = taskKey(entry.project, entry.task)
-    return <TaskCard key={key} entry={entry} board={view === 'board'} personal={!project}
+    return <TaskCard key={key} entry={entry} board={view === 'board'} list={view === 'list'} personal={!project}
       memberId={memberId} pending={moving === key} onTaskLink={onTaskLink}
       onMove={next => void changeTask(entry, next)} onDrag={e => {
         e.dataTransfer.setData('text/plain', key)
@@ -109,9 +110,17 @@ function TaskCollection({ entries, project, reload, onTaskLink, memberFilter, sc
   function page(rows: TaskEntry[], name: string, size: number) {
     const shown = limits[name] ?? size
     const next = rows[shown]
-    return <>{rows.slice(0, shown).map(item)}
+    const cards = rows.slice(0, shown).map(item)
+    return <>
+      {view === 'list' ? <div className="st-list" role="table" aria-label="할 일 목록">
+        <div className="st-list-head" role="row">
+          {listColumns.map(label => <span role="columnheader" key={label}>{label}</span>)}
+        </div>
+        {cards}
+      </div> : cards}
       {rows.length > size && <More label={name} shown={shown} total={rows.length} nextId={next && taskLinkId(next.project, next.task)}
-        onMore={() => setLimits(prev => ({ ...prev, [name]: shown + size }))} />}</>
+        onMore={() => setLimits(prev => ({ ...prev, [name]: shown + size }))} />}
+    </>
   }
   function close() {
     setCreating(false)
@@ -171,7 +180,7 @@ function TaskCollection({ entries, project, reload, onTaskLink, memberFilter, sc
             onDrop={e => { e.preventDefault(); if (drag && next && accepts) void changeTask(drag, next); endDrag() }}>
             <h2><i aria-hidden="true">{name === '완료' && <Icon name="check" size={12} />}</i>{name} <small>{items.length}</small></h2>
             {name === '검토 요청' && <p className="st-lane-hint">할 일 상세에서 검토 요청을 보내면 여기에 표시돼요.</p>}
-            {items.length ? page(items, name, 8) : <p className="st-empty">할 일이 없어요.</p>}
+            {items.length ? page(items, name, 8) : name !== '검토 요청' && <p className="st-empty">할 일이 없어요.</p>}
           </section>
         })}
       </div>
