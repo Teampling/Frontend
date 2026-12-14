@@ -32,7 +32,7 @@ const kstClock = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
 })
 
-export type TimedPlan = { start: string; due: string; startTime?: string; dueTime?: string }
+export type TimedPlan = { start: string; due: string; startTime?: string; dueTime?: string; allDay?: boolean }
 
 function changedTime(day: string, time: string | undefined, original: string) {
   const clock = kstClock.format(new Date(original))
@@ -45,4 +45,13 @@ export function timedDateChanges(task: Pick<Task, 'start_date' | 'due' | 'end_da
   const start = task.start_at && changedTime(plan.start, plan.startTime, task.start_at)
   const end = task.end_date && changedTime(plan.due, plan.dueTime, task.end_date)
   return { ...(start && { start_date: start }), ...(end && { end_date: end }) }
+}
+
+export function planDates({ start, due, startTime, dueTime, allDay }: TimedPlan) {
+  const all_day = allDay ?? (!startTime && !dueTime)
+  return {
+    all_day,
+    start_date: start + 'T' + (all_day ? '00:00:00' : (startTime || '00:00') + ':00') + '+09:00',
+    end_date: due + 'T' + (all_day || !dueTime ? '23:59:59' : dueTime + ':00') + '+09:00',
+  }
 }

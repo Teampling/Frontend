@@ -23,7 +23,7 @@ vm.runInNewContext(outputText, {
 })
 const props = {
   project: { id: 'p', tasks: [{ id: 'one' }, { id: 'two' }] },
-  tab: 'work', detail: 'one', tasks: { data: [] },
+  tab: 'work', detail: 'one', tasks: { data: [] }, members: { data: [] },
 }
 function find(tree, type) {
   if (!tree) return undefined

@@ -62,6 +62,11 @@ export function HomeDashboard({ projects, mine, workLoading, onOpen, notices, no
   const [day, setDay] = useListState('desk-date-' + memberId + '-' + today, today)
   const recent = readStored<string[]>('recent-' + memberId, [])
   const ranked = rankProjects(projects, Array.isArray(recent) ? recent : [])
+  const [expanded, setExpanded] = useListState<Record<string, number>>('desk-limits-' + memberId + '-' + today, {})
+  const reviews = mine.filter(({ task }) => needsReview(task, memberId)
+    && filter !== 'review' && assignment(task, memberId) !== filter)
+  const dueToday = reviews.filter(({ task }) => task.due === today).length
+  const reviewLabel = `내 검토 대기 ${reviews.length}건${dueToday ? ` · 오늘 마감 ${dueToday}건` : ''}`
   const pending = mine.filter(({ task }) => task.status !== '완료' && (filter === 'review'
     ? needsReview(task, memberId) : assignment(task, memberId) === filter))
     .sort((a, b) => a.task.due.localeCompare(b.task.due))
@@ -69,15 +74,22 @@ export function HomeDashboard({ projects, mine, workLoading, onOpen, notices, no
   const overdue = pending.filter(({ task }) => task.due < today)
   const selected = pending.filter(({ task }) => task.due === day)
   const later = pending.filter(({ task }) => task.due > day && task.due >= today)
-  function rows(items: TaskEntry[]) {
-    return items.slice(0, 6).map(({ task, project }) => {
+  function rows(items: TaskEntry[], group: string) {
+    const key = `${day}/${filter}/${group}`
+    const limit = expanded[key] ?? 6
+    return <>{items.slice(0, limit).map(({ task, project }) => {
       const others = task.assignee_ids?.filter(id => id !== memberId).map(id => memberLabel(project, id)).join(', ')
       return <a key={task.id} className="desk-task" data-banner={themeFor(project)} href={taskUrl(project, task)} id={taskLinkId(project, task)} onClick={onOpen}>
         {task.preview_id ? <TaskThumbnail projectId={project.id} workId={task.id} attachmentId={task.preview_id} /> : <i aria-hidden="true" data-state={laneOf(task)} />}
         <span><strong>{task.title}</strong><small><i className="project-dot" />{project.name} · {laneOf(task)}{others && ` · ${others}`}</small></span>
         <TaskDue task={task} />
       </a>
-    })
+    })}
+      {limit < items.length && <button className="desk-more" type="button"
+        onClick={() => setExpanded(values => ({ ...values, [key]: limit + 6 }))}>
+        {group} 더 보기 · {`${limit} / ${items.length}`}
+      </button>}
+    </>
   }
   if (!projects.length) return <section className="first-project">
     <Banner project={{ id: '', banner: 'loop' }} />
@@ -100,16 +112,24 @@ export function HomeDashboard({ projects, mine, workLoading, onOpen, notices, no
         <span>{due.slice(0,4).map(({ task, project }) => <i key={task.id} className="project-dot" data-banner={themeFor(project)} />)}</span>
       </button>
     })}</div>
+    {reviews.length === 1 && <a className="review-inbox" onClick={onOpen} id="review-pending"
+      href={taskUrl(reviews[0].project, reviews[0].task)}><strong>{reviewLabel}</strong>
+      <span>{reviews[0].task.title}</span><Icon name="right" /></a>}
+    {reviews.length > 1 && <details className="review-inbox-list">
+      <summary>{reviewLabel}</summary>
+      {reviews.map(({ task, project }) => <a className="review-inbox" key={task.id} id={'pending-' + task.id}
+        href={taskUrl(project, task)} onClick={onOpen}><span>{project.name} · {task.title}</span><TaskDue task={task} /></a>)}
+    </details>}
     <div className="desk-columns"><section>
       <div className="desk-heading"><h2>{day === today ? '오늘' : dateLabel(day)}</h2>{day === today && <small>{dateLabel(day)}</small>}
         <select aria-label="할 일 관계" value={filter} onChange={e => setFilter(e.target.value as keyof typeof filters)}>
           {Object.entries(filters).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
         </select></div>
       {workLoading && !mine.length ? <LoadingSkeleton label="내 할 일 확인 중" /> : <>
-        {selected.length ? rows(selected) : <p className="muted">이날 마감하는 할 일이 없어요.</p>}
-        {overdue.length > 0 && day >= today && <><h3 className="late-heading">기한이 지난 일 · {overdue.length}</h3>{rows(overdue)}</>}
+        {selected.length ? rows(selected, '선택한 날') : <p className="muted">이날 마감하는 할 일이 없어요.</p>}
+        {overdue.length > 0 && day >= today && <><h3 className="late-heading">기한이 지난 일 · {overdue.length}</h3>{rows(overdue, '기한이 지난 일')}</>}
         <div className="desk-heading next"><h2>다가오는 마감</h2><small>{later.length}</small><a href="#tasks/all">전체 보기 <Icon name="right" size={15} /></a></div>
-        {later.length ? rows(later) : <p className="muted">예정된 마감이 없어요.</p>}
+        {later.length ? rows(later, '다가오는 마감') : <p className="muted">예정된 마감이 없어요.</p>}
       </>}
     </section><aside>
       <div className="desk-heading"><h2>내 프로젝트</h2><a href="#projects">전체 보기 <Icon name="right" size={15} /></a></div>

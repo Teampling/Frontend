@@ -1,6 +1,7 @@
 import { workStates } from '../data'
 import type { Status, Task } from '../data'
-import { teamDay } from '../tasks/taskDates'
+import { planDates, teamDay, timedDateChanges, timedEnd, type TimedPlan } from '../tasks/taskDates'
+import { attachmentError, attachmentMime, pdfPreflight } from '../tasks/taskAttachments'
 import { apiBlob, apiList, apiRequest, jsonRequest } from './client'
 
 type WorkState = (typeof workStates)[Status]
@@ -14,12 +15,12 @@ type WorkInput = {
   assignee_ids: string[]
 }
 type WorkDto = WorkInput & Omit<Task, 'status' | 'due'> & { project_id: string; author_id: string }
-export type ProjectTask = Task & { project_id: string }
+export type ProjectTask = Task & { project_id: string; start_at?: string }
 
 const statusLabels: Record<WorkState, Status> = { planned: '할 일', doing: '진행 중', done: '완료' }
 
 function toTask(work: WorkDto): ProjectTask {
-  return { ...work, start_date: teamDay(work.start_date), due: teamDay(work.end_date), status: statusLabels[work.state] }
+  return { ...work, start_at: work.start_date, start_date: teamDay(work.start_date), due: teamDay(work.end_date), status: statusLabels[work.state] }
 }
 
 export async function listProjectWork(projectId: string): Promise<Task[]> {
@@ -47,11 +48,13 @@ export function changeWorkStatus(projectId: string, workId: string, status: Stat
 export function deleteWork(projectId: string, workId: string) {
   return apiRequest<null>(`/project/${projectId}/work/${workId}`, { method: 'DELETE' })
 }
-export type TaskPlan = { title: string; detail: string; ids: string[]; start: string; due: string }
+export type TaskPlan = { title: string; detail: string; ids: string[] } & TimedPlan
 
-export function savePlan(projectId: string, plan: TaskPlan, task?: Task, source?: Task['source_message_id']) {
+export function savePlan(projectId: string, plan: TaskPlan, task?: Task & { start_at?: string }, source?: Task['source_message_id']) {
   const { title, detail, ids, start, due } = plan
-  const dates = { all_day: true, start_date: start + 'T00:00:00+09:00', end_date: due + 'T23:59:59+09:00' }
+  const legacyTimed = Boolean(task && timedEnd(task))
+  const allDay = plan.allDay ?? !(legacyTimed || plan.startTime || plan.dueTime)
+  const dates = planDates({ ...plan, allDay })
   if (!task) return createWork(projectId, {
     title, detail, assignee_ids: ids, state: 'planned', ...dates, ...(source && { source_message_id: source }),
   })
@@ -60,7 +63,11 @@ export function savePlan(projectId: string, plan: TaskPlan, task?: Task, source?
   if (title !== task.title) changes.title = title
   if (detail !== task.detail) changes.detail = detail
   if (ids.join() !== (task.assignee_ids ?? []).join()) changes.assignee_ids = ids
-  if (start !== task.start_date || due !== task.due) Object.assign(changes, dates)
+  if (legacyTimed && !dates.all_day) {
+    Object.assign(changes, timedDateChanges(task, plan))
+  } else if (legacyTimed || !dates.all_day || start !== task.start_date || due !== task.due) {
+    Object.assign(changes, dates)
+  }
   return Object.keys(changes).length ? updateWork(projectId, task.id, changes) : Promise.resolve()
 }
 export type ActivityInput = {
@@ -79,8 +86,8 @@ export type Activity = { events: WorkEvent[]; checklist: CheckItem[]; review_req
 
 const path = (p: string, w: string) => `/project/${p}/work/${w}`
 
-export function getActivity(p: string, w: string) {
-  return apiRequest<Activity>(path(p, w) + '/activity')
+export function getActivity(p: string, w: string, signal?: AbortSignal) {
+  return apiRequest<Activity>(path(p, w) + '/activity', signal ? { signal, cache: 'no-store' } : undefined)
 }
 export function postActivity(p: string, w: string, input: ActivityInput) {
   return apiRequest<unknown>(path(p, w) + '/activity', jsonRequest('POST', input))
@@ -89,9 +96,11 @@ export function putChecklist(p: string, w: string, items: CheckItem[]) {
   return apiRequest<unknown>(path(p, w) + '/checklist', jsonRequest('PUT', { items: items.map(({ text, done }) => ({ text, done })) }))
 }
 export async function uploadAttachment(p: string, w: string, file: File) {
-  if (file.size > 5 * 1024 * 1024) throw new Error('최대 5MB까지 첨부할 수 있어요.')
+  const mime = attachmentMime(file.name)
+  const error = attachmentError(file) || (mime === 'application/pdf' ? await pdfPreflight(file) : '')
+  if (error) throw new Error(error)
   const body = new FormData()
-  body.set('file', file)
+  body.set('file', file.type === mime ? file : file.slice(0, file.size, mime), file.name)
   return apiRequest<unknown>(path(p, w) + '/attachments', { method: 'POST', body })
 }
 export function getAttachment(p: string, w: string, id: string) {

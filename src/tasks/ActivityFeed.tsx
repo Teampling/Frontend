@@ -5,6 +5,7 @@ import { Avatar } from '../shared/ui/Avatar'
 import { Icon } from '../shared/ui/Icon'
 import { SmartText } from '../shared/ui/SmartText'
 import { memberLabel } from './model'
+import { orderedActivity, reviewSnapshot } from './taskReview'
 import { TaskThumbnail } from './TaskThumbnail'
 
 type Props = {
@@ -51,14 +52,14 @@ export function ActivityFeed({ project, task, data, editable, author, blocked, m
   const [text, setText] = useState('')
   const [limit, setLimit] = useState(12)
   const items = data.checklist
-  const events = [...data.events].sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at))
+  const events = orderedActivity(data.events)
   // Keep the review context in the same chronology even when older comments are collapsed.
   const kinds = events.map(event => event.attachment_id ? 'attachment' : event.kind)
-  const activeRequest = events.find(event => event.id === data.review_request_id)
-  const context = activeRequest ? [events.indexOf(activeRequest), events.findIndex(event =>
-    event.kind === 'result' && event.version != null && event.version === activeRequest.version)]
-    : ['result', 'attachment', 'request', 'changes'].map(kind => kinds.lastIndexOf(kind))
-  const visible = events.filter((_, i) => i >= events.length - limit || context.includes(i))
+  const active = reviewSnapshot(data)
+  const context = active
+    ? [active.request.id, active.result?.id, active.changes?.id]
+    : ['result', 'attachment', 'request', 'changes'].map(kind => events[kinds.lastIndexOf(kind)]?.id)
+  const visible = events.filter((event, i) => i >= events.length - limit || context.includes(event.id))
   const save = (next: CheckItem[]) => mutate(() => putChecklist(project.id, task.id, next))
   return <>
     {((editable && author) || items.length > 0) && <section className="st-checklist">

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useAuth } from '../app/AuthProvider'
 import { listRooms } from '../api/messaging'
 import type { ChatRoom } from '../api/messaging'
@@ -44,39 +44,42 @@ export function ChatDirectory({ projects, onOpen }: { projects: Project[]; onOpe
   const memberId = member?.id ?? ''
   const [query, setQuery] = useListState('chat-directory-query-' + memberId, '')
   const [limit, setLimit] = useListState('chat-directory-limit-' + memberId, 15)
-  const [records, setRecords] = useState<{ project: Project; room: ChatRoom }[]>([])
+  const projectIds = [...new Set(projects.map(project => project.id))]
+  const projectKey = JSON.stringify([...projectIds].sort())
+  const currentProjectIds = useRef(projectIds)
+  useLayoutEffect(() => { currentProjectIds.current = projectIds }, [projectIds])
+  const [roomsByProject, setRoomsByProject] = useState(new Map<string, ChatRoom[]>())
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
-  const [retry, setRetry] = useState(0)
+  const [revision, setRevision] = useState(0)
   useEffect(() => {
+    const ids = currentProjectIds.current
     const controller = new AbortController()
     setLoading(true)
     setFailed(false)
     async function load() {
-      const found: { project: Project; room: ChatRoom }[] = []
+      const found = new Map<string, ChatRoom[]>()
       let anyFailure = false
-      for (let index = 0; index < projects.length && !controller.signal.aborted; index += 4) {
-        const batch = projects.slice(index, index + 4)
-        const result = await Promise.allSettled(batch.map(project => listRooms(project.id, controller.signal)))
+      for (let index = 0; index < ids.length && !controller.signal.aborted; index += 4) {
+        const batch = ids.slice(index, index + 4)
+        const result = await Promise.allSettled(batch.map(id => listRooms(id, controller.signal)))
         result.forEach((entry, position) => {
-          if (entry.status === 'fulfilled') found.push(...entry.value.map(room => ({ room, project: batch[position] })))
+          if (entry.status === 'fulfilled') found.set(batch[position], entry.value)
           else anyFailure = true
         })
       }
       if (!controller.signal.aborted) {
-        setRecords(found)
+        setRoomsByProject(found)
         setFailed(anyFailure)
         setLoading(false)
       }
     }
     void load()
     return () => controller.abort()
-  }, [projects, retry])
+  }, [projectKey, memberId, revision])
 
-  const accessibleRecords = useMemo(() => {
-    const projectIds = new Set(projects.map(project => project.id))
-    return records.filter(({ project }) => projectIds.has(project.id))
-  }, [projects, records])
+  const accessibleRecords = useMemo(() => projects.flatMap(project =>
+    (roomsByProject.get(project.id) ?? []).map(room => ({ project, room }))), [projects, roomsByProject])
   const results = useMemo(() => accessibleRecords.filter(({ project, room }) => searchMatches(query, project.name, roomTitle(room, memberId)))
     .sort((left, right) => (right.room.last_message?.created_at ?? '').localeCompare(left.room.last_message?.created_at ?? '')), [accessibleRecords, query, memberId])
   const nextRoom = results[limit]
@@ -86,7 +89,10 @@ export function ChatDirectory({ projects, onOpen }: { projects: Project[]; onOpe
       setLimit(15)
     }} />
     {loading && !accessibleRecords.length && <LoadingSkeleton label="채팅방을 불러오는 중이에요." />}
-    {failed && <div role="alert">일부 채팅방을 불러오지 못했어요. <button type="button" onClick={() => setRetry(value => value + 1)}>다시 시도</button></div>}
+    {!!projects.length && <button type="button" disabled={loading} onClick={() => setRevision(value => value + 1)}>
+      {failed ? '채팅방 다시 시도' : '채팅방 새로고침'}
+    </button>}
+    {failed && <div role="alert">일부 채팅방을 불러오지 못했어요.</div>}
     {results.slice(0, limit).map(({ project, room }) => <RoomLink key={project.id + '/' + room.id} project={project} room={room} directory onOpen={onOpen} />)}
     {!loading && !failed && !results.length && <Empty>{query.trim() ? '검색 결과가 없어요.' : '참여 중인 프로젝트 채팅이 없어요.'}</Empty>}
     {results.length > 15 && <More shown={limit} total={results.length} label="채팅방" nextId={nextRoom && 'directory-room-' + nextRoom.project.id + '/' + nextRoom.room.id} onMore={() => setLimit(value => value + 15)} />}

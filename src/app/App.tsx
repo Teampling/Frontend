@@ -73,7 +73,7 @@ function Workspace({ member }: { member: Account }) {
   const loadTasks = useCallback(() => listProjectWork(selectedId!), [selectedId])
   const loadMembers = useCallback(() => listProjectMembers(selectedId!), [selectedId])
   const loadNotices = useCallback(() => listProjectNotices(selectedId!), [selectedId])
-  const needsTasks = ['overview', 'work', 'resources', 'rooms'].includes(tab)
+  const needsTasks = ['overview', 'work', 'resources', 'rooms', 'submission', 'coordination'].includes(tab)
   const tasks = useResource(needsTasks ? selectedId ?? null : null, loadTasks)
   const members = useResource(selectedId ?? null, loadMembers)
   const { refresh: refreshMembers } = members
@@ -105,7 +105,7 @@ function Workspace({ member }: { member: Account }) {
   const reload = useCallback(async () => {
     const necessary = [projectList.refresh()]
     if (workspaceWork) necessary.push(work.refresh(), fallback.refresh())
-    if (tab === 'work' || tab === 'resources') necessary.push(tasks.refresh())
+    if (['work', 'resources', 'coordination', 'submission'].includes(tab)) necessary.push(tasks.refresh())
     if (tab === 'notices') necessary.push(notices.refresh())
     if (tab === 'members' || tab === 'settings') necessary.push(members.refresh())
     if (tab === 'rooms') void tasks.refresh().catch(() => {})

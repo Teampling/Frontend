@@ -7,7 +7,7 @@ import { useLiveSocket } from '../chat/useLiveSocket'
 import { Empty } from '../shared/ui/Content'
 import { LoadingSkeleton } from '../shared/ui/LoadingSkeleton'
 import type { Project } from '../data'
-import { describeNotification, groupAlerts, openAlert, removedProjectId, trackRead } from './presentation'
+import { describeNotification, groupAlerts, mergeNotificationPage, openAlert, removedProjectId, trackRead } from './presentation'
 
 export function NotificationControl({ route, projects = [], onProjectRemoved, onReconcileProjects }: {
   route: string; projects?: Project[]; onProjectRemoved?: (id: string) => Promise<void>; onReconcileProjects?: () => void
@@ -16,8 +16,8 @@ export function NotificationControl({ route, projects = [], onProjectRemoved, on
   const [open, setOpen] = useState(route === '#notifications')
   const [items, setItems] = useState<Notification[]>([])
   const [unread, setUnread] = useState(0)
-  const [total, setTotal] = useState(0)
-  const [pages, setPages] = useState(1)
+  const [nextPage, setNextPage] = useState<number>()
+  const [moreError, setMoreError] = useState(false)
   const [loading, setLoading] = useState(false)
   const [listLoaded, setListLoaded] = useState(false)
   const [error, setError] = useState('')
@@ -26,6 +26,7 @@ export function NotificationControl({ route, projects = [], onProjectRemoved, on
   const trigger = useRef<HTMLButtonElement>(null)
   const closeButton = useRef<HTMLButtonElement>(null)
   const request = useRef<AbortController | null>(null)
+  const moreRequest = useRef<AbortController | null>(null)
   const activeReads = useRef(new Set<string>())
   const [failed, setFailed] = useState<string[]>([])
   const [revision, setRevision] = useState(0)
@@ -44,31 +45,61 @@ export function NotificationControl({ route, projects = [], onProjectRemoved, on
 
   const refresh = useCallback(async () => {
     request.current?.abort()
+    moreRequest.current?.abort()
+    moreRequest.current = null
     const controller = new AbortController()
     request.current = controller
-    setLoading(true)
+    setItems([])
+    setNextPage(undefined)
+    setListLoaded(false)
+    setLoading(open)
     setError('')
-    try {
-      // A slow or failed badge request must not block opening notifications.
+    setMoreError(false)
+    if (!open || !unreadOnly) {
+      // The badge stays independent when the list cannot provide the unread total.
       void countNotifications(controller.signal).then(count => {
         if (!controller.signal.aborted) setUnread(count.count)
       }).catch(() => {
-        if (!controller.signal.aborted) setError('안 읽은 알림 수를 불러오지 못했어요.')
+        if (!controller.signal.aborted) setError(previous => previous || '안 읽은 알림 수를 불러오지 못했어요.')
       })
-      const results = await Promise.all(Array.from({ length: open ? pages : 0 }, (_, index) =>
-        listNotifications(index + 1, controller.signal, unreadOnly)))
+    }
+    if (!open) return
+
+    try {
+      const result = await listNotifications(1, controller.signal, unreadOnly)
       if (controller.signal.aborted) return
-      if (open && results.length) {
-        setItems([...new Map(results.flatMap(result => result.items).map(item => [item.notification_id, item])).values()])
-        setTotal(results[0].total)
-        setListLoaded(true)
-      }
+      setItems(mergeNotificationPage([], result.items))
+      setNextPage(result.size < result.total ? 2 : undefined)
+      if (unreadOnly) setUnread(result.total)
+      setListLoaded(true)
     } catch (error) {
       if (!controller.signal.aborted) setError(error instanceof Error ? error.message : '알림을 불러오지 못했어요.')
     } finally {
       if (!controller.signal.aborted) setLoading(false)
     }
-  }, [open, pages, unreadOnly, revision])
+  }, [open, unreadOnly, revision])
+
+  async function loadMore() {
+    if (nextPage === undefined || moreRequest.current) return
+    const controller = new AbortController()
+    moreRequest.current = controller
+    setLoading(true)
+    setMoreError(false)
+    try {
+      const result = await listNotifications(nextPage, controller.signal, unreadOnly)
+      if (controller.signal.aborted) return
+      setItems(current => mergeNotificationPage(current, result.items))
+      setNextPage(nextPage * result.size < result.total ? nextPage + 1 : undefined)
+      if (unreadOnly) setUnread(result.total)
+    } catch {
+      if (!controller.signal.aborted) setMoreError(true)
+    } finally {
+      if (!controller.signal.aborted) {
+        moreRequest.current = null
+        setLoading(false)
+      }
+    }
+  }
 
   useLiveSocket('/notifications/ws', accessToken, event => {
     // Redis confirms delivery is active; a browser open alone is too early.
@@ -77,9 +108,12 @@ export function NotificationControl({ route, projects = [], onProjectRemoved, on
     if (removed) void onProjectRemoved?.(removed).catch(() => {})
     void refresh()
   })
-  useEffect(() => {
+  useLayoutEffect(() => {
     void refresh()
-    return () => request.current?.abort()
+    return () => {
+      request.current?.abort()
+      moreRequest.current?.abort()
+    }
   }, [refresh])
 
   useLayoutEffect(() => {
@@ -128,6 +162,7 @@ export function NotificationControl({ route, projects = [], onProjectRemoved, on
       }
       setFailed(current => key ? current.filter(value => value !== key) : [])
       request.current?.abort()
+      moreRequest.current?.abort()
       setItems(current => current.map(item => !key || item.notification_id === key ? { ...item, is_read: true } : item))
       // Refresh using the current panel/filter, never decrement a possibly stale count locally.
       setRevision(value => value + 1)
@@ -183,10 +218,6 @@ export function NotificationControl({ route, projects = [], onProjectRemoved, on
       <div className="toolbar">
         {[false, true].map(only => <button key={String(only)} type="button" aria-pressed={only === unreadOnly} onClick={() => {
           if (only === unreadOnly) return
-          setListLoaded(false)
-          setItems([])
-          setTotal(0)
-          setPages(1)
           setUnreadOnly(only)
         }}>{only ? '안 읽음' : '전체'}</button>)}
         <button type="button" disabled={!unread || reading} onClick={() => void mark('')}>모두 읽음</button>
@@ -204,7 +235,10 @@ export function NotificationControl({ route, projects = [], onProjectRemoved, on
               {rest.map(row)}</details>}
           </div>)}
       </div>
-      {items.length < total && <button type="button" disabled={loading} onClick={() => setPages(current => current + 1)}>알림 더 보기</button>}
+      {moreError && <p role="alert" className="status-feedback is-error">다음 알림을 불러오지 못했어요.</p>}
+      {nextPage !== undefined && <button type="button" disabled={loading} onClick={() => void loadMore()}>
+        {moreError ? '다시 시도' : '알림 더 보기'}
+      </button>}
     </section>}
   </div>
 }

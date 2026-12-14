@@ -10,6 +10,7 @@ import { assigneeNames, canMove, laneOf, lanes, memberLabel, statusLabel, taskKe
 import { TaskCalendar } from './TaskCalendar'
 import { TaskCard } from './TaskCard'
 import { TaskEditor } from './TaskEditor'
+import { taskCollectionCss } from './taskMobileStyles'
 import { matchesTaskRelation, orderMyTasks, type TaskRelation } from './taskList'
 
 type Props = {
@@ -99,7 +100,7 @@ function TaskCollection({ entries, project, reload, onTaskLink, memberFilter, sc
   function endDrag() { setDrag(undefined); setTarget(undefined) }
   function item(entry: TaskEntry) {
     const key = taskKey(entry.project, entry.task)
-    return <TaskCard key={key} entry={entry} board={view === 'board'} list={view === 'list'} personal={!project}
+    return <TaskCard key={key} entry={entry} view={view} personal={!project}
       memberId={memberId} pending={moving === key} onTaskLink={onTaskLink}
       onMove={next => void changeTask(entry, next)} onDrag={e => {
         e.dataTransfer.setData('text/plain', key)
@@ -131,6 +132,7 @@ function TaskCollection({ entries, project, reload, onTaskLink, memberFilter, sc
     try { await reload() } catch { setFeedback('할 일을 저장했지만 화면을 새로 불러오지 못했어요.') }
   }} />
   return <section className="st-tasks" aria-label="할 일">
+    <style>{taskCollectionCss}</style>
     <div className="st-tools">
       <div className="st-views" role="group" aria-label="할 일 보기">
         {(Object.keys(views) as View[]).map(key => <button key={key} aria-pressed={view === key} onClick={() => setView(key)}>
@@ -179,7 +181,7 @@ function TaskCollection({ entries, project, reload, onTaskLink, memberFilter, sc
             onDragOver={e => { if (accepts) e.preventDefault(); setTarget(accepts ? name : undefined) }}
             onDrop={e => { e.preventDefault(); if (drag && next && accepts) void changeTask(drag, next); endDrag() }}>
             <h2><i aria-hidden="true">{name === '완료' && <Icon name="check" size={12} />}</i>{name} <small>{items.length}</small></h2>
-            {name === '검토 요청' && <p className="st-lane-hint">할 일 상세에서 검토 요청을 보내면 여기에 표시돼요.</p>}
+            {name === '검토 요청' && !items.length && <p className="st-lane-hint">할 일 상세에서 검토 요청을 보내면 여기에 표시돼요.</p>}
             {items.length ? page(items, name, 8) : name !== '검토 요청' && <p className="st-empty">할 일이 없어요.</p>}
           </section>
         })}

@@ -1,3 +1,4 @@
+import { exitProject } from './exitProject'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { BannerPicker } from './BannerPicker'
 import { deleteProject, editProject, transferLeadership } from '../api/projects'
@@ -118,13 +119,7 @@ export function ProjectSettings({ project, reload, removeProjectFromList }: {
               requestAnimationFrame(() => reviewDeletion.current?.focus())
             }}>삭제 취소</button>
             <button type="button" className="form-delete" disabled={busy || !typedName || typedName !== project.name}
-              onClick={() => void deletion.run(async () => {
-                const from = location.hash
-                await deleteProject(project.id)
-                const refreshing = removeProjectFromList(project.id)
-                if (location.hash === from) location.hash = '#projects'
-                await refreshing
-              })}>삭제 확정</button>
+              onClick={() => void deletion.run(() => exitProject(project.id, deleteProject, removeProjectFromList))}>삭제 확정</button>
           </div>
         </div>}
       {deletion.error && <p className="status-feedback is-error" role="alert">{deletion.error}</p>}

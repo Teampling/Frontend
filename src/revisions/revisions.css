@@ -1,0 +1,85 @@
+.rv-panel {
+  color: #28231f;
+  min-inline-size: 0;
+  border-block-start: 1px solid #ded8d2;
+  padding-block: 1rem;
+  overflow-wrap: anywhere;
+}
+.rv-panel h3, .rv-panel p { margin: 0; }
+.rv-panel h3 { font-size: 1rem; }
+.rv-panel h3 span, .rv-panel small, .rv-panel .rv-hint { color: #62574d; }
+.rv-panel > * + * { margin-block-start: .75rem; }
+.rv-panel .rv-heading, .rv-panel .rv-meta, .rv-panel .rv-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem .85rem;
+}
+.rv-panel .rv-heading, .rv-panel .rv-meta { justify-content: space-between; }
+.rv-panel .rv-warning {
+  background: #fff1e5;
+  border-inline-start: 3px solid #b6460a;
+  color: #722e08;
+  padding: .65rem .75rem;
+}
+.rv-panel [role="alert"] { color: #a02a14; }
+.rv-panel button, .rv-panel input, .rv-panel select, .rv-panel textarea {
+  color: inherit;
+  font: inherit;
+  border: 1px solid #a69990;
+  border-radius: 4px;
+  min-block-size: 2.75rem;
+  max-inline-size: 100%;
+}
+.rv-panel button {
+  padding: .4rem .65rem;
+  color: #fff;
+  background: #a43d08;
+  border-color: #a43d08;
+}
+.rv-panel button.rv-secondary { color: #28231f; background: white; border-color: #a69990; }
+.rv-panel button:disabled { opacity: .65; cursor: wait; }
+.rv-panel :focus-visible { outline: 2px solid #9e3a07; outline-offset: 3px; }
+.rv-panel .rv-form, .rv-panel .rv-version, .rv-panel .rv-file {
+  display: grid;
+  gap: .6rem;
+  min-inline-size: 0;
+}
+.rv-panel .rv-form { justify-items: start; }
+.rv-panel .rv-form label { display: grid; gap: .25rem; inline-size: min(100%, 36rem); }
+.rv-panel input, .rv-panel select, .rv-panel textarea {
+  inline-size: 100%;
+  box-sizing: border-box;
+  background: white;
+  padding: .5rem;
+}
+.rv-panel .rv-list { padding: 0; list-style: none; }
+.rv-panel .rv-list > li {
+  border-block-start: 1px solid #e4dfda;
+  padding-block: .8rem;
+  display: grid;
+  gap: .6rem;
+  justify-items: start;
+}
+.rv-panel .rv-meta, .rv-panel details { inline-size: 100%; }
+.rv-panel .rv-meta span { color: #803309; font-size: .85rem; }
+.rv-panel .rv-meta span[data-status="resolved"] { color: #4b5941; }
+.rv-panel li p, .rv-panel .rv-version p { white-space: pre-wrap; }
+.rv-panel summary { cursor: pointer; padding-block: .35rem; }
+.rv-panel a { color: #8d3508; text-decoration: underline; }
+.rv-panel .rv-versions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: .75rem;
+  margin-block-start: .5rem;
+}
+.rv-panel .rv-version { align-content: start; padding: .75rem; border: 1px solid #ded8d2; }
+.rv-panel .rv-image {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+  min-block-size: 3rem;
+  aspect-ratio: auto;
+  overflow: hidden;
+}
+.rv-panel .rv-image img { display: block; inline-size: 100%; block-size: auto; object-fit: contain; }

@@ -21,8 +21,10 @@ const inviteOutcomes: Record<Exclude<InvitationStatus, 'pending'>, string> = {
 }
 
 export function describeNotification(item: Notification, projects: { id: string; name: string }[] = []) {
-  const label = eventLabels.get(item.event_type) ?? '새 알림'
-  const subject = item.title.trim()
+  const title = item.title?.trim() ?? ''
+  const explicitLabel = item.event_type === 'work_status_changed' ? title : ''
+  const label = explicitLabel || (eventLabels.get(item.event_type) ?? '새 알림')
+  const subject = explicitLabel ? '' : title
   const source = projects.find(project => project.id === item.project_id)?.name
   const invite = item.event_type === 'project_invited'
   const outcome = item.invitation_status && item.invitation_status !== 'pending' ? inviteOutcomes[item.invitation_status] : undefined
@@ -40,6 +42,10 @@ export function describeNotification(item: Notification, projects: { id: string;
 export function removedProjectId(event: unknown) {
   if (!event || typeof event !== 'object' || !('event_type' in event) || event.event_type !== 'project_member_removed') return
   if ('project_id' in event && typeof event.project_id === 'string' && event.project_id) return event.project_id
+}
+
+export function mergeNotificationPage(current: Notification[], incoming: Notification[]) {
+  return [...new Map([...current, ...incoming].map(item => [item.notification_id, item])).values()]
 }
 
 export function groupAlerts(items: Notification[]) {

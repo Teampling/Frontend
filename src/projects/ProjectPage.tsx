@@ -1,6 +1,9 @@
 import { useEffect } from 'react'
 import { ProjectCover } from './ProjectCover'
-import { TaskThumbnail } from '../tasks/TaskThumbnail'
+import { ProjectFiles } from './ProjectFiles'
+import { ProgressShare } from './ProgressShare'
+import { SubmissionPage } from '../submission/SubmissionPage'
+import { CoordinationPage } from '../coordination/CoordinationPage'
 import { SmartText } from '../shared/ui/SmartText'
 import { teamDay } from '../tasks/taskDates'
 import { useAuth } from '../app/AuthProvider'
@@ -18,7 +21,7 @@ import { TaskView } from '../tasks/TaskView'
 import { ProjectMembers } from './ProjectMembers'
 import { ProjectSettings } from './ProjectSettings'
 
-const projectTabs = [['overview', '개요'], ['work', '할 일'], ['notices', '공지'], ['resources', '자료'], ['rooms', '채팅'], ['members', '팀원']] as const
+const projectTabs = [['overview', '개요'], ['work', '할 일'], ['notices', '공지'], ['resources', '자료'], ['submission', '제출 점검'], ['coordination', '협업 기록'], ['rooms', '채팅'], ['members', '팀원']] as const
 
 function ProjectOverview({ project, onOpen }: { project: Project; onOpen: RouteLinkClick }) {
   const { attention, upcoming } = prioritizeDeadlines(project.tasks, task => task, new Date(teamDay() + 'T12:00:00'))
@@ -75,7 +78,7 @@ export function ProjectPage({ project, tab, detail, photo, onOpen, returnTo, rel
   const fromWork = returnTo === workRoute || returnTo?.startsWith(memberRoute)
   const collectionFilter = inspect ? returnTo?.startsWith(memberRoute) ? returnTo.slice(memberRoute.length) : undefined : filter
   const compact = !!inspect || (tab === 'rooms' && !!detail)
-  const files = project.tasks.filter(task => task.attachment_count || task.preview_id)
+  const ready = tasks.data != null && members.data != null && member
   useEffect(() => {
     if (!inspect) return
     function exit(event: KeyboardEvent) {
@@ -94,6 +97,7 @@ export function ProjectPage({ project, tab, detail, photo, onOpen, returnTo, rel
       <Issue source={members} label="팀원" /><Issue source={tasks} label="할 일" /><Issue source={notices} label="공지" />
       {tab === 'overview' && <>
         {project.description && <p className="project-intro"><SmartText text={project.description} /></p>}
+        {tasks.data != null && <ProgressShare project={project} />}
         <ProjectOverview project={project} onOpen={onOpen} />
       </>}
       {tab === 'work' && tasks.data != null && <div className={inspect && fromWork ? 'inspect-work' : undefined}>
@@ -103,13 +107,11 @@ export function ProjectPage({ project, tab, detail, photo, onOpen, returnTo, rel
         </nav>}
         {inspect && <TaskDetail key={detail} project={project} taskId={detail} reload={reload} returnTo={returnTo} />}
       </div>}
-      {tab === 'resources' && tasks.data != null && <section><Heading title="할 일에 첨부된 자료" />
-        {!files.length && <Empty>할 일에 파일을 첨부하면 여기서도 볼 수 있어요.</Empty>}
-        {files.map(t => <a key={t.id} id={'file-' + t.id} className="desk-task" onClick={onOpen} href={taskUrl(project, t)}>
-          {t.preview_id && <TaskThumbnail projectId={project.id} workId={t.id} attachmentId={t.preview_id} />}
-          <span>{t.title}<small>파일 {t.attachment_count}개 · {t.review_status === 'approved' ? '검토 완료' : '결과물 보기'}</small></span>
-        </a>)}
-      </section>}
+      {tab === 'resources' && tasks.data != null && <ProjectFiles project={project} />}
+      {tab === 'submission' && ready && <SubmissionPage project={project} memberId={ready.id} reload={reload} />}
+      {tab === 'coordination' && ready && <CoordinationPage project={project} memberId={ready.id} reload={reload} />}
+      {(tab === 'submission' || tab === 'coordination') && !ready && !members.error && !tasks.error &&
+        <p role="status">프로젝트를 확인하고 있어요.</p>}
       {tab === 'settings' && !isLeader && <Empty>프로젝트 설정은 팀장만 열 수 있어요. <a href={projectUrl(project, 'members')}>팀원 보기</a></Empty>}
       {tab !== 'settings' && !projectTabs.some(([key]) => key === tab) && <Empty>프로젝트 메뉴를 찾을 수 없어요. <a href={projectUrl(project)}>프로젝트 개요</a></Empty>}
       {tab === 'notices' && notices.data != null && <NoticeView key={detail ?? 'notice-list'} onOpen={onOpen} project={project} selected={detail} returnTo={returnTo} reload={reload} />}

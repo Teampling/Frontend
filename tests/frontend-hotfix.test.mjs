@@ -187,7 +187,8 @@ function render(Component, props) {
 
 test('project actions reflect leader and membership permissions', () => {
   const solo = render(ProjectMembers, { project })
-  assert.match(solo, /프로젝트 나가기/)
+  assert.doesNotMatch(solo, /프로젝트 나가기/)
+  assert.match(solo, /href="#project\/project\/settings"/)
   assert.match(render(ProjectSettings, { project }), /class="form-delete">삭제 검토/)
   const team = { ...project, member_records: [me, otherMember] }
   assert.match(render(ProjectMembers, { project: team }), /팀원 제외/)
@@ -403,4 +404,22 @@ test('chat directory hides removed rooms while remaining rooms reload and after 
   roomRequests[2].reject(new Error('rooms failed'))
   await new Promise(setImmediate)
   assert.doesNotMatch(renderWithEffects(ChatDirectory, next), /Removed room/)
+})
+
+test('home surfaces off-filter reviews and expands every deadline group beyond six', () => {
+  const entry = (id, due, role) => ({ project, task: { id, title: id, due, status: '진행 중', ...role } })
+  const mine = [entry('waiting', '2026-12-14', { reviewer_id: 'me', review_status: 'requested' })]
+  for (const due of ['2026-12-13','2026-12-14','2026-12-15']) {
+    for (let i = 0; i < 13; i++) mine.push(entry(`${due}-${i}`, due, { assignee_ids: ['me'] }))
+  }
+  const markup = render(HomeDashboard, { projects: [project], memberId: 'me', today: '2026-12-14', notices: [], mine })
+  assert.match(markup, /내 검토 대기 1건/)
+  assert.match(markup, /href="#project\/project\/work\/waiting"/)
+  assert.equal((markup.match(/6 \/ 13/g) ?? []).length, 3)
+})
+
+test('reviewers who also own the work see only one actionable link', () => {
+  const task = { id: 'owned', title: '내가 검토하는 일', due: '2026-12-14', status: '진행 중', assignee_ids: ['me'], reviewer_id: 'me', review_status: 'requested' }
+  const markup = render(HomeDashboard, { projects: [project], memberId: 'me', today: '2026-12-14', notices: [], mine: [{ project, task }] })
+  assert.equal((markup.match(/href="#project\/project\/work\/owned"/g) ?? []).length, 1)
 })
