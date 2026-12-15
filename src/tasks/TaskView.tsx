@@ -9,6 +9,7 @@ import { More, SearchField, searchMatches } from '../shared/ui/ListControls'
 import { assigneeNames, canMove, laneOf, lanes, memberLabel, statusLabel, taskKey, taskLinkId, type Lane, type TaskEntry } from './model'
 import { TaskCalendar } from './TaskCalendar'
 import { TaskCard } from './TaskCard'
+import { taskLabel } from './taskReview'
 import { TaskEditor } from './TaskEditor'
 import { taskCollectionCss } from './taskMobileStyles'
 import { matchesTaskRelation, orderMyTasks, type TaskRelation } from './taskList'
@@ -44,19 +45,29 @@ function TaskCollection({ entries, project, reload, onTaskLink, memberFilter, sc
   const search = useRef<HTMLInputElement>(null)
   const lock = useRef(false)
   const allRoute = !project && globalThis.location?.hash === '#tasks/all'
-  const { query, relation, status } = filters
+  const { query, relation } = filters
+  const searching = Boolean(query.trim())
+  const displayedView = searching ? 'list' : view
+  const status = searching ? '' : filters.status
   const member = memberFilter || filters.member
   const defaultInbox = !project && relation === 'assigned' && !query && !status && !member
-  const filtered = Boolean(query || relation !== 'all' || status || member)
+  const filtered = Boolean(searching || relation !== 'all' || status || member)
   const visible = orderMyTasks(entries.filter(({ task, project: owner }) =>
     (project || matchesTaskRelation(task, relation, memberId)) && (!member || task.assignee_ids?.includes(member)) &&
-    (!status || status === laneOf(task)) && searchMatches(query, task.title, owner.name, assigneeNames(owner, task))))
+    (!status || status === laneOf(task)) && (!searching || query.trim().split(/\s+/).every(term =>
+      /^#\d+$/.test(term) ? taskLabel(task, '') === term : searchMatches(term, task.title, owner.name, assigneeNames(owner, task))))))
   const groups = lanes.map(name => ({ name, items: visible.filter(({ task }) => laneOf(task) === name) }))
   const active = status || lane || lanes[0]
   function apply(change: Partial<Filters>) {
     setFilters({ ...filters, ...change })
     setLimits({})
     setLane(null)
+    setFeedback('')
+  }
+  // A search is a temporary list, not a change to the saved board or calendar.
+  function changeQuery(value: string) {
+    setFilters({ ...filters, query: value })
+    setLimits(prev => ({ ...prev, 검색: 15 }))
     setFeedback('')
   }
   function reset() {
@@ -84,7 +95,7 @@ function TaskCollection({ entries, project, reload, onTaskLink, memberFilter, sc
       saved = true
       await reload()
       const destination = laneOf({ ...task, status: next })
-      if (view === 'board' && !status) {
+      if (displayedView === 'board' && !status) {
         setLane(destination)
         setLimits(prev => ({ ...prev, [destination]: Math.max(prev[destination] ?? 8, visible.length) }))
       }
@@ -100,7 +111,7 @@ function TaskCollection({ entries, project, reload, onTaskLink, memberFilter, sc
   function endDrag() { setDrag(undefined); setTarget(undefined) }
   function item(entry: TaskEntry) {
     const key = taskKey(entry.project, entry.task)
-    return <TaskCard key={key} entry={entry} view={view} personal={!project}
+    return <TaskCard key={key} entry={entry} view={displayedView} personal={!project}
       memberId={memberId} pending={moving === key} onTaskLink={onTaskLink}
       onMove={next => void changeTask(entry, next)} onDrag={e => {
         e.dataTransfer.setData('text/plain', key)
@@ -113,7 +124,7 @@ function TaskCollection({ entries, project, reload, onTaskLink, memberFilter, sc
     const next = rows[shown]
     const cards = rows.slice(0, shown).map(item)
     return <>
-      {view === 'list' ? <div className="st-list" role="table" aria-label="할 일 목록">
+      {displayedView === 'list' ? <div className="st-list" role="table" aria-label="할 일 목록">
         <div className="st-list-head" role="row">
           {listColumns.map(label => <span role="columnheader" key={label}>{label}</span>)}
         </div>
@@ -135,7 +146,10 @@ function TaskCollection({ entries, project, reload, onTaskLink, memberFilter, sc
     <style>{taskCollectionCss}</style>
     <div className="st-tools">
       <div className="st-views" role="group" aria-label="할 일 보기">
-        {(Object.keys(views) as View[]).map(key => <button key={key} aria-pressed={view === key} onClick={() => setView(key)}>
+        {(Object.keys(views) as View[]).map(key => <button key={key} aria-pressed={displayedView === key} onClick={() => {
+          if (searching) changeQuery('')
+          setView(key)
+        }}>
           <Icon name={key} size={16} />{views[key]}</button>)}
       </div>
       <button aria-label="할 일 검색" aria-expanded={panel === 'search'} onClick={() => setPanel(panel === 'search' ? '' : 'search')}><Icon name="search" size={17} /></button>
@@ -145,7 +159,7 @@ function TaskCollection({ entries, project, reload, onTaskLink, memberFilter, sc
       </button>
       {project && <button className="st-primary" ref={addButton} aria-label="할 일 추가" onClick={() => setCreating(true)}><Icon name="plus" size={18} /><span>할 일 추가</span></button>}
     </div>
-    {panel === 'search' && <SearchField label="할 일 검색" placeholder="제목·프로젝트·담당자 검색" inputRef={search} value={query} onChange={value => apply({ query: value })} />}
+    {panel === 'search' && <SearchField label="할 일 검색" placeholder="제목·#번호·프로젝트·담당자" inputRef={search} value={query} onChange={changeQuery} />}
     {panel === 'filter' && <div className="st-line st-filters">
       {project ? <select aria-label="담당자 필터" value={member} onChange={e => {
         const id = e.target.value
@@ -155,22 +169,22 @@ function TaskCollection({ entries, project, reload, onTaskLink, memberFilter, sc
         <select aria-label="관계 필터" value={relation} onChange={e => apply({ relation: e.target.value as Filters['relation'] })}>
           {Object.entries(relations).map(([key, text]) => <option key={key} value={key}>{text}</option>)}
         </select>}
-      <select aria-label="상태 필터" value={status} onChange={e => apply({ status: e.target.value })}>
+      {!searching && <select aria-label="상태 필터" value={status} onChange={e => apply({ status: e.target.value })}>
         <option value="">모든 상태</option>{lanes.map(name => <option key={name}>{name}</option>)}
-      </select>
-      <button onClick={reset}>초기화</button>
+      </select>}
+      {!searching && visible.length > 0 && <button onClick={reset}>필터 해제</button>}
     </div>}
     {filtered && !defaultInbox && <div className="st-chips">
-      {query && <button onClick={() => apply({ query: '' })}>검색: {query} ×</button>}
+      {searching && panel !== 'search' && <button onClick={() => changeQuery('')}>검색: {query} ×</button>}
       {relation !== 'all' && <button onClick={() => apply({ relation: 'all' })}>{relations[relation]} ×</button>}
       {project && member && <button onClick={() => memberFilter ? location.hash = projectUrl(project, 'work') : apply({ member: '' })}>담당: {memberLabel(project, member)} ×</button>}
       {status && <button onClick={() => apply({ status: '' })}>{status} ×</button>}
-      <small aria-live="polite">검색 결과 {visible.length}건 · 전체 {entries.length}건</small>
+      <small aria-live="polite">{searching ? '모든 상태 검색 결과' : '필터 결과'} {visible.length}건 · 전체 {entries.length}건</small>
     </div>}
     {feedback && <p role="status">{feedback}</p>}
     {!visible.length && (filtered || view === 'list') && <p className="st-empty">{filtered ? '조건에 맞는 할 일이 없어요.' : '등록된 할 일이 없어요.'}
-      {filtered && <button onClick={reset}>검색·필터 초기화</button>}</p>}
-    {view === 'list' ? page(visible, '할 일', 15) : view === 'cal' ? <TaskCalendar scope={scope} entries={visible} renderTask={item} /> : <>
+      {filtered && !searching && <button onClick={reset}>필터 해제</button>}</p>}
+    {!visible.length && filtered ? null : displayedView === 'list' ? page(visible, searching ? '검색' : '할 일', 15) : view === 'cal' ? <TaskCalendar scope={scope} entries={visible} renderTask={item} /> : <>
       <div className="st-tabs" role="group" aria-label="상태별 할 일">{groups.map(({ name, items }) =>
         <button key={name} aria-pressed={active === name} onClick={() => { if (status) apply({ status: '' }); setLane(name) }}>{name}<span>{items.length}</span></button>)}</div>
       <div className="st-board" aria-label="칸반 보드">
