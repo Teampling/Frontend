@@ -64,8 +64,8 @@ function Issue({ source, label }: { source: Resource; label: string }) {
   return source.loading && !source.data ? <p role="status">{label} 불러오는 중…</p> : null
 }
 
-export function ProjectPage({ project, tab, detail, photo, onOpen, returnTo, reload, tasks, members, notices, refreshProjects, removeProjectFromList, refreshAfterMemberRemoval }: {
-  project: Project; tab: string; detail?: string; returnTo?: string; photo: string; reload: () => Promise<void>; onOpen: RouteLinkClick
+export function ProjectPage({ project, tab, detail, subdetail, photo, onOpen, returnTo, reload, tasks, members, notices, refreshProjects, removeProjectFromList, refreshAfterMemberRemoval }: {
+  project: Project; tab: string; detail?: string; subdetail?: string; returnTo?: string; photo: string; reload: () => Promise<void>; onOpen: RouteLinkClick
   tasks: Resource; members: Resource; notices: Resource; refreshProjects: () => Promise<void>; removeProjectFromList: (projectId: string) => Promise<void>
   refreshAfterMemberRemoval: (projectId: string, memberId: string) => Promise<void>
 }) {
@@ -109,7 +109,7 @@ export function ProjectPage({ project, tab, detail, photo, onOpen, returnTo, rel
       </div>}
       {tab === 'resources' && tasks.data != null && <ProjectFiles project={project} />}
       {tab === 'submission' && ready && <SubmissionPage project={project} memberId={ready.id} reload={reload} />}
-      {tab === 'coordination' && ready && <CoordinationPage project={project} memberId={ready.id} reload={reload} />}
+      {tab === 'coordination' && ready && <CoordinationPage project={project} memberId={ready.id} reload={reload} section={detail} focusId={subdetail} />}
       {(tab === 'submission' || tab === 'coordination') && !ready && !members.error && !tasks.error &&
         <p role="status">프로젝트를 확인하고 있어요.</p>}
       {tab === 'settings' && !isLeader && <Empty>프로젝트 설정은 팀장만 열 수 있어요. <a href={projectUrl(project, 'members')}>팀원 보기</a></Empty>}

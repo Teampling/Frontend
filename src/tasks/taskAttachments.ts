@@ -22,6 +22,15 @@ export function attachmentError(file: Pick<File, 'name' | 'type' | 'size'>) {
   return ''
 }
 
+export function stageAttachment(file: File) {
+  const error = attachmentError(file)
+  return { file: error ? undefined : file, error }
+}
+
+export async function publishAttachmentDraft(file: File | undefined, publish: (file: File) => Promise<boolean>) {
+  return !!file && !attachmentError(file) && await publish(file)
+}
+
 // The server validates the full upload. This check catches common unsupported PDFs before transfer.
 const interactivePdf = /\/(?:JS|JavaScript|AA|OpenAction|Launch|EmbeddedFile|Filespec|FileAttachment|AcroForm|XFA|RichMedia|Movie|Sound|Rendition|SubmitForm|ImportData|GoToR|GoToE|URI|Encrypt|ObjStm|3D)(?=[\x00\s()<>\[\]{}/%]|$)/i
 

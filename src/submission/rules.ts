@@ -1,3 +1,5 @@
+import type { Status } from './api'
+
 export type Kind = 'team' | 'individual' | 'file' | 'link'
 export type Format = 'pdf' | 'png' | 'jpg' | 'jpeg' | 'webp'
 export const formats: Format[] = ['pdf', 'png', 'jpg', 'jpeg', 'webp']
@@ -18,6 +20,16 @@ export function kstValue(iso: string): string {
 
 export function newCondition(kind: Kind, label = ''): ConditionFields {
   return { kind, label, filename: null, format: null, max_bytes: null }
+}
+
+export function sameSubmissionAction(shown: Status, latest: Status, action: 'can_download' | 'can_report') {
+  return shown[action] && latest[action] && shown.snapshot === latest.snapshot && (action !== 'can_report' || latest.ready)
+}
+
+type Check = Status['checks'][number]
+export function freshConfirmation(checks: Check[], shown: Check) {
+  return checks.find(current => current.id === shown.id && current.token === shown.token &&
+    current.can_confirm && shown.can_confirm && current.confirmed_by_me === shown.confirmed_by_me)
 }
 
 function deadlineIn(source: string) {

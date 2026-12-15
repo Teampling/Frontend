@@ -53,14 +53,13 @@ function Details({ memberId, project, task, reload, back }: Pick<Props, 'project
   }, [])
   useEffect(() => {
     if (pending) return
-    if (reviewStatus.current === 'requested' && task.review_status === 'approved') completion.current?.focus()
+    if (reviewStatus.current === 'requested' && task.review_status === 'approved' && document.activeElement === document.body) {
+      completion.current?.focus()
+    }
     reviewStatus.current = task.review_status
   }, [pending, task.review_status])
   const owner = Boolean(memberId && task.author_id === memberId)
-  const assigned = Boolean(task.assignee_ids?.includes(memberId))
-  const orphan = Boolean(project.member_records && !projectMembers(project).some(m => m.id === task.author_id))
-  const contact = orphan ? project.leader_id : task.author_id
-  const canContact = Boolean(memberId && contact && memberId !== contact)
+
   async function refresh() {
     try { await reload() } catch { setFeedback('저장했지만 화면을 새로 불러오지 못했어요.') }
   }
@@ -81,8 +80,8 @@ function Details({ memberId, project, task, reload, back }: Pick<Props, 'project
       setPending(false)
     }
   }
-  async function contactMember() {
-    if (!canContact || !contact || lock.current) return
+  async function contactMember(contact?: string | null) {
+    if (!memberId || !contact || memberId === contact || lock.current) return
     const from = location.hash
     lock.current = true
     setPending(true)
@@ -103,15 +102,20 @@ function Details({ memberId, project, task, reload, back }: Pick<Props, 'project
   }
   if (editing && owner) return <TaskEditor project={project} task={task} onClose={close}
     onSaved={async () => { close(); await refresh() }} onDeleted={async () => { await refresh(); location.hash = back }} />
-  const waiting = task.review_status === 'requested'
-  const metadata = <>
+  const metadata = (task: Task, waiting: boolean) => {
+    const owner = Boolean(memberId && task.author_id === memberId)
+    const assigned = Boolean(memberId && task.assignee_ids?.includes(memberId))
+    const orphan = Boolean(project.member_records && !projectMembers(project).some(m => m.id === task.author_id))
+    const contact = orphan ? project.leader_id : task.author_id
+    const canContact = Boolean(memberId && contact && memberId !== contact)
+    return <>
     <div className="st-line st-detail-top">
       <strong data-lane={laneOf(task)}>{laneOf(task)}</strong>
       {canMove(task, memberId) && <StatusPicker task={task} memberId={memberId} pending={pending} onChange={status => {
         if (status !== task.status && canMove(task, memberId, status)) void update(() => changeWorkStatus(project.id, task.id, status))
       }} compact />}
       <small>{taskLabel(task, '할 일')}</small>
-      {!waiting && reviewLabel(task) && <small className="st-row-review" data-review={task.review_status}>{reviewLabel(task)}</small>}
+      {task.review_status === 'approved' && <small className="st-row-review" data-review={task.review_status}>{reviewLabel(task)}</small>}
       {task.review_status === 'approved' && task.status !== '완료' && canMove(task, memberId, '완료') &&
         <button ref={completion} className="st-primary" disabled={pending} onClick={() => void update(() => changeWorkStatus(project.id, task.id, '완료'))}>할 일 완료로 이동</button>}
       {owner && <button ref={edit} disabled={pending} onClick={() => setEditing(true)}>할 일 수정</button>}
@@ -126,22 +130,20 @@ function Details({ memberId, project, task, reload, back }: Pick<Props, 'project
       {task.start_date && <><dt>시작일</dt><dd>{task.start_date}</dd></>}
     </dl>
     {!owner && <div className="st-permission">
-      {assigned ? '담당자는 상태만 바꿀 수 있어요. 일정과 담당은 작성자가 수정해요.' : '작성자와 담당자만 상태를 바꿀 수 있어요.'}{' '}
+      {assigned ? '일정과 담당은 작성자만 바꿀 수 있어요.' : '작성자와 담당자만 상태를 바꿀 수 있어요.'}{' '}
       {orphan && memberId && project.leader_id === memberId ? <button disabled={pending} onClick={() => {
         if (window.confirm('탈퇴한 작성자에게서 이 할 일을 인계받을까요?')) void update(() => handoverWork(project.id, task.id))
-      }}>할 일 인계받기</button> : canContact && <button disabled={pending} onClick={() => void contactMember()}>
+      }}>할 일 인계받기</button> : canContact && <button disabled={pending} onClick={() => void contactMember(contact)}>
         {orphan ? '팀장에게 인계 요청' : '작성자에게 문의'}</button>}
     </div>}
     {task.source_message_id && <TaskConversation key={task.source_message_id} project={project} sourceId={task.source_message_id} />}
     {task.detail && <p className="st-description"><SmartText text={task.detail} /></p>}
-  </>
+    </>
+  }
   const notice = feedback && <p role="alert">{feedback}</p>
-  const activityProps = { memberId, project, task, pending, update, refresh, collaborator: owner || assigned }
-  if (waiting) return <TaskActivity {...activityProps}>
-    {notice}
-    <details className="tp-detail-meta"><summary>할 일 정보</summary>{metadata}</details>
-  </TaskActivity>
-  return <>{metadata}{notice}<TaskActivity {...activityProps} /></>
+  return <TaskActivity {...{ memberId, project, task, pending, update }} metadata={(current, waiting) => waiting
+    ? <details className="tp-detail-meta"><summary>할 일 정보</summary>{metadata(current, true)}</details>
+    : metadata(current, false)}>{notice}</TaskActivity>
 }
 
 function TaskConversation({ project, sourceId }: { project: Project; sourceId: string }) {

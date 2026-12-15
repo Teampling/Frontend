@@ -41,7 +41,7 @@ function LoadError({ message, retry }: { message: string; retry: () => Promise<v
 }
 
 function Workspace({ member }: { member: Account }) {
-  const { route, page, id, tab, detail, heading, rememberLink, returnTo } = useHashRoute()
+  const { route, page, id, tab, detail, subdetail, heading, rememberLink, returnTo } = useHashRoute()
   const inviteToken = location.pathname === '/project/invite/accept'
     ? new URLSearchParams(location.search).get('token') ?? '' : undefined
   const visiblePage = inviteToken !== undefined ? 'invite' : page
@@ -131,7 +131,7 @@ function Workspace({ member }: { member: Account }) {
       {fallback.loading && <p role="status">팀별 할 일을 불러오는 중이에요.</p>}
       {work.loading && !!work.data?.tasks.length && <p role="status">나머지 할 일을 불러오는 중이에요.</p>}
     </>}
-    {project && <ProjectPage project={project} returnTo={returnTo} tab={tab} detail={detail} photo={photo} reload={reload} onOpen={rememberLink}
+    {project && <ProjectPage project={project} returnTo={returnTo} tab={tab} detail={detail} subdetail={subdetail} photo={photo} reload={reload} onOpen={rememberLink}
       tasks={tasks} members={members} notices={notices} refreshProjects={refreshProjects} removeProjectFromList={removeProjectFromList}
       refreshAfterMemberRemoval={refreshAfterMemberRemoval} />}
     {visiblePage === 'invite' && <InvitationPage token={inviteToken ?? tab} reload={reload} />}

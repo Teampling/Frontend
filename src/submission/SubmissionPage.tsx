@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { apiErrorMessage, isAccessFailure } from '../api/client'
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type FormEvent } from 'react'
+import { ApiError, apiErrorMessage, isAccessFailure } from '../api/client'
 import { localId, type Project } from '../data'
 import { submissionApi, type Candidate, type Condition, type Plan, type Status } from './api'
-import { formats, kstValue, newCondition, propose, type ConditionFields, type Kind } from './rules'
+import { formats, freshConfirmation, kstValue, newCondition, propose, sameSubmissionAction, type ConditionFields, type Kind } from './rules'
+import { observeVisibleRefresh } from './freshness'
 import './submission.css'
 
 type Props = { project: Project; memberId: string; reload: () => Promise<void> }
@@ -91,9 +92,9 @@ function ConditionEditor({ condition, candidates, number, onChange, onRemove }: 
   </fieldset>
 }
 
-function PlanEditor({ status, plan, setPlan, name, save, cancel, busy, stale }: {
+function PlanEditor({ status, plan, setPlan, name, save, cancel, busy, stale, saveBlocked }: {
   status: Status; plan: Plan; setPlan: (plan: Plan) => void; name: (member: string) => string
-  save: (event: FormEvent) => void; cancel: () => void; busy: boolean; stale: boolean
+  save: (event: FormEvent) => void; cancel: () => void; busy: boolean; stale: boolean; saveBlocked: boolean
 }) {
   const [suggestion, setSuggestion] = useState('')
   const update = (changes: Partial<Plan>) => setPlan({ ...plan, ...changes, source_verified: false })
@@ -169,7 +170,7 @@ function PlanEditor({ status, plan, setPlan, name, save, cancel, busy, stale }: 
         과제 원문과 제출처, 마감 및 조건을 대조해 확인했습니다.
       </label>
       <div className="submission-actions">
-        <button type="submit" disabled={stale || !plan.conditions.length || !plan.source_verified}>조건 저장</button>
+        <button type="submit" disabled={saveBlocked || stale || !plan.conditions.length || !plan.source_verified}>조건 저장</button>
         <button type="button" className="submission-secondary" onClick={cancel}>편집 닫기</button>
       </div>
     </fieldset>
@@ -181,9 +182,13 @@ function SubmissionView({ project, memberId, reload }: Props) {
   const [status, setStatus] = useState<Status | null>(null)
   const [editor, setEditor] = useState<{ revision: number; plan: Plan } | null>(null)
   const [error, setError] = useState('')
+  const [readError, setReadError] = useState('')
   const [message, setMessage] = useState('')
   const [note, setNote] = useState('')
-  const [busy, setBusy] = useState(true)
+  const [noteSnapshot, setNoteSnapshot] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [checking, setChecking] = useState(true)
+  const [stale, setStale] = useState(false)
   const [checkingAccess, setCheckingAccess] = useState(false)
   const request = useRef<AbortController | null>(null)
   const name = (id: string) => {
@@ -193,18 +198,23 @@ function SubmissionView({ project, memberId, reload }: Props) {
     return id === memberId ? `${label} (나)` : label
   }
 
-  const readStatus = useCallback(async (signal: AbortSignal) => {
+  async function readStatus(signal: AbortSignal) {
+    setChecking(true)
     try {
       const next = await api.read(signal)
       if (signal.aborted) return false
       setStatus(next)
+      setStale(false)
+      setReadError('')
       if (!next.can_edit) setEditor(null)
-      if (!next.can_report) setNote('')
+      // Temporary unreadiness (new file, open revision) must not discard a receipt draft.
+      if (next.plan?.submitter_id !== memberId && next.plan?.backup_id !== memberId) setNote('')
       setCheckingAccess(false)
-      return true
+      return next
     } catch (cause) {
       if (signal.aborted) return false
-      setError(apiErrorMessage(cause))
+      setReadError(apiErrorMessage(cause))
+      setStale(true)
       if (isAccessFailure(cause)) {
         setStatus(null)
         setEditor(null)
@@ -213,24 +223,28 @@ function SubmissionView({ project, memberId, reload }: Props) {
         await reload().catch(() => {})
       }
       return false
+    } finally {
+      if (!signal.aborted) setChecking(false)
     }
-  }, [api, reload])
+  }
 
-  useEffect(() => {
+  const autoCheck = useEffectEvent(() => {
+    if (request.current) return
     const controller = new AbortController()
     request.current = controller
-    setBusy(true)
     void readStatus(controller.signal).finally(() => {
-      if (!controller.signal.aborted) {
-        request.current = null
-        setBusy(false)
-      }
+      if (request.current === controller) request.current = null
     })
+  })
+  useEffect(() => {
+    autoCheck()
+    const stop = observeVisibleRefresh(autoCheck)
     return () => {
+      stop()
       request.current?.abort()
       request.current = null
     }
-  }, [readStatus])
+  }, [api, memberId])
 
   async function run(action: (signal: AbortSignal) => Promise<void>) {
     if (request.current) return
@@ -247,6 +261,8 @@ function SubmissionView({ project, memberId, reload }: Props) {
       setError(apiErrorMessage(cause))
       if (isAccessFailure(cause)) {
         setCheckingAccess(true)
+        await readStatus(signal)
+      } else if (cause instanceof ApiError && cause.status === 409) {
         await readStatus(signal)
       }
     } finally {
@@ -267,6 +283,9 @@ function SubmissionView({ project, memberId, reload }: Props) {
     event.preventDefault()
     if (!editor) return
     void run(async signal => {
+      const current = await readStatus(signal)
+      if (!current || signal.aborted) return
+      if (!current.can_edit || current.revision !== editor.revision) { changed(); return }
       const next = await api.save({ ...editor.plan, deadline: editor.plan.deadline + ':00+09:00' }, editor.revision, signal)
       if (signal.aborted) return
       setStatus(next)
@@ -278,7 +297,10 @@ function SubmissionView({ project, memberId, reload }: Props) {
   function download() {
     if (!status) return
     void run(async signal => {
-      const file = await api.zip(status.snapshot, signal)
+      const current = await readStatus(signal)
+      if (!current || signal.aborted) return
+      if (!sameSubmissionAction(status, current, 'can_download')) { changed(); return }
+      const file = await api.zip(current.snapshot, signal)
       if (signal.aborted) return
       const url = URL.createObjectURL(file)
       const anchor = document.createElement('a')
@@ -292,7 +314,10 @@ function SubmissionView({ project, memberId, reload }: Props) {
     })
   }
 
+  function changed() { setError('제출 상태가 바뀌었어요. 최신 조건과 결과를 확인한 뒤 다시 시도하세요.') }
+  const blocked = busy || checking || stale
   const plan = status?.plan
+  const noteOutdated = Boolean(note && noteSnapshot !== status?.snapshot)
   const rolesValid = plan && status && [plan.submitter_id, plan.backup_id].every(id => !id || status.members.includes(id))
   return <section className="submission-page" aria-labelledby="submission-heading">
     <header className="submission-header">
@@ -300,16 +325,19 @@ function SubmissionView({ project, memberId, reload }: Props) {
         <h1 id="submission-heading">제출 전 체크리스트</h1>
         <p>작업 결과를 확인하고, 실제 제출한 뒤 팀에 제출 기록을 남기세요.</p>
       </div>
-      <button type="button" className="submission-secondary" disabled={busy} onClick={refresh}>상태 새로고침</button>
+      <button type="button" className="submission-secondary" disabled={busy || checking} onClick={refresh}>상태 새로고침</button>
     </header>
     {error && <p className="submission-error" role="alert">{error}</p>}
-    <div role="status" aria-live="polite">{busy ? '처리 중입니다…' : message}</div>
+    {readError && <p className="submission-error" role="alert">{readError}</p>}
+    <div role="status" aria-live="polite">{checking && !plan ? '최종본 확인 중…' : busy && !checking ? '처리 중입니다…' : message}</div>
     {status && !checkingAccess && <>
       {plan && <section className="submission-panel" aria-labelledby="submission-summary-heading">
         <div className="submission-header">
           <h2 id="submission-summary-heading">제출 준비</h2>
-          <strong className={status.ready ? 'submission-ready' : ''}>
-            {status.ready ? '준비 완료' : '확인 필요'} · {status.checks.filter(check => !check.issue).length}/{status.checks.length}
+          <strong aria-live="polite" className={!checking && !stale && status.ready ? 'submission-ready' : ''}>
+            {checking ? '최종본 확인 중…' : stale ? '최신 상태 확인 필요' : <>
+              {status.ready ? '준비 완료' : '확인 필요'} · {status.checks.filter(check => !check.issue).length}/{status.checks.length}
+            </>}
           </strong>
         </div>
         <dl className="submission-details">
@@ -327,7 +355,7 @@ function SubmissionView({ project, memberId, reload }: Props) {
       </button>}
       {status.can_edit && editor && <PlanEditor status={status} plan={editor.plan} busy={busy} name={name}
         stale={editor.revision !== status.revision} setPlan={next => setEditor({ ...editor, plan: next })}
-        save={save} cancel={() => { setEditor(null); setError('') }} />}
+        save={save} saveBlocked={blocked} cancel={() => { setEditor(null); setError('') }} />}
       {plan && <>
         <section className="submission-panel" aria-labelledby="submission-checks-heading">
           <h2 id="submission-checks-heading">조건별 확인</h2>
@@ -354,9 +382,13 @@ function SubmissionView({ project, memberId, reload }: Props) {
                 {condition.kind === 'link' && check.issue === 'confirmation' && !check.can_confirm &&
                   <p>링크를 올린 팀원 외에 다른 팀원이 접근을 확인해야 합니다.</p>}
               </div>
-              {check.can_confirm && <button type="button" className="submission-secondary" disabled={busy}
+              {check.can_confirm && <button type="button" className="submission-secondary" disabled={blocked}
                 onClick={() => void run(async signal => {
-                  const next = await api.confirm(check, signal)
+                  const current = await readStatus(signal)
+                  if (!current || signal.aborted) return
+                  const fresh = freshConfirmation(current.checks, check)
+                  if (!fresh) { changed(); return }
+                  const next = await api.confirm(fresh, signal)
                   if (signal.aborted) return
                   setStatus(next)
                   setMessage(check.confirmed_by_me ? '내 확인을 취소했습니다.' : '내 확인을 저장했습니다.')
@@ -366,7 +398,7 @@ function SubmissionView({ project, memberId, reload }: Props) {
             </li>
           })}</ul>
           {plan.conditions.some(condition => condition.kind === 'file') && <div className="submission-actions">
-            <button type="button" className="submission-secondary" onClick={download} disabled={busy || !status.can_download}>
+            <button type="button" className="submission-secondary" onClick={download} disabled={blocked || !status.can_download}>
               확인된 파일 ZIP 다운로드
             </button>
             <p className="submission-muted">모든 파일 조건을 통과하면 최대 20개, 합계 50 MiB까지 받을 수 있습니다. ZIP 안의 파일 이름에는 순번이 붙습니다.</p>
@@ -380,10 +412,14 @@ function SubmissionView({ project, memberId, reload }: Props) {
             <p>{name(status.report.actor_id)} · {koreanTime(status.report.created_at)}</p>
             <p className="submission-source">{status.report.note}</p>
           </div>}
-          {status.can_report && <form onSubmit={event => {
+          {(status.can_report || note) && <form onSubmit={event => {
             event.preventDefault()
+            if (blocked || !status.can_report || noteOutdated) return
             void run(async signal => {
-              const next = await api.report(status.snapshot, note, signal)
+              const current = await readStatus(signal)
+              if (!current || signal.aborted) return
+              if (!sameSubmissionAction(status, current, 'can_report')) { changed(); return }
+              const next = await api.report(current.snapshot, note, signal)
               if (signal.aborted) return
               setStatus(next)
               setNote('')
@@ -392,9 +428,15 @@ function SubmissionView({ project, memberId, reload }: Props) {
           }}>
             <label>접수번호 또는 메모
               <textarea disabled={busy} required maxLength={1000} rows={3} value={note}
-                onChange={event => setNote(event.target.value)} />
+                onChange={event => {
+                  if (!note) setNoteSnapshot(status.snapshot)
+                  setNote(event.target.value)
+                }} />
             </label>
-            <button type="submit" disabled={busy || !note.trim()}>제출 완료 기록</button>
+            {!status.can_report && note && <p>기록 초안은 남겨 두었어요. 제출 조건을 다시 확인하세요.</p>}
+            {status.can_report && noteOutdated && <p>이전 상태에서 쓴 초안이에요. 제출한 결과와 접수번호를 확인하세요.{' '}
+              <button type="button" disabled={blocked} onClick={() => setNoteSnapshot(status.snapshot)}>현재 결과에 이 초안 사용</button></p>}
+            <button type="submit" disabled={blocked || !status.can_report || noteOutdated || !note.trim()}>제출 완료 기록</button>
           </form>}
         </section>
       </>}

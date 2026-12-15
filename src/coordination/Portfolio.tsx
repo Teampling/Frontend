@@ -80,7 +80,7 @@ export function Portfolio({ projectName, data, memberId, save, saving }: {
       <h3>오프라인 기여 확인</h3>
       <ul className="tp-coord-list">{data.offline.map(item => {
         const own = item.owner_id === memberId
-        return <li key={item.id}>
+        return <li key={item.id} id={`coordination-${item.id}`} tabIndex={-1}>
           <h3>{item.title}</h3>
           <p>{offlineStatus[item.status]} · {own ? `확인 담당 ${name(item.reviewer_id)}` : `작성자 ${name(item.owner_id)}`}</p>
           <p className="tp-coord-text">{item.summary}</p>

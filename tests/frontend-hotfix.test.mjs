@@ -95,7 +95,7 @@ globalThis.hotfixMessaging = {
   listRooms: (id, signal) => new Promise((resolve, reject) => roomRequests.push({ id, signal, resolve, reject })),
   countNotifications: async () => { notificationCountRequests++; return { count: 0 } },
   listNotifications: async () => ({ items: [{ notification_id: 'old-removal', event_type: 'project_member_removed',
-    project_id: 'project', title: 'Previous removal', is_read: true }], total: 1 }),
+    project_id: 'project', title: 'Previous removal', is_read: true }], size: 30, total: 1 }),
 }
 const module = { exports: {} }
 new Function('require', 'module', outputFiles[0].text)(createRequire(import.meta.url), module)
@@ -304,12 +304,19 @@ test('subscription confirmation closes the socket startup gap; resume and reconn
   slots.length = 0
   const sockets = []
   const timers = []
+  const intervals = new Map()
+  let intervalId = 0
   const document = new EventTarget()
+  const window = Object.assign(new EventTarget(), {
+    setTimeout: callback => timers.push(callback), clearTimeout() {},
+    setInterval(callback) { intervals.set(++intervalId, callback); return intervalId },
+    clearInterval(id) { intervals.delete(id) },
+  })
   document.visibilityState = 'visible'
   const originals = new Map(['document', 'window', 'WebSocket'].map(key => [key, globalThis[key]]))
   Object.assign(globalThis, {
     document,
-    window: { setTimeout: callback => timers.push(callback), clearTimeout() {} },
+    window,
     WebSocket: class {
       constructor() { sockets.push(this) }
       close() {}
@@ -331,12 +338,15 @@ test('subscription confirmation closes the socket startup gap; resume and reconn
     onReconcileProjects: async () => { reconciliations.push('original') } }
   notificationCountRequests = 0
   renderWithEffects(NotificationControl, props)
+  assert.equal(intervals.size, 1)
   sockets[0].onopen()
   assert.deepEqual(reconciliations, [])
   assert.equal(notificationCountRequests, 1)
   sockets[0].onmessage({ data: '{"type":"notification_subscription_ready"}' })
   assert.deepEqual(reconciliations, ['original'])
   assert.equal(notificationCountRequests, 2)
+  for (const poll of intervals.values()) poll()
+  assert.equal(notificationCountRequests, 3, 'the inbox catches up even without a WebSocket frame')
 
   const latest = { ...props, route: '#notifications', onReconcileProjects: async () => { reconciliations.push('latest') } }
   renderWithEffects(NotificationControl, latest)

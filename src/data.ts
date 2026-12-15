@@ -14,6 +14,7 @@ export function localId() {
 export type Member = { id: string; username: string; email?: string; profile_url?: string }
 export type Task = {
   work_number?: number
+  updated_at?: string | null
   review_status?: 'none' | 'requested' | 'changes' | 'approved'
   reviewer_id?: string | null; comment_count?: number; attachment_count?: number; preview_id?: string | null
   checklist_done?: number; checklist_total?: number; all_day?: boolean; source_message_id?: string | null

@@ -7,7 +7,7 @@ import { Portfolio } from './Portfolio'
 import { Dependencies, Requests } from './WorkCoordination'
 import './coordination.css'
 
-type Props = { project: Project; memberId: string; reload: () => Promise<void> }
+type Props = { project: Project; memberId: string; reload: () => Promise<void>; section?: string; focusId?: string }
 
 const views = [
   ['dependencies', '선행 작업'],
@@ -16,11 +16,13 @@ const views = [
 ] as const
 
 export function CoordinationPage(props: Props) {
-  return <CoordinationView key={`${props.project.id}:${props.memberId}`} {...props} />
+  return <CoordinationView key={`${props.project.id}:${props.memberId}:${props.section ?? ''}:${props.focusId ?? ''}`} {...props} />
 }
 
-function CoordinationView({ project, memberId, reload }: Props) {
-  const [view, setView] = useState<(typeof views)[number][0]>('dependencies')
+function CoordinationView({ project, memberId, reload, section, focusId }: Props) {
+  const [view, setView] = useState<(typeof views)[number][0]>(
+    section === 'portfolio' ? 'portfolio' : section === 'inbox' ? 'requests' : 'dependencies')
+  const focused = useRef(false)
   const [data, setData] = useState<Snapshot>()
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -52,6 +54,14 @@ function CoordinationView({ project, memberId, reload }: Props) {
     }).finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => controller.abort()
   }, [projectId, refresh, handleReadError])
+
+  useEffect(() => {
+    if (!data || !focusId || focused.current) return
+    const row = document.getElementById(`coordination-${focusId}`)
+    if (!row) return
+    focused.current = true
+    row.focus()
+  }, [data, focusId])
 
   const save: Save = async (path, method, input, refreshWork) => {
     const signal = lifetime.current?.signal

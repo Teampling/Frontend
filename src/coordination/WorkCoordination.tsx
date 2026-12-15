@@ -105,7 +105,7 @@ export function Requests({ data, memberId, save, saving }: {
       const incoming = item.recipient_id === memberId
       const decide = (action: string) => void save(`/requests/${item.id}`, 'PATCH', { action },
         action === 'accept' && item.kind === 'transfer')
-      return <li key={item.id}>
+      return <li key={item.id} id={`coordination-${item.id}`} tabIndex={-1}>
         <h3>{data.works.find(work => work.id === item.work_id)?.title ?? '작업'}</h3>
         <p>{requestLabel[item.kind]} · {requestStatus[item.status]} · {incoming ? `보낸 사람 ${name(item.sender_id)}` : `받는 사람 ${name(item.recipient_id)}`}</p>
         <dl>{item.kind === 'transfer' && <>

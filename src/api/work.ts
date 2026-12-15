@@ -70,11 +70,11 @@ export function savePlan(projectId: string, plan: TaskPlan, task?: Task & { star
   }
   return Object.keys(changes).length ? updateWork(projectId, task.id, changes) : Promise.resolve()
 }
-export type ActivityInput = {
-  body: string; url?: string; reviewer_id?: string
-} & (
-  | { kind: 'comment' | 'result' | 'request'; review_request_id?: never }
-  | { kind: 'approve' | 'changes'; review_request_id: string }
+export type ExpectedMaterial = { result_event_id: string | null; attachment_event_id: string | null }
+export type ActivityInput = { body: string; url?: string } & (
+  | { kind: 'comment' | 'result'; review_request_id?: never; expected_material?: never; reviewer_id?: never }
+  | { kind: 'request'; review_request_id?: never; expected_material: ExpectedMaterial; reviewer_id: string }
+  | { kind: 'approve' | 'changes'; review_request_id: string; expected_material?: never; reviewer_id?: never }
 )
 export type WorkEvent = {
   id: string; kind: string; actor_id: string; created_at: string; body: string

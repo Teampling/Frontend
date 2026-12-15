@@ -179,7 +179,7 @@ export function useHashRoute() {
 
   const route = entry.hash
   const visibleRoute = route === '#notifications' ? '#home' : route
-  const [page = 'home', id, tab = 'overview', detail] = visibleRoute.replace(/^#/, '').split('/').filter(Boolean)
+  const [page = 'home', id, tab = 'overview', detail, subdetail] = visibleRoute.replace(/^#/, '').split('/').filter(Boolean)
 
-  return { route, page, id, tab, detail, heading, rememberLink, returnTo: entry.origin && routeHash(entry.origin) }
+  return { route, page, id, tab, detail, subdetail, heading, rememberLink, returnTo: entry.origin && routeHash(entry.origin) }
 }

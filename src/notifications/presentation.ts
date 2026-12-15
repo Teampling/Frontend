@@ -3,6 +3,44 @@ import type { InvitationStatus, Notification } from '../api/messaging'
 const eventLabels = new Map([
   ['notice_created', '새 공지가 등록됐어요'],
   ['notice_updated', '공지가 수정됐어요'],
+  ['notice_reminder', '아직 확인하지 않은 공지예요'],
+  ['work_updated', '할 일 정보가 바뀌었어요'],
+  ['work_unassigned', '할 일 배정이 해제됐어요'],
+  ['work_deleted', '할 일이 삭제됐어요'],
+  ['work_comment', '새 댓글이 달렸어요'],
+  ['work_result', '새 결과물이 올라왔어요'],
+  ['work_attachment', '새 파일이 올라왔어요'],
+  ['review_requested', '파일 확인을 부탁했어요'],
+  ['review_approved', '파일이 승인됐어요'],
+  ['review_changes', '수정을 요청했어요'],
+  ['review_invalidated', '파일이 바뀌어 다시 확인해야 해요'],
+  ['revision_requested', '고칠 곳을 남겼어요'],
+  ['revision_responded', '고친 내용을 올렸어요'],
+  ['revision_resolved', '고친 곳을 확인했어요'],
+  ['dependency_added', '먼저 끝낼 일이 연결됐어요'],
+  ['dependency_removed', '먼저 끝낼 일의 연결이 해제됐어요'],
+  ['dependency_ready', '기다리던 일이 끝났어요'],
+  ['help_requested', '팀원이 도움을 요청했어요'],
+  ['transfer_requested', '담당 변경을 요청했어요'],
+  ['coordination_accepted', '팀원이 요청을 수락했어요'],
+  ['coordination_declined', '팀원이 요청을 거절했어요'],
+  ['coordination_cancelled', '팀원이 요청을 취소했어요'],
+  ['contribution_requested', '활동 기록 확인을 부탁했어요'],
+  ['contribution_confirmed', '활동 기록을 확인했어요'],
+  ['contribution_correction', '활동 기록을 고쳐 달라고 했어요'],
+  ['submission_updated', '제출 조건이 바뀌었어요'],
+  ['submission_confirmed', '제출 조건을 확인했어요'],
+  ['submission_reported', '팀원이 학교 제출을 기록했어요'],
+  ['submission_invalidated', '제출 파일을 다시 확인해야 해요'],
+  ['work_due', '할 일 마감이 다가와요'],
+  ['work_overdue', '할 일 마감이 지났어요'],
+  ['submission_due', '과제 제출 마감이 다가와요'],
+  ['submission_overdue', '과제 제출 마감이 지났어요'],
+  ['project_updated', '프로젝트 정보가 바뀌었어요'],
+  ['project_member_left', '팀원이 프로젝트를 나갔어요'],
+  ['invitation_cancelled', '초대가 취소됐어요'],
+  ['notice_deleted', '공지가 삭제됐어요'],
+  ['project_due', '프로젝트 종료일이 다가와요'],
   ['work_assigned', '할 일이 배정됐어요'],
   ['work_status_changed', '할 일 상태가 변경됐어요'],
   ['project_invited', '프로젝트에 초대받았어요'],
@@ -36,6 +74,12 @@ export function describeNotification(item: Notification, projects: { id: string;
     if (item.target_type === 1 && item.target_id) target = root + '/work/' + item.target_id
     if (item.target_type === 2 && item.target_id) target = root + '/notices/' + item.target_id
     if (item.target_type === 0) target = root
+    if (item.event_type.startsWith('submission_')) target = root + '/submission'
+    const section = item.event_type.startsWith('contribution_') ? 'portfolio'
+      : /^(help_requested|transfer_requested|coordination_)/.test(item.event_type) ? 'inbox' : undefined
+    if (section && source) target = `${root}/coordination/${section}${item.target_id ? '/' + encodeURIComponent(item.target_id) : ''}`
+    if (item.event_type === 'work_deleted') target = root + '/work'
+    if (item.event_type === 'notice_deleted') target = root + '/notices'
   }
   return { label, subject, detail, target, source }
 }

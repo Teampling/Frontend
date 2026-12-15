@@ -90,6 +90,7 @@ test('the current review shows its version, connected artifact and reasons, with
   const { TaskReviewPanel } = await load('src/tasks/TaskReviewPanel.tsx')
   const props = {
     title: '표지 검토', projectId: 'p', taskId: 't', phase: 'ready',
+    requester: '지우', reviewer: '서윤', remaining: 0,
     snapshot: {
       request: { version: 3, body: '인쇄 여백을 확인해 주세요.', attachment_id: 'private', filename: '인쇄용.pdf', content_type: 'application/pdf' },
       result: { body: '표지 최종본' },
@@ -101,8 +102,8 @@ test('the current review shows its version, connected artifact and reasons, with
   assert.match(reviewer, /인쇄 여백을 확인해 주세요/)
   assert.match(reviewer, /아래쪽 여백이 좁아요/)
   assert.ok(reviewer.indexOf('인쇄용.pdf') < reviewer.indexOf('인쇄 여백을 확인해 주세요'))
-  assert.match(reviewer, /<button[^>]+disabled=""[^>]*>검토 완료 · 승인/)
+  assert.match(reviewer, /<button[^>]+disabled=""[^>]*>이 파일 승인/)
   assert.doesNotMatch(reviewer, /private/)
   const observer = renderToStaticMarkup(createElement(TaskReviewPanel, { ...props, decide: false }))
-  assert.doesNotMatch(observer, /<button[^>]*>검토 완료 · 승인/)
+  assert.doesNotMatch(observer, /<button[^>]*>(?:이 파일 승인|이 결과 승인|수정 요청하기)/)
 })
