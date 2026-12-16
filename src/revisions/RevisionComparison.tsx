@@ -80,13 +80,14 @@ export function RevisionComparison({ issue, relatedResult, ...context }: Context
   issue: Issue; relatedResult?: WorkEvent
 }) {
   const [expanded, setExpanded] = useState(false)
-  return <details onToggle={event => setExpanded(event.currentTarget.open)}>
-    <summary>{issue.response ? '이전 버전과 수정 버전 비교' : '이전 버전 보기'}</summary>
+  return <div className="rv-comparison">
+    <button type="button" className="rv-secondary" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>
+      {issue.response ? '이전 버전과 수정 버전 비교' : '이전 버전 보기'}</button>
     {expanded && <div className="rv-versions">
       <Version {...context} event={issue.source} relatedResult={relatedResult} label="이전 버전"
         page={issue.page} location={issue.region} />
       {issue.response && <Version {...context} event={issue.response} label="수정 버전"
         page={issue.response_page ?? issue.page} location={issue.changed_location ?? ''} />}
     </div>}
-  </details>
+  </div>
 }

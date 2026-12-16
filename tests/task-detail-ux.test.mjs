@@ -8,6 +8,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 const { outputFiles } = await build({
   stdin: { contents: `
     export * from './src/revisions/revisionEvents'
+    export * from './src/tasks/taskDetailFlow'
     export * from './src/tasks/taskReview'
     export * from './src/tasks/TaskActivity'
     export * from './src/tasks/TaskDetail'
@@ -157,4 +158,50 @@ test('one form previews the recipient and state and uses location without page f
   assert.match(img, /위치/)
   assert.doesNotMatch(img, /활동 선택|name="page"/)
   assert.match(form('application/pdf'), /name="page"/)
+})
+
+test('task detail has four labeled tab controls and a right-hand summary rather than stacked disclosures', () => {
+  const html = render(ux.TaskActivity, { project, task, memberId: 'owner' })
+  assert.equal((html.match(/role="tab"/g) ?? []).length, 4)
+  assert.equal((html.match(/role="tabpanel"/g) ?? []).length, 4)
+  assert.match(html, /role="tablist"[^>]*aria-label="할 일 상세 탭"/)
+  assert.match(html, /aria-label="할 일 요약"/)
+  assert.doesNotMatch(html, /<details/)
+})
+
+test('next action follows loaded role and workflow, not just the work state', () => {
+  const pick = overrides => ux.nextTaskAction({ ready: true, complete: false, collaborator: true,
+    waiting: false, decide: false, approved: false, remaining: 0, openRequired: 0,
+    ownRequired: false, canResolve: false, hasMaterial: false, hasReviewer: true, ...overrides })
+  assert.equal(pick({}), 'publish')
+  assert.equal(pick({ hasMaterial: true }), 'request')
+  assert.equal(pick({ hasMaterial: true, hasReviewer: false }), undefined)
+  assert.equal(pick({ waiting: true, decide: true, collaborator: false }), 'decide')
+  assert.equal(pick({ waiting: true }), undefined)
+  assert.equal(pick({ openRequired: 1, ownRequired: true, hasMaterial: true }), 'revision')
+  assert.equal(pick({ openRequired: 1, ownRequired: false, hasMaterial: true }), undefined)
+  assert.equal(pick({ canResolve: true, collaborator: false, remaining: 1 }), 'resolve')
+  assert.equal(pick({ remaining: 1, openRequired: 0, hasMaterial: true }), 'request')
+  assert.equal(pick({ approved: true, remaining: 0 }), 'complete')
+  assert.equal(pick({ approved: true, remaining: undefined }), undefined)
+  assert.equal(pick({ ready: false }), undefined)
+  assert.equal(pick({ complete: true }), undefined)
+  assert.equal(pick({ collaborator: false }), undefined)
+})
+
+test('badge counts do not count one attached file once again when a reviewer is requested', () => {
+  const comments = [event(4, 'comment')]
+  assert.deepEqual(ux.detailCounts([upload, result, request, ...comments], [{ required: false }]), { material: 2, review: 2, comments: 1 })
+  assert.deepEqual(ux.detailCounts([event(1, 'request', { url: 'https://example.test' }), event(2, 'request', { url: 'https://example.test' })], []), { material: 1, review: 2, comments: 0 })
+})
+
+test('the assigned member gets the three inline correction steps without losing optional feedback', () => {
+  const required = { id: 'need', required: true, status: 'open', owner_id: 'owner', reviewer_id: 'reviewer', revision: 1,
+    page: 1, region: '아래', requested_change: '꼭 고쳐 주세요', source: upload }
+  const feedback = { ...required, id: 'idea', required: false, requested_change: '참고만 해 주세요' }
+  const html = render(ux.RevisionPanel, { project, task, workId: 'w', memberId: 'owner', events: [upload, result], issues: [required, feedback],
+    flowId: required.id, upload: createElement('button', null, '수정본 선택') })
+  assert.match(html, /1\. 수정본 파일 올리기[\s\S]*수정본 선택[\s\S]*2\. 변경 위치·내용 적고 연결[\s\S]*변경 위치 및 내용[\s\S]*3\. 다시 검토 요청/)
+  assert.match(html, /aria-label="참고 의견"[\s\S]*참고 의견은 승인이나 제출을 막지 않아요[\s\S]*참고만 해 주세요/)
+  assert.doesNotMatch(html, /<details/)
 })

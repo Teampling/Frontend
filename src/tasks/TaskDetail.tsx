@@ -47,24 +47,14 @@ function Details({ memberId, project, task, reload, back }: Pick<Props, 'project
   const [editing, setEditing] = useState<Task>()
   const [feedback, setFeedback] = useState('')
   const [pending, setPending] = useState(false)
-  const metadata = useRef<HTMLElement>(null)
+  const metadata = useRef<HTMLHeadingElement>(null)
   const restoreFocus = useRef(false)
-  const completion = useRef<HTMLButtonElement>(null)
-  const reviewStatus = useRef(task.review_status)
   const lock = useRef(false)
   const mounted = useRef(false)
   useEffect(() => {
     mounted.current = true
     return () => { mounted.current = false }
   }, [])
-  useEffect(() => {
-    if (pending) return
-    if (reviewStatus.current === 'requested' && task.review_status === 'approved' && document.activeElement === document.body) {
-      completion.current?.focus()
-    }
-    reviewStatus.current = task.review_status
-  }, [pending, task.review_status])
-
   useLayoutEffect(() => {
     if (editing || !restoreFocus.current) return
     restoreFocus.current = false
@@ -113,80 +103,80 @@ function Details({ memberId, project, task, reload, back }: Pick<Props, 'project
   }
   if (editing) return <TaskEditor project={project} task={editing} onClose={close}
     onSaved={async () => { close(); await refresh() }} onDeleted={async () => { await refresh(); location.hash = back }} />
-  function header(current: Task, waiting: boolean, busy: boolean, refreshCurrent: () => Promise<void>) {
-    const assigned = Boolean(memberId && current.assignee_ids?.includes(memberId))
+  function move(current: Task, busy: boolean, refreshCurrent: () => Promise<void>, status: Status) {
+    if (busy || status === current.status || !canMove(current, memberId, status)) return
+    return update(async () => {
+      await changeWorkStatus(project.id, current.id, status)
+      await refreshCurrent()
+      window.dispatchEvent(new Event('teampling:activity'))
+    })
+  }
+  function header(current: Task, waiting: boolean, titleId: string) {
+    const assignees = current.assignee_ids?.length ? current.assignee_ids.map(id => memberLabel(project, id)).join(', ')
+      : current.assignee || '미배정'
+    const deadline = taskDeadline(current)
+    return <header className="tp-task-heading">
+      <div className="tp-task-eyebrow"><small>{taskLabel(current, '할 일')}</small>
+        <span className="tp-task-state" data-current-review={waiting || undefined}>
+          {current.status === '완료' ? '완료' : waiting ? '확인 기다리는 중' : current.review_status === 'changes' ? '수정 필요'
+            : current.review_status === 'approved' ? '검토 승인됨' : statusLabel(current.status)}
+        </span>
+      </div>
+      <h2 id={titleId} tabIndex={-1}>{current.title}</h2>
+      <p className="tp-quick-facts"><span>담당 · {assignees}</span><span aria-hidden="true"> · </span>
+        {current.due ? <time dateTime={timedEnd(current) ?? current.due} data-deadline={deadline?.kind}>
+          {deadline?.days === 1 ? '내일까지' : deadline?.label ?? current.due}
+        </time> : '마감 미정'}</p>
+      {feedback && <p role="alert">{feedback}</p>}
+    </header>
+  }
+  function overview(current: Task) {
     const author = Boolean(memberId && current.author_id === memberId)
     const orphan = Boolean(current.author_id && project.member_records && !projectMembers(project).some(m => m.id === current.author_id))
     const contact = orphan ? project.leader_id : current.author_id
     const canContact = Boolean(memberId && contact && memberId !== contact)
-    const assignees = current.assignee_ids?.length ? current.assignee_ids.map(id => memberLabel(project, id)).join(', ')
-      : current.assignee || '미배정'
-    const deadline = taskDeadline(current)
     const end = timedEnd(current)
-    const movable = canMove(current, memberId)
-    const complete = current.review_status === 'approved' && current.status !== '완료' && canMove(current, memberId, '완료')
-    function move(status: Status) {
-      if (busy || status === current.status || !canMove(current, memberId, status)) return
-      void update(async () => {
-        await changeWorkStatus(project.id, current.id, status)
-        await refreshCurrent()
-        window.dispatchEvent(new Event('teampling:activity'))
-      })
-    }
-    return <header className="tp-task-heading">
-      <div className="tp-task-eyebrow"><small>{taskLabel(current, '할 일')}</small>
-        <span className="tp-task-state" data-current-review={waiting || undefined}>
-          {waiting ? '확인 기다리는 중' : current.status === '완료' ? '완료'
-            : current.review_status === 'changes' ? '수정 필요'
-            : current.review_status === 'approved' ? '검토 승인됨' : statusLabel(current.status)}
-        </span>
+    return <section className="tp-detail-meta" aria-label="할 일 정보">
+      <h3 ref={metadata} tabIndex={-1}>할 일 정보</h3>
+      {current.detail && <p className="st-description"><SmartText text={current.detail} /></p>}
+      <dl className="st-facts">
+        {current.due && <><dt>정확한 마감</dt><dd><time dateTime={end ?? current.due}>{current.due} · {end ? teamTime(end) : '종일'} (서울)</time></dd></>}
+        {current.start_date && <><dt>시작일</dt><dd>{teamDay(current.start_date)}</dd></>}
+        <dt>작성자</dt><dd>{orphan ? '탈퇴한 팀원' : current.author_id ? memberLabel(project, current.author_id) : '알 수 없음'}</dd>
+      </dl>
+      <div className="st-line">
+        {author ? <button disabled={pending} onClick={() => setEditing(current)}>할 일 수정</button> : <>
+          {orphan && memberId && project.leader_id === memberId ? <button disabled={pending} onClick={() => {
+            if (window.confirm('탈퇴한 작성자에게서 이 할 일을 인계받을까요?')) void update(() => handoverWork(project.id, current.id))
+          }}>할 일 인계받기</button> : canContact && contact && <button disabled={pending} onClick={() => void contactMember(contact)}>
+            {memberLabel(project, contact)}님과 채팅</button>}
+        </>}
       </div>
-      <h2>{current.title}</h2>
-      <p className="tp-quick-facts"><span>담당 · {assignees}</span><span aria-hidden="true"> · </span>
-        {current.due ? <time dateTime={end ?? current.due} data-deadline={deadline?.kind}>
-          {deadline?.days === 1 ? '내일까지' : deadline?.label ?? current.due}
-        </time> : '마감 미정'}</p>
-      {!waiting && current.detail && <p className="st-description"><SmartText text={current.detail} /></p>}
-      {movable && <div className="st-line tp-task-actions">
-        <span className="st-state"><select disabled={busy} value={current.status}
-          aria-label={current.title + (waiting || current.review_status === 'approved' ? ' 진행 단계' : ' 상태')}
-          onChange={event => move(event.target.value as Status)}>
-          {statuses.filter(status => status === current.status || canMove(current, memberId, status) && (!complete || status !== '완료'))
-            .map(status => <option key={status} value={status}>{statusLabel(status)}{status !== current.status && (status === '완료' ? '로 이동' : '으로 이동')}</option>)}
-        </select></span>
-        {complete && <button ref={completion} className="st-primary" disabled={busy}
-          onClick={() => move('완료')}>할 일 완료로 이동</button>}
-      </div>}
-      {feedback && <p role="alert">{feedback}</p>}
-      <details className="tp-detail-meta">
-        <summary ref={metadata}>할 일 정보</summary>
-        <dl className="st-facts">
-          {current.due && <><dt>정확한 마감</dt><dd><time dateTime={end ?? current.due}>{current.due} · {end ? teamTime(end) : '종일'} (서울)</time></dd></>}
-          {current.start_date && <><dt>시작일</dt><dd>{teamDay(current.start_date)}</dd></>}
-          <dt>작성자</dt><dd>{orphan ? '탈퇴한 팀원' : current.author_id ? memberLabel(project, current.author_id) : '알 수 없음'}</dd>
-          {waiting && !movable && <><dt>진행 단계</dt><dd>{statusLabel(current.status)}</dd></>}
-        </dl>
-        <div className="st-line">
-          {author ? <button disabled={pending} onClick={() => setEditing(current)}>할 일 수정</button> : <>
-            {orphan && memberId && project.leader_id === memberId ? <button disabled={pending} onClick={() => {
-              if (window.confirm('탈퇴한 작성자에게서 이 할 일을 인계받을까요?')) void update(() => handoverWork(project.id, current.id))
-            }}>할 일 인계받기</button> : canContact && contact && <button disabled={pending} onClick={() => void contactMember(contact)}>
-              {memberLabel(project, contact)}님과 채팅</button>}
-            <small>{assigned ? '일정과 담당은 작성자만 바꿀 수 있어요.' : '작성자와 담당자만 작업 상태를 바꿀 수 있어요.'}</small>
-          </>}
-        </div>
-        {waiting && current.detail && <p className="st-description"><SmartText text={current.detail} /></p>}
-        {current.source_message_id && <TaskConversation key={current.source_message_id} project={project} sourceId={current.source_message_id} />}
-      </details>
-      <TaskCoordination project={project} taskId={current.id} memberId={memberId} completed={current.status === '완료'} />
-    </header>
+      {!author && <p className="tp-muted">할 일 수정과 담당자 배정은 작성자만 할 수 있어요.</p>}
+      {current.source_message_id && <TaskConversation key={current.source_message_id} project={project} sourceId={current.source_message_id} />}
+    </section>
   }
-  return <TaskActivity {...{ memberId, project, task, pending, update, header }} />
+  function stage(current: Task, busy: boolean, refreshCurrent: () => Promise<void>, canComplete: boolean) {
+    const movable = canMove(current, memberId)
+    return <section className="tp-task-stage" aria-label="진행 단계">
+      <h3>진행 단계</h3>
+      {movable ? <span className="st-state"><select disabled={busy} value={current.status}
+        aria-label={current.title + ' 진행 단계'} onChange={event => move(current, busy, refreshCurrent, event.target.value as Status)}>
+        {statuses.filter(status => status === current.status || canMove(current, memberId, status) && (status !== '완료' || canComplete))
+          .map(status => <option key={status} value={status}>{statusLabel(status)}</option>)}
+      </select></span> : <><p>{statusLabel(current.status)}</p><small>작성자와 담당자만 진행 단계를 바꿀 수 있어요.</small></>}
+    </section>
+  }
+  return <TaskActivity {...{ memberId, project, task, pending, update, header, overview, stage }}
+    complete={(current, busy, refreshCurrent) => move(current, busy, refreshCurrent, '완료')}
+    dependencies={current => <TaskCoordination project={project} taskId={task.id} memberId={memberId} completed={current.status === '완료'} />} />
 }
 
 function TaskCoordination({ project, taskId, memberId, completed }: { project: Project; taskId: string; memberId: string; completed: boolean }) {
   const { data, unavailable } = useTaskDependencies(project.id, memberId)
   return <aside className="tp-coordination" aria-label="도움 요청과 할 일 순서">
+    <h3>선행 작업</h3>
+    {data && !(dependencyGraph(data).before.get(taskId)?.length) && <small>연결된 선행 작업이 없어요.</small>}
     {!completed && <a href={coordinationUrl(project.id, 'help', taskId)}>팀원에게 도움 요청 <span aria-hidden="true">→</span></a>}
     {data && <TaskDependencies {...{ data, project, taskId, completed }} />}
     {unavailable && <small>연결된 할 일을 확인하지 못했어요.</small>}
