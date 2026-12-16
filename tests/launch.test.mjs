@@ -43,7 +43,7 @@ test('public signup gives contact and deletion instructions before any form step
   const markup = renderToStaticMarkup(createElement(PublicGuide))
   assert.match(markup, /개인정보 처리 안내/)
   assert.match(markup, /삭제 요청/)
-  assert.match(markup, /예시 과제/)
+  assert.match(markup, /과제 예시 보기/)
   assert.doesNotMatch(markup, /@example|로그인 필요/)
 })
 

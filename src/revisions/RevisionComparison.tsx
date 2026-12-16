@@ -60,7 +60,7 @@ function Version({ projectId, workId, event, relatedResult, page, location, labe
   const resultUrl = safeRevisionUrl(relatedResult?.url)
   const attachmentId = event.attachment_id
   return <div className="rv-version">
-    <strong>{label} · {page}쪽</strong>
+    <strong>{label}{event.content_type === 'application/pdf' && ` · ${page}쪽`}</strong>
     <span>{location}</span>
     <small>{eventLabel(event)}</small>
     {relatedResult?.body && <p>{relatedResult.body}</p>}

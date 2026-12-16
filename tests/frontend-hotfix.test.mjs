@@ -189,11 +189,11 @@ test('project actions reflect leader and membership permissions', () => {
   const solo = render(ProjectMembers, { project })
   assert.doesNotMatch(solo, /프로젝트 나가기/)
   assert.match(solo, /href="#project\/project\/settings"/)
-  assert.match(render(ProjectSettings, { project }), /class="form-delete">삭제 검토/)
+  assert.match(render(ProjectSettings, { project }), /class="form-delete">삭제 전 확인/)
   const team = { ...project, member_records: [me, otherMember] }
   assert.match(render(ProjectMembers, { project: team }), /팀원 제외/)
   assert.doesNotMatch(render(ProjectMembers, { project: team }), /프로젝트 나가기/)
-  assert.match(render(ProjectSettings, { project: team }), /disabled="">삭제 검토/)
+  assert.match(render(ProjectSettings, { project: team }), /disabled="">삭제 전 확인/)
   const asMember = { ...team, leader_id: otherMember.id }
   assert.match(render(ProjectMembers, { project: asMember }), /프로젝트 나가기/)
   assert.doesNotMatch(render(ProjectMembers, { project: asMember }), /팀원 제외/)
@@ -214,11 +214,11 @@ test('personal and project task lists render the same four column headers in ord
 
 test('empty review lane shows one message while other lanes retain their empty copy', () => {
   globalThis.sessionStorage = { getItem: () => null }
-  const html = render(TaskView, { entries: [], project })
+  const html = render(TaskView, { entries: [{ project, task: { id: 'active', title: '할 일', status: '진행 중' } }], project })
   const review = html.match(/data-board-status="검토 요청".*?<\/section>/s)[0]
   assert.match(review, /할 일 상세에서 검토 요청을 보내면 여기에 표시돼요/)
   assert.doesNotMatch(review, /할 일이 없어요/)
-  assert.equal([...html.matchAll(/>할 일이 없어요\.</g)].length, 3)
+  assert.equal([...html.matchAll(/>할 일이 없어요\.</g)].length, 2)
 })
 
 test('project deadlines compare calendar days in Seoul, including a UTC midnight crossing', () => {
@@ -423,7 +423,7 @@ test('home surfaces off-filter reviews and expands every deadline group beyond s
     for (let i = 0; i < 13; i++) mine.push(entry(`${due}-${i}`, due, { assignee_ids: ['me'] }))
   }
   const markup = render(HomeDashboard, { projects: [project], memberId: 'me', today: '2026-12-14', notices: [], mine })
-  assert.match(markup, /내 검토 대기 1건/)
+  assert.match(markup, /오늘 내가 확인할 일 1개/)
   assert.match(markup, /href="#project\/project\/work\/waiting"/)
   assert.equal((markup.match(/6 \/ 13/g) ?? []).length, 3)
 })

@@ -104,11 +104,11 @@ export function ProjectSettings({ project, reload, removeProjectFromList }: {
     <section className="project-section">
       <Heading title="프로젝트 삭제" />
       <p><strong>{project.name}</strong> 전체를 삭제하는 작업이에요. 나만 나가려면 다른 팀원에게 팀장을 위임한 뒤 팀원 탭에서 나가세요.</p>
-      <p>팀장만 남아 있을 때 삭제할 수 있어요. 모든 팀원의 목록에서 사라지고, 업무·공지·자료와 고정도 함께 삭제돼요. 대기 중인 초대는 취소돼요.</p>
-      <p>완전 삭제 전에는 팀장이 서버에서 프로젝트를 복구할 수 있지만, 이 화면에서는 복구할 수 없어요. 함께 삭제된 데이터와 초대는 자동으로 복구되지 않아요.</p>
+      <p>팀장만 남아 있을 때 삭제할 수 있어요. 프로젝트, 할 일, 공지, 자료와 고정이 목록에서 사라지고 대기 중인 초대는 취소돼요.</p>
+      <p>삭제하면 이 화면에서 되돌릴 수 없어요. 필요한 자료는 삭제 전에 따로 보관해 주세요.</p>
       {!solo && <p><a href={projectUrl(project, 'members')}>현재 팀원 확인</a></p>}
       {!reviewing ? <button ref={reviewDeletion} type="button" className="form-delete" disabled={!solo || busy}
-        onClick={() => { setReviewName(project.name); setTypedName('') }}>삭제 검토</button> :
+        onClick={() => { setReviewName(project.name); setTypedName('') }}>삭제 전 확인</button> :
         <div className="team-danger">
           <label>계속하려면 프로젝트명 <strong>{project.name}</strong>을 정확히 입력하세요.
             <input autoFocus autoComplete="off" value={typedName} disabled={busy} onChange={event => setTypedName(event.target.value)} />

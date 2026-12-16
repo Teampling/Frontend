@@ -55,6 +55,6 @@ test('share copy refreshes the deadline clock and fallback selects the same prev
 
 test('revision mutations replace an older read and wait for a fresh list with the same issue revision', () => {
   const activity = source('tasks/TaskActivity.tsx')
-  assert.match(activity, /mutation\.current = true\s*reading\.current\?\.abort\(\)[\s\S]*?const next = await read\(controller.signal\)[\s\S]*?if \(controller\.signal\.aborted\) return false[\s\S]*?await update\(\(\) => operation\(next, controller.signal\)\)/)
+  assert.match(activity, /mutation\.current = true\s*reading\.current\?\.abort\(\)[\s\S]*?const next = await read\(controller.signal\)[\s\S]*?if \(controller\.signal\.aborted\) return false[\s\S]*?await update\(\(\) => operation\(next, controller.signal\),/)
   assert.match(activity, /item.id === issue.id && item.revision === change.revision[\s\S]*?throw new Error[\s\S]*?return revisions.update\(issue.id, change, signal\)/)
 })

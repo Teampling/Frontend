@@ -1,27 +1,28 @@
 import { useState } from 'react'
-import { getAttachment, putChecklist, type Activity, type CheckItem, type WorkEvent } from '../api/work'
+import { getAttachment, putChecklist, type CheckItem, type WorkEvent } from '../api/work'
 import type { Project, Task } from '../data'
 import { Avatar } from '../shared/ui/Avatar'
-import { Icon } from '../shared/ui/Icon'
 import { SmartText } from '../shared/ui/SmartText'
 import { memberLabel } from './model'
-import { orderedActivity, reviewSnapshot } from './taskReview'
-import { TaskThumbnail } from './TaskThumbnail'
+import { orderedActivity } from './taskReview'
 
-type Props = {
-  project: Project; task: Task; data: Activity; author: boolean; editable: boolean; blocked: boolean
+type Context = { project: Project; task: Task }
+type ChecklistProps = Context & {
+  items: CheckItem[]; author: boolean; editable: boolean; blocked: boolean
   mutate: (request: () => Promise<unknown>) => Promise<boolean>
 }
 const actions: Record<string, string> = {
-  comment: '댓글', result: '결과', request: '검토 요청', approve: '승인', changes: '보완 요청', attachment: '첨부',
-  handover: '인계', checklist: '체크리스트', state: '상태 변경', update: '계획 수정',
+  result: '결과를 등록했어요', approve: '결과를 승인했어요', changes: '수정을 요청했어요', attachment: '파일을 올렸어요',
+  revision_resolved: '수정 항목을 해결했어요', revision_owner_transferred: '수정 담당을 바꿨어요',
+  handover: '할 일을 인계했어요', checklist: '체크리스트를 변경했어요', state: '상태를 바꿨어요', update: '할 일 정보를 수정했어요',
 }
 const clock = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+const stamp = (event: WorkEvent) => <time dateTime={event.created_at}>{clock.format(new Date(event.created_at))}</time>
 
-function Attachment({ event, projectId, workId }: { event: WorkEvent; projectId: string; workId: string }) {
+function PreviousAttachment({ event, projectId, workId, position }: { event: WorkEvent; projectId: string; workId: string; position: number }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const { attachment_id, filename, content_type } = event
+  const { attachment_id, filename } = event
   async function download() {
     if (busy || !attachment_id) return
     setError('')
@@ -38,62 +39,79 @@ function Attachment({ event, projectId, workId }: { event: WorkEvent; projectId:
     } catch { setError('파일을 내려받지 못했어요. 다시 시도하세요.') }
     finally { setBusy(false) }
   }
-  return <div className="st-file">
-    {attachment_id && content_type?.startsWith('image/') && <TaskThumbnail projectId={projectId} workId={workId} attachmentId={attachment_id} alt={filename ?? ''} />}
-    <button disabled={busy} onClick={() => void download()}>
-      {content_type === 'application/pdf' ? <b>PDF</b> : <Icon name="clip" size={17} />}
-      {filename || '첨부파일'} <small>{busy ? '받는 중…' : '다운로드'}</small>
+  return <div className="tp-history-file">
+    <button type="button" disabled={busy} onClick={() => void download()}>
+      {position}번째 업로드 · {filename || '첨부파일'} {busy ? '받는 중…' : '다운로드'}
     </button>
     {error && <span role="alert">{error}</span>}
   </div>
 }
 
-export function ActivityFeed({ project, task, data, editable, author, blocked, mutate }: Props) {
-  const [text, setText] = useState('')
-  const [limit, setLimit] = useState(12)
-  const items = data.checklist
-  const events = orderedActivity(data.events)
-  // Keep the review context in the same chronology even when older comments are collapsed.
-  const kinds = events.map(event => event.attachment_id ? 'attachment' : event.kind)
-  const active = reviewSnapshot(data)
-  const context = active
-    ? [active.request.id, active.result?.id, active.changes?.id]
-    : ['result', 'attachment', 'request', 'changes'].map(kind => events[kinds.lastIndexOf(kind)]?.id)
-  const visible = events.filter((event, i) => i >= events.length - limit || context.includes(event.id))
-  const save = (next: CheckItem[]) => mutate(() => putChecklist(project.id, task.id, next))
+export function ActivityFeed({ project, events }: { project: Project; events: WorkEvent[] }) {
+  const [limit, setLimit] = useState(1)
+  const comments = orderedActivity(events).filter(event => event.kind === 'comment').reverse()
+  if (!comments.length) return <p className="tp-muted">아직 댓글이 없어요.</p>
   return <>
-    {((editable && author) || items.length > 0) && <section className="st-checklist">
-      <h3>체크리스트 <small>{items.filter(item => item.done).length} / {items.length}</small></h3>
-      {items.map((item, index) => <div key={item.id ?? index}>
-        <label><input type="checkbox" checked={item.done} disabled={!editable || blocked}
-          onChange={() => void save(items.map((row, i) => i === index ? { ...row, done: !row.done } : row))} />{item.text}</label>
-        {author && editable && <button disabled={blocked} aria-label={item.text + ' 삭제'} onClick={() => void save(items.filter((_, i) => i !== index))}>×</button>}
-      </div>)}
-      {author && editable && items.length < 100 && <form onSubmit={async e => {
-        e.preventDefault()
-        if (text.trim() && await save([...items, { text: text.trim(), done: false }])) setText('')
-      }}>
-        <input maxLength={300} aria-label="새 항목" placeholder="새 항목" value={text} disabled={blocked} onChange={e => setText(e.target.value)} />
-        <button disabled={blocked || !text.trim()}>항목 추가</button>
-      </form>}
-    </section>}
-    <div className="st-line"><h3>활동 <small>댓글 {events.filter(event => event.kind === 'comment').length}</small></h3>
-      {visible.length < events.length && <button onClick={() => setLimit(limit + 12)}>이전 활동 보기</button>}
-    </div>
-    {visible.map(event => {
-      const actor = project.member_records?.find(m => m.id === event.actor_id)
+    {comments.slice(0, limit).map(event => {
+      const actor = project.member_records?.find(member => member.id === event.actor_id)
       return <article className="st-event" key={event.id}>
         <Avatar name={actor?.username ?? '?'} src={actor?.profile_url} />
-        <div><header><b>{memberLabel(project, event.actor_id)}</b> {actions[event.kind] || '변경'}
-          {event.version && <strong>v{event.version}</strong>}
-          <time dateTime={event.created_at}>{clock.format(new Date(event.created_at))}</time>
-        </header>
-          {event.reviewer_id && <small>검토자 {memberLabel(project, event.reviewer_id)}</small>}
-          {event.body && <p><SmartText text={event.body} /></p>}
-          {event.url && <SmartText text={event.url} />}
-          {event.attachment_id && <Attachment event={event} projectId={project.id} workId={task.id} />}
+        <div><header><b>{memberLabel(project, event.actor_id)}</b>{stamp(event)}</header>
+          <p><SmartText text={event.body} /></p>
         </div>
       </article>
     })}
+    {comments.length > limit && <button type="button" onClick={() => setLimit(limit + 12)}>이전 댓글 보기</button>}
+  </>
+}
+
+export function Checklist({ project, task, items, editable, author, blocked, mutate }: ChecklistProps) {
+  const [text, setText] = useState('')
+  const save = (next: CheckItem[]) => mutate(() => putChecklist(project.id, task.id, next))
+  return <div className="st-checklist">
+    {!items.length && <p className="tp-muted">아직 체크리스트 항목이 없어요.</p>}
+    {items.map((item, index) => <div key={item.id ?? index}>
+      <label><input type="checkbox" checked={item.done} disabled={!editable || blocked}
+        onChange={() => void save(items.map((row, i) => i === index ? { ...row, done: !row.done } : row))} />{item.text}</label>
+      {author && editable && <button type="button" disabled={blocked} aria-label={item.text + ' 삭제'} onClick={() => void save(items.filter((_, i) => i !== index))}>×</button>}
+    </div>)}
+    {author && editable && items.length < 100 && <form onSubmit={async e => {
+      e.preventDefault()
+      if (text.trim() && await save([...items, { text: text.trim(), done: false }])) setText('')
+    }}>
+      <input maxLength={300} aria-label="새 항목" placeholder="새 항목" value={text} disabled={blocked} onChange={e => setText(e.target.value)} />
+      <button disabled={blocked || !text.trim()}>항목 추가</button>
+    </form>}
+  </div>
+}
+
+export function ChangeHistory({ project, task, events, currentAttachment }: Context & { events: WorkEvent[]; currentAttachment?: string | null }) {
+  const [limit, setLimit] = useState(12)
+  const uploads = new Map<string, { id: string; position: number }>()
+  let requestCount = 0
+  const changes = orderedActivity(events).filter(event => event.kind !== 'comment').map(event => {
+    if (event.kind === 'attachment' && event.attachment_id && !uploads.has(event.attachment_id)) {
+      uploads.set(event.attachment_id, { id: event.id, position: uploads.size + 1 })
+    }
+    const label = event.kind !== 'request' ? actions[event.kind] ?? '할 일을 변경했어요'
+      : `${event.reviewer_id ? memberLabel(project, event.reviewer_id) + '님에게 ' : ''}${++requestCount > 1 ? '다시 ' : ''}확인 요청`;
+    return { event, label }
+  }).reverse()
+  return <>
+    {!changes.length && <p className="tp-muted">아직 변경 기록이 없어요.</p>}
+    <ol className="tp-history">{changes.slice(0, limit).map(({ event, label }) => {
+      const upload = event.attachment_id ? uploads.get(event.attachment_id) : undefined
+      return <li key={event.id}>
+        <div><b>{memberLabel(project, event.actor_id)}</b> · {label}{event.version != null && ` · 결과 v${event.version}`} {stamp(event)}</div>
+        {event.kind === 'attachment' && event.filename && (!upload || upload.id !== event.id || event.attachment_id === currentAttachment) && <small>{event.filename}</small>}
+        {upload?.id === event.id && event.attachment_id !== currentAttachment &&
+          <PreviousAttachment event={event} projectId={project.id} workId={task.id} position={upload.position} />}
+        {['attachment', 'result', 'request', 'changes', 'approve'].includes(event.kind) && (event.body || event.url) && <details><summary>내용 보기</summary>
+          {event.body && <p><SmartText text={event.body} /></p>}
+          {event.url && <SmartText text={event.url} />}
+        </details>}
+      </li>
+    })}</ol>
+    {changes.length > limit && <button type="button" onClick={() => setLimit(limit + 12)}>이전 변경 더 보기</button>}
   </>
 }

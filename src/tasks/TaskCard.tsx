@@ -3,7 +3,7 @@ import { statuses, type Status, type Task } from '../data'
 import type { RouteLinkClick } from '../shared/navigation'
 import { Avatar } from '../shared/ui/Avatar'
 import { Icon } from '../shared/ui/Icon'
-import { assigneeNames, canMove, laneOf, memberLabel, statusLabel, taskLinkId, taskUrl, type TaskEntry } from './model'
+import { assigneeNames, canMove, laneOf, memberLabel, statusLabel, taskLinkId, taskStatusLabel, taskUrl, type TaskEntry } from './model'
 import { TaskThumbnail } from './TaskThumbnail'
 import { reviewLabel, taskLabel } from './taskReview'
 import { taskDeadline, timedEnd, teamTime } from './taskDates'
@@ -21,12 +21,12 @@ export function TaskDue({ task, full = false }: { task: Task; full?: boolean }) 
   </time>
 }
 
-export function StatusPicker({ task, memberId, pending, onChange, compact }: {
-  task: Task; memberId?: string; pending: boolean; onChange: (status: Status) => void; compact?: boolean
+export function StatusPicker({ task, memberId, pending, onChange, compact, stage }: {
+  task: Task; memberId?: string; pending: boolean; onChange: (status: Status) => void; compact?: boolean; stage?: boolean
 }) {
   return <span className={compact ? 'st-move' : 'st-state'}>
     {compact && <Icon name="more" size={19} />}
-    <select disabled={pending} aria-label={task.title + ' 상태'} value={task.status} onChange={e => onChange(e.target.value as Status)}>
+    <select disabled={pending} aria-label={task.title + (stage ? ' 진행 단계' : ' 상태')} value={task.status} onChange={e => onChange(e.target.value as Status)}>
       {statuses.filter(state => state === task.status || canMove(task, memberId, state)).map(state => <option key={state} value={state}>{statusLabel(state)}{state !== task.status && (state === '완료' ? '로 이동' : '으로 이동')}</option>)}
     </select>
   </span>
@@ -42,15 +42,27 @@ export function TaskCard({ entry, view, personal, memberId, pending, onTaskLink,
   const ids = task.assignee_ids ?? []
   const author = project.member_records?.find(member => member.id === task.author_id)
   const link = taskUrl(project, task)
-  const title = <a draggable={false} id={taskLinkId(project, task)} href={link} onClick={onTaskLink}
-    aria-current={globalThis.location?.hash === link ? 'page' : undefined}>{task.title}</a>
   const lane = laneOf(task)
-  const status = movable ? <StatusPicker task={task} memberId={memberId} pending={pending} onChange={onMove} compact={view === 'board'} /> : <span>{lane}</span>
+  const requested = task.review_status === 'requested'
+  const changes = task.status !== '완료' && task.review_status === 'changes'
+  const inReview = requested || changes
+  const action = requested ? memberId && task.reviewer_id === memberId ? '확인하러 가기' : '확인 요청 보기' : changes ? '수정 요청 보기' : ''
+  const title = <a draggable={false} id={taskLinkId(project, task)} href={link} onClick={onTaskLink}
+    aria-current={globalThis.location?.hash === link ? 'page' : undefined}>{task.title}
+    {action && <span className="st-review-cta">{action}</span>}
+  </a>
+  const status = movable
+    ? <StatusPicker task={task} memberId={memberId} pending={pending} onChange={onMove} compact={view === 'board'} stage={inReview} />
+    : <span>{taskStatusLabel(task)}</span>
+  const reviewSummary = inReview && <small className="st-review-next" data-review={task.review_status}>
+    {requested ? '승인 후에만 완료할 수 있어요.' : '수정한 뒤 다시 확인을 요청해야 해요.'}
+    {requested && movable && ' 진행 단계를 바꿔도 확인 요청은 유지돼요.'}
+  </small>
   const people = <span className="st-assignees" title={names}>
     {ids.slice(0, 3).map(id => <Avatar key={id} name={memberLabel(project, id)} src={project.member_records?.find(m => m.id === id)?.profile_url} />)}
     <span>{ids.length ? names : task.assignee || '담당 지정 필요'}</span>
   </span>
-  const review = reviewLabel(task)
+  const review = task.review_status === 'approved' ? reviewLabel(task) : undefined
   const label = taskLabel(task, '할 일')
   const rowTitle = <>{title}<small>{label}{personal && ` · ${project.name}`}</small>
     {review && <small className="st-row-review" data-review={task.review_status}>{review}</small>}
@@ -59,11 +71,11 @@ export function TaskCard({ entry, view, personal, memberId, pending, onTaskLink,
     <div role="cell">{rowTitle}</div>
     <div role="cell"><TaskDue task={task} /></div>
     <div role="cell">{people}</div>
-    <div role="cell">{status}</div>
+    <div role="cell">{inReview && movable && <small className="st-row-review">{taskStatusLabel(task)}</small>}{status}{reviewSummary}</div>
   </article>
   if (view === 'cal') return <article className="st-row" data-lane={lane}>
     <div>{rowTitle}</div>
-    <TaskDue task={task} />{people}{status}
+    <TaskDue task={task} />{people}<div>{inReview && movable && <small className="st-row-review">{taskStatusLabel(task)}</small>}{status}{reviewSummary}</div>
   </article>
   return <article className="st-card" data-lane={lane} draggable={movable && !pending} onDragStart={onDrag} onDragEnd={endDrag}>
     {task.preview_id && <TaskThumbnail projectId={project.id} workId={task.id} attachmentId={task.preview_id} />}
@@ -74,6 +86,8 @@ export function TaskCard({ entry, view, personal, memberId, pending, onTaskLink,
         {movable && status}
       </div>
       <h3>{title}</h3>
+      {inReview && <small className="st-row-review" data-review={task.review_status}>{taskStatusLabel(task)}</small>}
+      {reviewSummary}
       {review && <small className="st-row-review" data-review={task.review_status}>{review}</small>}
       {task.detail && task.detail !== task.title && <p>{task.detail}</p>}
       {!!task.checklist_total && <div className="st-progress"><progress aria-label="체크리스트" value={task.checklist_done ?? 0} max={task.checklist_total} />
