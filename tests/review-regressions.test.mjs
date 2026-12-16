@@ -33,28 +33,28 @@ test('submission report cannot be edited while its save is pending', () => {
 test('submission revalidates every denied action and keeps drafts on a permitted read', () => {
   const page = source('submission/SubmissionPage.tsx')
   assert.match(page, /await action\(signal\)[\s\S]*?catch \(cause\)[\s\S]*?if \(isAccessFailure\(cause\)\)[\s\S]*?await readStatus\(signal\)/)
-  assert.match(page, /const next = await api\.read\(signal\)[\s\S]*?if \(signal\.aborted\) return false[\s\S]*?setStatus\(next\)[\s\S]*?if \(!next\.can_edit\) setEditor\(null\)[\s\S]*?if \(!next\.can_report\) setNote\(''\)/)
+  assert.match(page, /const next = await api\.read\(signal\)[\s\S]*?if \(signal\.aborted\) return false[\s\S]*?setStatus\(next\)[\s\S]*?if \(!next\.can_edit\) setEditor\(null\)/)
+  assert.match(page, /next\.plan\?\.submitter_id !== memberId && next\.plan\?\.backup_id !== memberId\) setNote\(''\)/)
   for (const operation of ['save', 'confirm', 'report', 'zip']) {
     assert.match(page, new RegExp('await api\\.' + operation + '\\([^\\n]*signal\\)\\n +if \\(signal\\.aborted\\) return'))
   }
 })
 
 test('revision reads purge private notes and comparison data on unauthorized or denied access', () => {
-  const panel = source('revisions/RevisionPanel.tsx')
-  assert.match(panel, /if \(!isCurrent\(\)\) return[\s\S]*?if \(isAccessFailure\(error\)\)[\s\S]*?setIssues\(undefined\)[\s\S]*?setExtraEvents\(\[\]\)/)
-  assert.match(panel, /api\.list\(signal\)\.catch\(handleError\)/)
-  assert.match(panel, /getActivity\(project\.id, task\.id, signal\)\.catch\(handleError\)/)
-  assert.match(panel, /if \(signal\.aborted\) return false[\s\S]*?setIssues\(previous/)
+  const activity = source('tasks/TaskActivity.tsx')
+  assert.match(activity, /revisions\.list\(signal\)\.then\([\s\S]*?if \(signal\.aborted \|\| isAccessFailure\(cause\)\) throw cause/)
+  assert.match(activity, /if \(!controller\.signal\.aborted\) failed\(cause\)/)
+  assert.match(activity, /if \(isAccessFailure\(cause\)\) \{\s*setLatest\(undefined\)\s*setAccessDenied\(true\)/)
+  assert.match(activity, /if \(accessDenied\) return <section[\s\S]*?<RevisionPanel/)
 })
 
 test('share copy refreshes the deadline clock and fallback selects the same preview', () => {
   const share = source('projects/ProgressShare.tsx')
-  assert.match(share, /async function copy\(\) \{[\s\S]*?const now = new Date\(\)[\s\S]*?const copied = progressText\(project, now, titles\)[\s\S]*?flushSync\(\(\) => setPreviewTime\(now\)\)[\s\S]*?clipboard\.writeText\(copied\)[\s\S]*?preview\.current\?\.value === copied[\s\S]*?preview\.current\.select\(\)/)
+  assert.match(share, /async function copy\(\) \{[\s\S]*?await readShare\(source, controller.signal\)[\s\S]*?const now = new Date\(\)[\s\S]*?shareCopyPreview\(snapshot, project, previewTime, now, selection\)[\s\S]*?if \(!checked \|\| checked\.changes\.length\) return[\s\S]*?clipboard\.writeText\(copied\)[\s\S]*?preview\.current\?\.value === copied[\s\S]*?preview\.current\.select\(\)/)
 })
 
-test('revision mutations wait for the currently active list read', () => {
-  const panel = source('revisions/RevisionPanel.tsx')
-  assert.match(panel, /const busy = saving \|\| refreshing/)
-  assert.match(panel, /if \(working.current \|\| reading.current\) return false/)
-  assert.match(panel, /if \(reading.current === controller\) \{\s*reading.current = null\s*setRefreshing\(false\)/)
+test('revision mutations replace an older read and wait for a fresh list with the same issue revision', () => {
+  const activity = source('tasks/TaskActivity.tsx')
+  assert.match(activity, /mutation\.current = true\s*reading\.current\?\.abort\(\)[\s\S]*?const next = await read\(controller.signal\)[\s\S]*?if \(controller\.signal\.aborted\) return false[\s\S]*?await update\(\(\) => operation\(next, controller.signal\),/)
+  assert.match(activity, /item.id === issue.id && item.revision === change.revision[\s\S]*?throw new Error[\s\S]*?return revisions.update\(issue.id, change, signal\)/)
 })

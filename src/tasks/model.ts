@@ -31,6 +31,11 @@ export function memberLabel(project: Project, id: string) {
 }
 export const lanes = ['시작 전', '진행 중', '검토 요청', '완료'] as const
 export type Lane = (typeof lanes)[number]
+export const reviewWaiting = '확인 기다리는 중'
+
+export function laneLabel(lane: Lane) {
+  return lane === '검토 요청' ? reviewWaiting : lane
+}
 
 export function statusLabel(status: Task['status']) {
   return status === '할 일' ? '시작 전' : status
@@ -39,6 +44,10 @@ export function statusLabel(status: Task['status']) {
 export function laneOf(task: Task): Lane {
   if (task.review_status === 'requested') return '검토 요청'
   return statusLabel(task.status)
+}
+
+export function taskStatusLabel(task: Task) {
+  return task.status !== '완료' && task.review_status === 'changes' ? '수정 필요' : laneLabel(laneOf(task))
 }
 
 export function canMove(task: Task, memberId?: string, next?: Task['status']) {

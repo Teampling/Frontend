@@ -8,8 +8,10 @@ import { Avatar } from '../shared/ui/Avatar'
 import { Brand, Icon } from '../shared/ui/Icon'
 import { searchMatches } from '../shared/ui/ListControls'
 import { useAuth } from './AuthProvider'
+import { PublicGuide } from './PublicGuide'
+import { WorkspaceProjects } from './workspaceProjects'
 
-export const navigation = [['home', '내 작업', 'home'], ['projects', '프로젝트', 'grid'], ['tasks', '할 일', 'task'], ['chat', '채팅', 'chat'], ['account', '내 정보', 'more']] as const
+export const navigation = [['home', '오늘', 'home'], ['projects', '프로젝트', 'grid'], ['tasks', '모든 할 일', 'task'], ['chat', '채팅', 'chat'], ['account', '내 정보', 'more']] as const
 
 export function groupProjectMatches(projects: Project[], recent: unknown, query: string) {
   const ids = Array.isArray(recent) ? recent : []
@@ -99,7 +101,7 @@ export function AppShell({ projects, active, route, name, photo, children, onPro
   const memberId = useAuth().member?.id ?? ''
   function links(mobile = false) {
     return navigation.filter(([key]) => key !== 'account').map(([key, label, icon]) =>
-      <a key={key} href={'#' + key} className={active === key ? 'active' : ''} aria-current={active === key ? 'page' : undefined}>
+      <a key={key} href={key === 'tasks' ? '#tasks/all' : '#' + key} className={active === key ? 'active' : ''} aria-current={active === key ? 'page' : undefined}>
         {mobile && <Icon name={icon} size={21} />}{label}
       </a>)
   }
@@ -116,7 +118,10 @@ export function AppShell({ projects, active, route, name, photo, children, onPro
         </a>
       </div>
     </header>
-    <main ref={main} tabIndex={-1}>{children}</main>
+    <main ref={main} tabIndex={-1}>
+      <WorkspaceProjects.Provider value={projects}>{children}</WorkspaceProjects.Provider>
+      {active === 'account' && <PublicGuide showExample={false} />}
+    </main>
     <nav className="mobile-nav" aria-label="모바일 주 메뉴">{links(true)}</nav>
   </div>
 }

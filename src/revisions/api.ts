@@ -3,6 +3,7 @@ import type { WorkEvent } from '../api/work'
 import type { IssueStatus } from './revisionEvents'
 
 export type Issue = {
+  required: boolean
   id: string; reviewer_id: string; owner_id: string; page: number; region: string
   requested_change: string; status: IssueStatus; revision: number
   response_page: number | null; changed_location: string | null; created_at: string
@@ -10,11 +11,13 @@ export type Issue = {
 }
 
 export type NewIssue = {
+  required: boolean
   source_event_id: string; expected_head_id: string; owner_id: string
   page: number; region: string; requested_change: string
 }
 export type IssueUpdate = { revision: number } & (
   | { action: 'respond'; response_event_id: string; response_page: number; changed_location: string }
+  | { action: 'transfer_owner'; owner_id: string }
   | { action: 'resolve' | 'reopen' }
 )
 

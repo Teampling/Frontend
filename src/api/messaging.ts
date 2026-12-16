@@ -21,8 +21,8 @@ export const markRoomRead = (roomId: string, messageId: string) =>
   apiRequest<null>(`/chat/rooms/${roomId}/read/${messageId}`, { method: 'POST' })
 export const deleteDirectRoom = (roomId: string) => apiRequest<null>(`/chat/rooms/${roomId}`, { method: 'DELETE' })
 export const listNotifications = (page: number, signal?: AbortSignal, unreadOnly = false) =>
-  apiRequest<Page<Notification>>(`/notifications?page=${page}&size=30${unreadOnly ? '&unread_only=true' : ''}`, { signal })
+  apiRequest<Page<Notification>>(`/notifications?page=${page}&size=30${unreadOnly ? '&unread_only=true' : ''}`, { signal, cache: 'no-store' })
 export const countNotifications = (signal?: AbortSignal) =>
-  apiRequest<{ count: number }>('/notifications/count/unread', { signal })
+  apiRequest<{ count: number }>('/notifications/count/unread', { signal, cache: 'no-store' })
 export const readNotifications = (id?: string) =>
   apiRequest<null>(id ? `/notifications/read/one/${id}` : '/notifications/read/all', { method: 'PATCH' })

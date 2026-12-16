@@ -1,5 +1,5 @@
 import type { WorkEvent } from '../api/work'
-import { reviewUrl } from '../tasks/taskReview'
+import { compareEvents, reviewUrl } from '../tasks/taskReview'
 
 export const statuses = { open: 'open', responded: 'responded', resolved: 'resolved' } as const
 export type IssueStatus = keyof typeof statuses
@@ -11,16 +11,7 @@ export function safeRevisionUrl(value?: string | null): string | undefined {
   return reviewUrl(value)
 }
 
-function timestamp(value: string) {
-  // Date truncates fractional seconds to milliseconds. Preserve the database's tie-breaking precision.
-  const fraction = value.match(/\.(\d+)(?=Z|[+-])/i)?.[1] ?? ''
-  return Date.parse(value) * 1000 + Number(fraction.padEnd(6, '0').slice(3, 6))
-}
-
-export function compareEvents(left: WorkEvent, right: WorkEvent) {
-  const difference = timestamp(left.created_at) - timestamp(right.created_at)
-  return difference || (left.id < right.id ? -1 : Number(left.id > right.id))
-}
+export { compareEvents }
 
 export function reviewEvents(events: WorkEvent[]) {
   return events.filter(event => materialKinds.has(event.kind)).sort((a, b) => compareEvents(b, a))
@@ -40,6 +31,29 @@ export function eventLabel(event: WorkEvent) {
   })].filter(Boolean).join(' · ')
 }
 
-export function hasOpenRevisions(issues: { status: IssueStatus }[]) {
-  return issues.some(issue => issue.status !== statuses.resolved)
+type RevisionState = { status: IssueStatus; required?: boolean }
+
+export function requiredRemaining(issues: RevisionState[]) {
+  return issues.filter(issue => issue.required !== false && issue.status !== statuses.resolved).length
+}
+
+export function awaitingRequiredResponse(issues: RevisionState[]) {
+  return issues.filter(issue => issue.required !== false && issue.status === statuses.open).length
+}
+
+export function hasOpenRevisions(issues: RevisionState[]) {
+  return requiredRemaining(issues) > 0
+}
+
+// A request pins the latest upload and result. Only offer genuinely different older material.
+export function revisionSources(events: WorkEvent[], request: WorkEvent) {
+  const files = new Set([request.attachment_id])
+  const older = reviewEvents(events).filter(event => {
+    if (compareEvents(event, request) >= 0) return false
+    if (event.kind === 'result') return event.version !== request.version
+    if (event.kind !== 'attachment' || !event.attachment_id || files.has(event.attachment_id)) return false
+    files.add(event.attachment_id)
+    return true
+  })
+  return [request, ...older]
 }

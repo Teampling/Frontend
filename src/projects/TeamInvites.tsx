@@ -14,11 +14,45 @@ import { readFields } from '../shared/ui/FormFields'
 const labels = { pending: '대기 중', expired: '만료', declined: '거절', accepted: '수락', cancelled: '취소' }
 const timestamp = (value: string) => new Date(value).toLocaleString('ko-KR', { dateStyle: 'medium', timeStyle: 'short' })
 
+function InviteForm({ project, active, ready, pending, resetFeedback, send }: {
+  project: Project; active: TeamInvitation[]; ready: boolean; pending: boolean; resetFeedback: () => void
+  send: (id: string, onSent: () => void) => void
+}) {
+  // The confirmed account, lookup, and email field belong to this opening of the form.
+  const [invitee, setInvitee] = useState<Account>()
+  const lookup = useApiAction()
+  const busy = pending || lookup.pending
+  const duplicate = active.some(row => row.member_id === invitee?.id || row.email.toLowerCase() === invitee?.email.toLowerCase())
+  const joined = invitee && projectMembers(project).some(person => person.id === invitee.id)
+  return <><h3>가입한 이메일로 초대</h3><p>상대가 팀플링에 가입할 때 쓴 이메일을 입력하세요. 받는 사람을 확인한 다음 초대를 보낼 수 있어요.</p>
+    <form className="team-search" onSubmit={event => {
+      const email = readFields(event)('email')
+      if (busy) return
+      setInvitee(undefined)
+      resetFeedback()
+      void lookup.run(async () => setInvitee(await findMemberByEmail(email)))
+    }}>
+      <div className="team-tools"><input autoFocus type="email" name="email" aria-label="가입한 이메일" required
+        placeholder="팀플링 가입 이메일" disabled={busy} onChange={() => { setInvitee(undefined); resetFeedback() }} />
+        <button className="primary" disabled={busy}>받는 사람 확인</button>
+        <a href={projectUrl(project, 'members')}>닫기</a></div>
+      {invitee && <div className="team-line"><span>{invitee.username} · {invitee.email}</span>
+        {joined ? <span>이미 참여 중이에요.</span> : duplicate ? <span>이미 초대했어요. 아래에서 재전송할 수 있어요.</span> :
+          <button type="button" className="primary" disabled={busy || !ready}
+            onClick={() => send(invitee.id, () => setInvitee(undefined))}>초대 보내기</button>}
+      </div>}
+    </form>
+    {lookup.error && <p className="status-feedback is-error" role="alert">{lookup.error}</p>}
+    <details><summary>아직 가입하지 않았다면</summary>
+      <p>팀플링에서 먼저 가입해 달라고 알려 주세요. 가입에 사용한 이메일을 받으면 여기에서 초대할 수 있어요.</p>
+    </details>
+  </>
+}
+
 export function TeamInvites({ project, open }: { project: Project; open: boolean }) {
   const [rows, setRows] = useState<TeamInvitation[]>()
   const [failure, setFailure] = useState('')
   const [revision, setRevision] = useState(0)
-  const [invitee, setInvitee] = useState<Account>()
   const [feedback, setFeedback] = useState('')
   const [now, setNow] = useState(Date.now)
   const action = useApiAction()
@@ -39,12 +73,12 @@ export function TeamInvites({ project, open }: { project: Project; open: boolean
     setFailure('')
     setRevision(value => value + 1)
   }
-  function update(request: () => Promise<unknown>, message: string) {
+  function update(request: () => Promise<unknown>, message: string, onSuccess?: () => void) {
     setFeedback('')
     void action.run(async () => {
       try {
         await request()
-        setInvitee(undefined)
+        onSuccess?.()
         setFeedback(message)
       } finally { refresh() }
     })
@@ -54,7 +88,6 @@ export function TeamInvites({ project, open }: { project: Project; open: boolean
   }
   const active = (rows ?? []).filter(row => status(row) === 'pending')
   const history = (rows ?? []).filter(row => status(row) !== 'pending')
-  const duplicate = active.some(row => row.member_id === invitee?.id || row.email.toLowerCase() === invitee?.email.toLowerCase())
   const joined = (id: string) => projectMembers(project).some(person => person.id === id)
   function record(row: TeamInvitation) {
     const state = status(row)
@@ -79,29 +112,16 @@ export function TeamInvites({ project, open }: { project: Project; open: boolean
     </li>
   }
   return <section className="team-invites" aria-label="초대 관리">
-    {open && <form className="team-search" onSubmit={event => {
-      const email = readFields(event)('email')
-      setInvitee(undefined)
-      setFeedback('')
-      void action.run(async () => setInvitee(await findMemberByEmail(email)))
-    }}>
-      <div className="team-tools"><input autoFocus type="email" name="email" aria-label="회원 이메일" required
-        placeholder="팀플링 가입 이메일" disabled={action.pending} onChange={() => { setInvitee(undefined); setFeedback('') }} />
-        <button className="primary" disabled={action.pending}>회원 찾기</button>
-        <a href={projectUrl(project, 'members')}>닫기</a></div>
-      {invitee && <div className="team-line"><span>{invitee.username} · {invitee.email}</span>
-        {joined(invitee.id) ? <span>이미 참여 중이에요.</span> : duplicate ? <span>이미 초대했어요. 아래에서 재전송할 수 있어요.</span> :
-          <button type="button" className="primary" disabled={action.pending || !rows}
-            onClick={() => update(() => inviteMember(project.id, invitee.id), '초대를 보냈어요.')}>초대 보내기</button>}
-      </div>}
-    </form>}
+    {open && <InviteForm project={project} active={active} ready={!!rows} pending={action.pending}
+      resetFeedback={() => setFeedback('')}
+      send={(id, onSent) => update(() => inviteMember(project.id, id), '초대를 보냈어요.', onSent)} />}
     {feedback && <p role="status">{feedback}</p>}
     {action.error && <p className="status-feedback is-error" role="alert">{action.error}</p>}
     <div className="team-line"><h3>초대 대기 {rows && active.length}</h3>
       <button type="button" disabled={action.pending || (!rows && !failure)} onClick={refresh}>새로고침</button>
     </div>
     {failure ? <p role="alert">{failure}</p> : !rows ? <p role="status">초대 목록 확인 중…</p> : <>
-      {(open || active.length > 0 || history.length > 0) && <p>링크는 7일간 유효해요. 발송 1분 후부터 재전송할 수 있어요.</p>}
+      {active.length > 0 && <p>보낸 링크는 7일간 유효해요. 발송 1분 후부터 재전송할 수 있어요.</p>}
       {active.length > 0 && <ul>{active.map(record)}</ul>}
       {history.length > 0 && <details><summary>지난 초대 {history.length}</summary><ul>{history.map(record)}</ul></details>}
     </>}

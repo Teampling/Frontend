@@ -1,0 +1,14 @@
+.share-compose { display: grid; gap: 10px; min-width: 0; overflow-wrap: anywhere; }
+.share-compose fieldset { margin: 0; padding: 0; min-width: 0; border: none; }
+.share-compose input { flex: none; }
+.share-compose .share-legend { font-weight: 600; margin-bottom: 8px; }
+.share-compose fieldset > details { border-top: 1px solid var(--line); }
+.share-compose .share-preview-label { font-weight: 600; min-height: 0; }
+.share-row, .share-flex { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; }
+.share-row { padding: 6px 0; border-top: 1px solid var(--line); }
+.share-row label { flex: 1 1 13rem; min-width: 0; }
+.share-compose button[aria-pressed=true] { color: #913209; background: #fff4eb; border-radius: 8px; font-weight: 650; }
+.share-row small, .share-compose .share-alert { color: #913209; display: block; white-space: pre-wrap; }
+.progress-share .share-compose textarea { display: block; box-sizing: border-box; min-width: 0; max-height: none; overflow: hidden; resize: none; font-size: 16px; }
+.share-compose p { margin: 4px 0; line-height: 1.6; }
+.share-compose aside { padding: 12px; background: #fff4eb; border-radius: 8px; }

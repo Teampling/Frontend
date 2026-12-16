@@ -1,0 +1,6 @@
+.st-tasks .st-scope { color: var(--st-muted); font-size: 14px; margin: 0 0 10px; }
+.st-tasks .st-empty a { font-weight: 650; text-decoration: underline; text-underline-offset: 3px; }
+.st-tasks .st-review-cta { display: block; color: #913209; font-size: 13px; font-weight: 650; }
+.st-tasks .st-review-next { display: block; color: var(--st-muted); font-size: 12px; line-height: 1.4; }
+.st-row a:has(.st-review-cta) { align-items: start; flex-direction: column; justify-content: center; }
+.st-card h3 .st-review-cta { margin-block: 4px; }

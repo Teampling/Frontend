@@ -15,7 +15,7 @@ import { projectUrl } from '../shared/navigation'
 import type { RouteLinkClick } from '../shared/navigation'
 import { projectMembers } from '../shared/project'
 import { Empty, Heading } from '../shared/ui/Content'
-import { assigneeNames, taskLinkId, taskUrl } from '../tasks/model'
+import { assigneeNames, taskLinkId, taskStatusLabel, taskUrl } from '../tasks/model'
 import { TaskDetail } from '../tasks/TaskDetail'
 import { TaskView } from '../tasks/TaskView'
 import { ProjectMembers } from './ProjectMembers'
@@ -32,7 +32,7 @@ function ProjectOverview({ project, onOpen }: { project: Project; onOpen: RouteL
 
   return <div className="overview project-overview">
     <section className="project-section project-deadlines">
-      <Heading title="업무 마감"><a href={projectUrl(project, 'work')}>할 일 전체</a></Heading>
+      <Heading title="할 일 마감"><a href={projectUrl(project, 'work')}>팀 할 일 보기</a></Heading>
       {attention.length || upcoming.length ? groups.map(({ key, label, rows }) => rows.length > 0 &&
         <div className="deadline-group" key={key}>
           <h3 id={`project-deadlines-${key}`}>{label}</h3>
@@ -41,14 +41,14 @@ function ProjectOverview({ project, onOpen }: { project: Project; onOpen: RouteL
               <a className="deadline-row" data-deadline={deadline.kind} id={taskLinkId(project, task)} href={taskUrl(project, task)} onClick={onOpen}>
                 <span className="deadline-content">
                   <strong className="text-preview">{task.title}</strong>
-                  <small className="text-preview">{assigneeNames(project, task)} · {task.status === '할 일' ? '시작 전' : task.status}</small>
+                  <small className="text-preview">{assigneeNames(project, task)} · {taskStatusLabel(task)}</small>
                 </span>
                 <time dateTime={task.due} title={task.due}>{deadline.label}</time>
                 <span className="deadline-arrow" aria-hidden="true" />
               </a>
             </li>)}
           </ol>
-        </div>) : <Empty>마감일이 있는 미완료 업무가 없어요.</Empty>}
+        </div>) : <Empty>마감일이 있는 미완료 할 일이 없어요.</Empty>}
     </section>
     <section className="project-section"><Heading title="공지"><a href={projectUrl(project, 'notices')}>전체 보기</a></Heading>
       {project.notices.length ? [...project.notices].sort((a, b) => Number(b.pinned) - Number(a.pinned)).slice(0, 2).map(notice => <a className="summary-row" key={notice.id} id={'notice-link-' + project.id + '/' + notice.id} href={projectUrl(project, 'notices/' + notice.id)} onClick={onOpen}><strong className="text-preview">{notice.title}</strong><small className="text-preview">{notice.detail}</small></a>) : <Empty>등록된 공지가 없어요.</Empty>}
@@ -64,8 +64,8 @@ function Issue({ source, label }: { source: Resource; label: string }) {
   return source.loading && !source.data ? <p role="status">{label} 불러오는 중…</p> : null
 }
 
-export function ProjectPage({ project, tab, detail, photo, onOpen, returnTo, reload, tasks, members, notices, refreshProjects, removeProjectFromList, refreshAfterMemberRemoval }: {
-  project: Project; tab: string; detail?: string; returnTo?: string; photo: string; reload: () => Promise<void>; onOpen: RouteLinkClick
+export function ProjectPage({ project, tab, detail, subdetail, photo, onOpen, returnTo, reload, tasks, members, notices, refreshProjects, removeProjectFromList, refreshAfterMemberRemoval }: {
+  project: Project; tab: string; detail?: string; subdetail?: string; returnTo?: string; photo: string; reload: () => Promise<void>; onOpen: RouteLinkClick
   tasks: Resource; members: Resource; notices: Resource; refreshProjects: () => Promise<void>; removeProjectFromList: (projectId: string) => Promise<void>
   refreshAfterMemberRemoval: (projectId: string, memberId: string) => Promise<void>
 }) {
@@ -109,7 +109,7 @@ export function ProjectPage({ project, tab, detail, photo, onOpen, returnTo, rel
       </div>}
       {tab === 'resources' && tasks.data != null && <ProjectFiles project={project} />}
       {tab === 'submission' && ready && <SubmissionPage project={project} memberId={ready.id} reload={reload} />}
-      {tab === 'coordination' && ready && <CoordinationPage project={project} memberId={ready.id} reload={reload} />}
+      {tab === 'coordination' && ready && <CoordinationPage project={project} memberId={ready.id} reload={reload} section={detail} focusId={subdetail} />}
       {(tab === 'submission' || tab === 'coordination') && !ready && !members.error && !tasks.error &&
         <p role="status">프로젝트를 확인하고 있어요.</p>}
       {tab === 'settings' && !isLeader && <Empty>프로젝트 설정은 팀장만 열 수 있어요. <a href={projectUrl(project, 'members')}>팀원 보기</a></Empty>}

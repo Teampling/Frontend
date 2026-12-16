@@ -63,7 +63,7 @@ export function ProjectMembers({ project, photo, refreshAfterMemberRemoval, remo
         </details>}
       </div>
     </li>)}</ul>
-    {isLeader && members.length === 1 && <p>팀장만 남아 있어요. 프로젝트를 종료하려면 <a href={projectUrl(project, 'settings')}>설정에서 삭제 검토</a>를 선택하세요.</p>}
+    {isLeader && members.length === 1 && <p>팀장만 남아 있어요. 프로젝트를 삭제하려면 <a href={projectUrl(project, 'settings')}>설정에서 삭제 전 확인</a>을 선택하세요.</p>}
     {canLeave && <button type="button" disabled={action.pending} onClick={() => {
       if (!window.confirm('나만 이 프로젝트에서 나갑니다. 팀과 자료는 그대로 남고, 다시 참여하려면 초대가 필요해요. 나갈까요?')) return
       void action.run(() => exitProject(project.id, leaveProject, removeProjectFromList))
