@@ -54,16 +54,22 @@ export function Portfolio({ projectName, data, memberId, save, saving }: {
   projectName: string; data: Snapshot; memberId: string; save: Save; saving: boolean
 }) {
   const [selection, setSelection] = useState<Set<string>>(() => new Set())
+  const [adding, setAdding] = useState(false)
   const [editing, setEditing] = useState<string>()
   const [printing, setPrinting] = useState(false)
   const peers = data.people.filter(person => person.id !== memberId)
   const name = (id: string) => data.people.find(person => person.id === id)?.name ?? '이전 팀원'
-  const rows = [
-    ...data.evidence,
-    ...data.offline.filter(item => item.owner_id === memberId).map(item => ({
+  const authored = data.evidence.filter(item => item.id.startsWith('work:'))
+  const events = data.evidence.filter(item => !item.id.startsWith('work:'))
+  const groups = [
+    { title: '결과물', rows: events.filter(item => ['결과물 등록', '작업 파일 첨부'].includes(item.summary)) },
+    { title: '검토', rows: events.filter(item => ['검토 요청', '검토 승인', '수정 요청'].includes(item.summary)) },
+    { title: '담당 변경', rows: events.filter(item => ['담당 업무 인계', '담당 업무 인수'].includes(item.summary)) },
+    { title: '직접 추가한 기록', rows: data.offline.filter(item => item.owner_id === memberId).map(item => ({
       id: `offline:${item.id}:${item.version}`, title: item.title, summary: `${offlineStatus[item.status]} · ${item.summary}`,
-    })),
-  ]
+    })) },
+  ].filter(group => group.rows.length)
+  const rows = groups.flatMap(group => group.rows)
   const chosen = selectedEvidence(rows, selection)
   function print() {
     if (!chosen.length) return
@@ -71,11 +77,39 @@ export function Portfolio({ projectName, data, memberId, save, saving }: {
     try { window.print() } finally { setPrinting(false) }
   }
   return <section className="tp-coord-section">
-    <h2>내 기여 포트폴리오</h2>
-    <p>내가 작성하거나 맡은 작업과 직접 남긴 결과물·검토 활동이 자동으로 모여요.</p>
-    <h3>오프라인 기여 추가</h3>
-    {peers.length ? <OfflineForm people={peers} save={save} saving={saving} /> :
-      <p className="tp-coord-empty">기여 내용을 확인할 팀원이 프로젝트에 참여하면 기록을 추가할 수 있어요.</p>}
+    <h2>내가 한 일</h2>
+    <h3>내보낼 기록 선택</h3>
+    <p>선택한 기록만 인쇄하거나 PDF로 저장할 수 있어요. 공유 전 미리보기를 확인해 주세요.</p>
+    {groups.length ? <>
+      {groups.map(group => <section key={group.title} aria-label={group.title}>
+        <h3>{group.title}</h3>
+        <ul className="tp-coord-picks">{group.rows.map(row => <li key={row.id}>
+          <label><input type="checkbox" checked={selection.has(row.id)} onChange={event => {
+            const checked = event.target.checked
+            setSelection(previous => {
+              const next = new Set(previous)
+              if (checked) next.add(row.id)
+              else next.delete(row.id)
+              return next
+            })
+          }} /><span><strong>{row.title}</strong><br />{row.summary}</span></label>
+        </li>)}</ul>
+      </section>)}
+      <div className="tp-coord-actions">
+        <button type="button" disabled={!chosen.length} onClick={print}>선택한 {chosen.length}개 인쇄 / PDF 저장</button>
+        {!!selection.size && <button type="button" onClick={() => setSelection(new Set())}>선택 해제</button>}
+      </div>
+    </> : <p className="tp-coord-empty">아직 내보낼 결과물, 검토 또는 직접 추가한 기록이 없어요.</p>}
+    {!!authored.length && <details>
+      <summary>작성·담당 기록</summary>
+      <p>할 일을 만들거나 맡은 기록은 완료한 결과를 뜻하지 않아 인쇄에 포함하지 않아요.</p>
+      <ul className="tp-coord-list">{authored.map(item => <li key={item.id}>{item.title} · {item.summary}</li>)}</ul>
+    </details>}
+    <div className="tp-coord-actions"><button type="button" aria-expanded={adding} onClick={() => setAdding(open => !open)}>
+      {adding ? '기록 추가 닫기' : '회의·조사 기록 추가'}
+    </button></div>
+    {adding && (peers.length ? <OfflineForm people={peers} save={save} saving={saving} close={() => setAdding(false)} /> :
+      <p className="tp-coord-empty">기록을 확인할 팀원이 프로젝트에 참여하면 추가할 수 있어요.</p>)}
     {!!data.offline.length && <>
       <h3>오프라인 기여 확인</h3>
       <ul className="tp-coord-list">{data.offline.map(item => {
@@ -96,27 +130,8 @@ export function Portfolio({ projectName, data, memberId, save, saving }: {
         </li>
       })}</ul>
     </>}
-    <h3>내보낼 기록 선택</h3>
-    <p>선택한 기록만 인쇄하거나 인쇄 창에서 PDF로 저장할 수 있어요. 공유하기 전에 미리보기의 내용을 확인해 주세요.</p>
-    {rows.length ? <>
-      <ul className="tp-coord-picks">{rows.map(row => <li key={row.id}>
-        <label><input type="checkbox" checked={selection.has(row.id)} onChange={event => {
-          const checked = event.target.checked
-          setSelection(previous => {
-            const next = new Set(previous)
-            if (checked) next.add(row.id)
-            else next.delete(row.id)
-            return next
-          })
-        }} /><span><strong>{row.title}</strong><br />{row.summary}</span></label>
-      </li>)}</ul>
-      <div className="tp-coord-actions">
-        <button type="button" disabled={!chosen.length} onClick={print}>선택한 {chosen.length}개 인쇄 / PDF 저장</button>
-        {!!selection.size && <button type="button" onClick={() => setSelection(new Set())}>선택 해제</button>}
-      </div>
-    </> : <p className="tp-coord-empty">아직 내보낼 기여 기록이 없어요.</p>}
     {printing && createPortal(<article className="tp-coord-print">
-      <h1>기여 포트폴리오</h1>
+      <h1>내가 한 일</h1>
       <p>{selectedEvidence([{ id: 'project', title: projectName, summary: '' }], new Set(['project']))[0].title}</p>
       <ul>{chosen.map(row => <li key={row.id}><h2>{row.title}</h2><p>{row.summary}</p></li>)}</ul>
     </article>, document.body)}

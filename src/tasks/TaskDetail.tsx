@@ -3,7 +3,8 @@ import { openDirectRoom } from '../api/messaging'
 import { apiErrorMessage } from '../api/client'
 import { changeWorkStatus, handoverWork } from '../api/work'
 import { useAuth } from '../app/AuthProvider'
-import { coordinationApi, type Snapshot } from '../coordination/api'
+import { coordinationUrl, originalWorkUrl } from '../coordination/routes'
+import { BlockedWork, dependencyGraph, useTaskDependencies, type DependencyData } from '../coordination/taskDependencies'
 import { statuses, type Project, type Status, type Task } from '../data'
 import { projectUrl } from '../shared/navigation'
 import { projectMembers } from '../shared/project'
@@ -11,7 +12,6 @@ import { Empty } from '../shared/ui/Content'
 import { Icon } from '../shared/ui/Icon'
 import { SmartText } from '../shared/ui/SmartText'
 import { canMove, findTaskConversation, memberLabel, statusLabel } from './model'
-import { observeVisibleRefresh } from '../submission/freshness'
 
 import { TaskActivity } from './TaskActivity'
 import { taskLabel } from './taskReview'
@@ -130,6 +130,7 @@ function Details({ memberId, project, task, reload, back }: Pick<Props, 'project
       void update(async () => {
         await changeWorkStatus(project.id, current.id, status)
         await refreshCurrent()
+        window.dispatchEvent(new Event('teampling:activity'))
       })
     }
     return <header className="tp-task-heading">
@@ -177,62 +178,29 @@ function Details({ memberId, project, task, reload, back }: Pick<Props, 'project
         {waiting && current.detail && <p className="st-description"><SmartText text={current.detail} /></p>}
         {current.source_message_id && <TaskConversation key={current.source_message_id} project={project} sourceId={current.source_message_id} />}
       </details>
+      <TaskCoordination project={project} taskId={current.id} memberId={memberId} completed={current.status === '완료'} />
     </header>
   }
-  return <TaskActivity {...{ memberId, project, task, pending, update, header }}>
-    <TaskCoordination project={project} taskId={task.id} memberId={memberId} />
-  </TaskActivity>
+  return <TaskActivity {...{ memberId, project, task, pending, update, header }} />
 }
 
-function TaskCoordination({ project, taskId, memberId }: { project: Project; taskId: string; memberId: string }) {
-  const [data, setData] = useState<Snapshot>()
-  const [unavailable, setUnavailable] = useState(false)
-  useEffect(() => {
-    if (!memberId) return
-    let controller: AbortController | undefined
-    function refresh() {
-      controller?.abort()
-      const request = controller = new AbortController()
-      void coordinationApi(project.id, '', 'GET', undefined, request.signal).then(snapshot => {
-        if (request.signal.aborted) return
-        setData(snapshot)
-        setUnavailable(false)
-      }).catch(() => {
-        if (request.signal.aborted) return
-        setData(undefined)
-        setUnavailable(true)
-      })
-    }
-    refresh()
-    const stop = observeVisibleRefresh(refresh)
-    return () => { controller?.abort(); stop() }
-  }, [memberId, project.id, taskId])
-  return <aside className="tp-coordination" aria-label="팀 작업 조율">
-    {data && <TaskDependencies {...{ data, project, taskId }} />}
+function TaskCoordination({ project, taskId, memberId, completed }: { project: Project; taskId: string; memberId: string; completed: boolean }) {
+  const { data, unavailable } = useTaskDependencies(project.id, memberId)
+  return <aside className="tp-coordination" aria-label="도움 요청과 할 일 순서">
+    {!completed && <a href={coordinationUrl(project.id, 'help', taskId)}>팀원에게 도움 요청 <span aria-hidden="true">→</span></a>}
+    {data && <TaskDependencies {...{ data, project, taskId, completed }} />}
     {unavailable && <small>연결된 할 일을 확인하지 못했어요.</small>}
-    <a href={projectUrl(project, 'coordination/inbox')}>팀원에게 도움 요청 <span aria-hidden="true">→</span></a>
   </aside>
 }
 
-export function TaskDependencies({ data, project, taskId }: { data: Pick<Snapshot, 'works' | 'people' | 'dependencies'>; project: Project; taskId: string }) {
-  const works = new Map(data.works.map(work => [work.id, work]))
-  const people = new Map(data.people.map(person => [person.id, person.name]))
-  const before = new Set(data.dependencies.filter(edge => edge.work_id === taskId).map(edge => edge.upstream_id))
-  const after = new Set(data.dependencies.filter(edge => edge.upstream_id === taskId).map(edge => edge.work_id))
-  const incomplete = [...before].flatMap(id => {
-    const work = works.get(id)
-    return work && work.state !== 'done' ? [work] : []
-  })
-  const downstream = [...after].flatMap(id => {
-    const work = works.get(id)
-    return work ? [work] : []
-  })
-  const link = (work: Snapshot['works'][number]) => <a href={projectUrl(project, 'work/' + encodeURIComponent(work.id))}>{work.title}</a>
+export function TaskDependencies({ data, project, taskId, completed }: { data: DependencyData; project: Project; taskId: string; completed?: boolean }) {
+  const graph = dependencyGraph(data)
+  const downstream = graph.after.get(taskId) ?? []
   return <>
-    {incomplete.length > 0 && <div className="tp-prerequisites"><strong>먼저 끝낼 일</strong>
-      <ul>{incomplete.map(work => <li key={work.id}>{link(work)} <small>· 담당 {work.assignee_ids?.map(id => people.get(id) ?? memberLabel(project, id)).join(', ') || '미배정'}</small></li>)}</ul>
-    </div>}
-    {downstream.length > 0 && <div><strong>이 할 일 다음에</strong><ul>{downstream.map(work => <li key={work.id}>{link(work)}</li>)}</ul></div>}
+    {!completed && <BlockedWork graph={graph} projectId={project.id} workId={taskId} />}
+    {downstream.length > 0 && <div><strong>이 할 일 다음에</strong><ul>{downstream.map(id => <li key={id}>
+      <a href={originalWorkUrl(project.id, id)}>{graph.works.get(id)?.title}</a>
+    </li>)}</ul></div>}
   </>
 }
 

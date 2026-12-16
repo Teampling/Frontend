@@ -1,31 +1,29 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type FormEvent } from 'react'
 import { ApiError, apiErrorMessage, isAccessFailure } from '../api/client'
-import { localId, type Project } from '../data'
-import { submissionApi, type Candidate, type Condition, type Plan, type Status } from './api'
-import { formats, freshConfirmation, kstValue, newCondition, propose, sameSubmissionAction, type ConditionFields, type Kind } from './rules'
+import { type Project } from '../data'
+import { projectUrl } from '../shared/navigation'
+import { submissionApi, type Plan, type Status } from './api'
+import { fileSizeSummary, freshConfirmation, kstValue, planIssues, sameSubmissionAction, submissionInstant } from './rules'
+import { candidateName, issueLabels, kinds, PlanEditor } from './PlanEditor'
 import { observeVisibleRefresh } from './freshness'
 import './submission.css'
 
 type Props = { project: Project; memberId: string; reload: () => Promise<void> }
 
-const kinds: Record<Kind, string> = {
-  file: '팀 · 파일 검사', link: '팀 · 링크 접근 확인', team: '팀 · 직접 확인', individual: '개인 · 각자 확인',
-}
-const issueLabels: Record<string, string> = {
-  missing: '사용할 수 있는 작업 결과를 연결하세요.',
-  superseded: '작업 결과가 바뀌었습니다. 제출할 최신 결과를 다시 연결하세요.',
-  review: '선택한 결과에 대한 최신 작업 검토 승인이 필요합니다.',
-  format: '첨부파일 형식이 조건과 일치하지 않습니다.',
-  filename: '첨부파일 이름이 조건과 일치하지 않습니다.',
-  size: '첨부파일 크기가 조건과 일치하지 않습니다.',
-  link: '열 수 있는 HTTP 또는 HTTPS 링크가 필요합니다.',
+function timeRemaining(instant: string) {
+  const remaining = Date.parse(instant) - Date.now()
+  if (!Number.isFinite(remaining)) return ''
+  if (remaining <= 0) return '마감 지남'
+  const minutes = Math.ceil(remaining / 60000)
+  if (minutes <= 1) return '1분 이내 마감'
+  const hours = Math.floor(minutes / 60)
+  if (hours >= 24) return `${Math.floor(hours / 24)}일 ${hours % 24}시간 남음`
+  return hours ? `${hours}시간 ${minutes % 60}분 남음` : `${minutes}분 남음`
 }
 
-const addId = (fields: ConditionFields): Condition =>
-  ({ ...fields, id: localId(), work_id: null, event_id: null })
-const candidateName = (candidate: Candidate) =>
-  [candidate.title, candidate.filename ?? '결과 링크', candidate.version && `v${candidate.version}`].filter(Boolean).join(' · ')
-const sizeLabel = (bytes: number) => `${new Intl.NumberFormat('ko-KR').format(bytes)}바이트`
+const assignmentTime = new Intl.DateTimeFormat('ko-KR', {
+  year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Seoul',
+})
 const koreanTime = (instant: string) => new Intl.DateTimeFormat('ko-KR', {
   dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Seoul',
 }).format(new Date(instant)) + ' (한국 시간)'
@@ -38,149 +36,11 @@ function initialPlan(status: Status): Plan {
   return { ...status.plan, source_verified: false, deadline: kstValue(status.plan.deadline) }
 }
 
-function ConditionEditor({ condition, candidates, number, onChange, onRemove }: {
-  condition: Condition; candidates: Candidate[]; number: number
-  onChange: (condition: Condition) => void; onRemove: () => void
-}) {
-  const choices = candidates.filter(candidate => candidate.kind === condition.kind)
-  const selected = choices.find(candidate => candidate.event_id === condition.event_id && candidate.work_id === condition.work_id)
-  return <fieldset className="submission-condition">
-    <legend>조건 {number}</legend>
-    <div className="submission-grid">
-      <label>확인 방법
-        <select value={condition.kind} onChange={event => onChange({
-          ...condition, ...newCondition(event.target.value as Kind, condition.label), work_id: null, event_id: null,
-        })}>
-          {Object.entries(kinds).map(([kind, label]) => <option key={kind} value={kind}>{label}</option>)}
-        </select>
-      </label>
-      <label>조건 이름
-        <input required maxLength={200} value={condition.label}
-          onChange={event => onChange({ ...condition, label: event.target.value })} />
-      </label>
-    </div>
-    {(condition.kind === 'file' || condition.kind === 'link') && <label>연결할 작업 결과
-      <select value={condition.event_id ?? ''} onChange={event => {
-        const candidate = choices.find(item => item.event_id === event.target.value)
-        onChange({ ...condition, event_id: candidate?.event_id ?? null, work_id: candidate?.work_id ?? null })
-      }}>
-        <option value="">나중에 연결</option>
-        {!selected && condition.event_id && <option value={condition.event_id}>기존 연결 · 최신 결과 선택 필요</option>}
-        {choices.map(candidate => <option key={candidate.event_id} value={candidate.event_id}>{candidateName(candidate)}</option>)}
-      </select>
-    </label>}
-    {selected?.issue && <p className="submission-muted">{issueLabels[selected.issue]}</p>}
-    {condition.kind === 'file' && <div className="submission-grid">
-      <label>정확한 파일 이름
-        <input placeholder="예: 3조_최종.pdf" maxLength={180} value={condition.filename ?? ''}
-          onChange={event => onChange({ ...condition, filename: event.target.value || null })} />
-      </label>
-      <label>파일 형식
-        <select value={condition.format ?? ''} onChange={event =>
-          onChange({ ...condition, format: event.target.value as Condition['format'] || null })}>
-          <option value="">업로드 지원 형식 모두</option>
-          {formats.map(format => <option key={format} value={format}>{format.toUpperCase()}</option>)}
-        </select>
-      </label>
-      <label>최대 크기 (바이트)
-        <input type="number" min={1} max={10485760} step={1} placeholder="예: 10485760"
-          value={condition.max_bytes ?? ''} onChange={event =>
-            onChange({ ...condition, max_bytes: event.target.value ? event.target.valueAsNumber : null })} />
-      </label>
-    </div>}
-    <button type="button" className="submission-secondary" onClick={onRemove}>조건 삭제</button>
-  </fieldset>
-}
-
-function PlanEditor({ status, plan, setPlan, name, save, cancel, busy, stale, saveBlocked }: {
-  status: Status; plan: Plan; setPlan: (plan: Plan) => void; name: (member: string) => string
-  save: (event: FormEvent) => void; cancel: () => void; busy: boolean; stale: boolean; saveBlocked: boolean
-}) {
-  const [suggestion, setSuggestion] = useState('')
-  const update = (changes: Partial<Plan>) => setPlan({ ...plan, ...changes, source_verified: false })
-  const replaceCondition = (updated: Condition) => update({
-    conditions: plan.conditions.map(condition => condition.id === updated.id ? updated : condition),
-  })
-  return <form className="submission-panel" onSubmit={save}>
-    <h2>제출 조건 설정</h2>
-    {stale && <p role="alert">저장된 조건이 변경되었습니다. 편집을 닫고 최신 조건에서 다시 시작하세요.</p>}
-    <fieldset className="submission-fields" disabled={busy}>
-      <legend className="submission-sr">제출 조건과 담당자</legend>
-      <label>과제 안내 원문
-        <textarea required rows={5} maxLength={20000} value={plan.source}
-          onChange={event => { setSuggestion(''); update({ source: event.target.value }) }} />
-      </label>
-      <div className="submission-actions">
-        <button className="submission-secondary" type="button"
-          disabled={!plan.source.trim() || plan.conditions.length >= 30}
-          onClick={() => {
-            const proposed = propose(plan.source)
-            const existing = new Set(plan.conditions.map(item => item.label))
-            const additions = proposed.conditions.filter(item => !existing.has(item.label))
-              .slice(0, 30 - plan.conditions.length)
-            update({
-              deadline: plan.deadline || proposed.deadline,
-              destination: plan.destination || proposed.destination,
-              conditions: [...plan.conditions, ...additions.map(addId)],
-            })
-            setSuggestion(additions.length ? `${additions.length}개 조건을 추가했습니다. 원문과 대조해 수정하세요.`
-              : '새로 추가할 조건이 없습니다. 필요한 조건을 직접 추가하세요.')
-          }}>원문에서 조건 제안</button>
-        <span role="status">{suggestion}</span>
-      </div>
-      <div className="submission-grid">
-        <label>마감 (한국 시간)
-          <input required type="datetime-local" value={plan.deadline}
-            onChange={event => update({ deadline: event.target.value })} />
-        </label>
-        <label>제출처
-          <input required maxLength={500} value={plan.destination}
-            onChange={event => update({ destination: event.target.value })} />
-        </label>
-        <label>제출 담당자
-          <select required value={plan.submitter_id || ''} onChange={event => update({
-            submitter_id: event.target.value,
-            backup_id: event.target.value === plan.backup_id ? null : plan.backup_id,
-          })}>
-            <option value="">팀원 선택</option>
-            {status.members.map(id => <option key={id} value={id}>{name(id)}</option>)}
-          </select>
-        </label>
-        <label>예비 담당자 (선택)
-          <select value={plan.backup_id ?? ''} onChange={event => update({ backup_id: event.target.value || null })}>
-            <option value="">지정하지 않음</option>
-            {status.members.filter(id => id !== plan.submitter_id).map(id =>
-              <option key={id} value={id}>{name(id)}</option>)}
-          </select>
-        </label>
-      </div>
-      {plan.conditions.map((condition, index) => <ConditionEditor key={condition.id}
-        condition={condition} candidates={status.candidates} number={index + 1}
-        onChange={replaceCondition} onRemove={() =>
-          update({ conditions: plan.conditions.filter(item => item.id !== condition.id) })} />)}
-      <div className="submission-actions">
-        <button type="button" className="submission-secondary" disabled={plan.conditions.length >= 30}
-          onClick={() => update({ conditions: [...plan.conditions, addId(newCondition('team'))] })}>
-          조건 추가
-        </button>
-      </div>
-      <label className="submission-checkbox">
-        <input required type="checkbox" checked={plan.source_verified}
-          onChange={event => setPlan({ ...plan, source_verified: event.target.checked })} />
-        과제 원문과 제출처, 마감 및 조건을 대조해 확인했습니다.
-      </label>
-      <div className="submission-actions">
-        <button type="submit" disabled={saveBlocked || stale || !plan.conditions.length || !plan.source_verified}>조건 저장</button>
-        <button type="button" className="submission-secondary" onClick={cancel}>편집 닫기</button>
-      </div>
-    </fieldset>
-  </form>
-}
-
 function SubmissionView({ project, memberId, reload }: Props) {
   const api = useMemo(() => submissionApi(project.id), [project.id])
   const [status, setStatus] = useState<Status | null>(null)
-  const [editor, setEditor] = useState<{ revision: number; plan: Plan } | null>(null)
+  const [editor, setEditor] = useState<{ revision: number; plan: Plan; focusCondition: string | null } | null>(null)
+  const reportHeading = useRef<HTMLHeadingElement>(null)
   const [error, setError] = useState('')
   const [readError, setReadError] = useState('')
   const [message, setMessage] = useState('')
@@ -281,12 +141,16 @@ function SubmissionView({ project, memberId, reload }: Props) {
 
   function save(event: FormEvent) {
     event.preventDefault()
-    if (!editor) return
+    if (!editor || !editor.plan.source_verified) return
+    const deadline = submissionInstant(editor.plan.deadline)
+    if (!deadline) return
     void run(async signal => {
       const current = await readStatus(signal)
       if (!current || signal.aborted) return
       if (!current.can_edit || current.revision !== editor.revision) { changed(); return }
-      const next = await api.save({ ...editor.plan, deadline: editor.plan.deadline + ':00+09:00' }, editor.revision, signal)
+      const issues = planIssues(editor.plan, current.members)
+      if (issues.length) { setError(issues[0]); return }
+      const next = await api.save({ ...editor.plan, deadline }, editor.revision, signal)
       if (signal.aborted) return
       setStatus(next)
       setEditor(null)
@@ -319,42 +183,46 @@ function SubmissionView({ project, memberId, reload }: Props) {
   const plan = status?.plan
   const noteOutdated = Boolean(note && noteSnapshot !== status?.snapshot)
   const rolesValid = plan && status && [plan.submitter_id, plan.backup_id].every(id => !id || status.members.includes(id))
+  const assignedReporter = plan && (plan.submitter_id === memberId || plan.backup_id === memberId)
+  const openEditor = (focusCondition: string | null = null) => {
+    if (status?.can_edit && !blocked && !editor) setEditor({ revision: status.revision, plan: initialPlan(status), focusCondition })
+  }
+  const reportLabel = checking ? '제출 기록 확인 중…' : stale ? '최신 기록 확인 필요' : status?.report?.current
+    ? '담당자가 수동으로 기록함' : status?.report ? '이전 결과의 수동 기록만 있음' : '아직 제출 기록 없음'
   return <section className="submission-page" aria-labelledby="submission-heading">
-    <header className="submission-header">
-      <div>
-        <h1 id="submission-heading">제출 전 체크리스트</h1>
-        <p>작업 결과를 확인하고, 실제 제출한 뒤 팀에 제출 기록을 남기세요.</p>
-      </div>
-      <button type="button" className="submission-secondary" disabled={busy || checking} onClick={refresh}>상태 새로고침</button>
-    </header>
+    <h1 id="submission-heading">제출 점검</h1>
     {error && <p className="submission-error" role="alert">{error}</p>}
     {readError && <p className="submission-error" role="alert">{readError}</p>}
-    <div role="status" aria-live="polite">{checking && !plan ? '최종본 확인 중…' : busy && !checking ? '처리 중입니다…' : message}</div>
+    <div className="submission-message" role="status" aria-live="polite">{checking && !plan ? '제출 상태 확인 중…' : busy && !checking ? '처리 중입니다…' : message}</div>
     {status && !checkingAccess && <>
-      {plan && <section className="submission-panel" aria-labelledby="submission-summary-heading">
-        <div className="submission-header">
-          <h2 id="submission-summary-heading">제출 준비</h2>
-          <strong aria-live="polite" className={!checking && !stale && status.ready ? 'submission-ready' : ''}>
-            {checking ? '최종본 확인 중…' : stale ? '최신 상태 확인 필요' : <>
-              {status.ready ? '준비 완료' : '확인 필요'} · {status.checks.filter(check => !check.issue).length}/{status.checks.length}
-            </>}
-          </strong>
-        </div>
-        <dl className="submission-details">
+      {plan && <section className="submission-panel submission-overview" aria-label="과제 마감과 제출 상태">
+        <dl className="submission-details submission-duty">
+          <div><dt>과제 마감</dt><dd><strong><time dateTime={plan.deadline}>{assignmentTime.format(new Date(plan.deadline))}</time></strong>
+            <span className="submission-countdown">한국 시간 · {timeRemaining(plan.deadline)}</span></dd></div>
+          <div><dt>제출 담당자</dt><dd><strong>{name(plan.submitter_id)}</strong>{plan.backup_id && ` · 예비 ${name(plan.backup_id)}`}</dd></div>
           <div><dt>제출처</dt><dd>{plan.destination}</dd></div>
-          <div><dt>마감</dt><dd>{koreanTime(plan.deadline)}</dd></div>
-          <div><dt>담당자</dt><dd>{name(plan.submitter_id)}{plan.backup_id && ` · 예비 ${name(plan.backup_id)}`}</dd></div>
         </dl>
-        {!rolesValid && <p className="submission-error">팀장이 현재 팀원으로 제출 담당자를 다시 지정해야 합니다.</p>}
+        <dl className="submission-statuses">
+          <div><dt>준비 점검</dt><dd className={!checking && !stale && status.ready ? 'submission-ready' : ''}>
+            {checking ? '최신 결과 확인 중…' : stale ? '최신 상태 확인 필요' : <>
+              등록한 조건 {status.checks.filter(check => !check.issue).length}개 통과
+              {status.ready ? '' : ` · ${status.checks.some(check => check.issue) ? '확인 필요' : '제출 준비 미완료'}`}
+            </>}
+          </dd></div>
+          <div><dt>수동 제출 기록</dt><dd>{reportLabel}</dd></div>
+          <div><dt>제출처 접수</dt><dd>이 앱은 접수 여부를 확인하지 않습니다.</dd></div>
+        </dl>
+        {!rolesValid && <p className="submission-error">팀장 {project.leader_id ? name(project.leader_id) : ''}이 현재 팀원으로 제출 담당자를 다시 지정해야 합니다.</p>}
+        {(assignedReporter || status.report) && <button type="button" className="submission-secondary"
+          onClick={() => reportHeading.current?.focus()}>{status.report ? '수동 제출 기록 보기' : '수동 제출 기록으로 이동'}</button>}
         <details><summary>확인한 과제 원문 보기</summary><p className="submission-source">{plan.source}</p></details>
       </section>}
       {!plan && <p>{status.can_edit ? '과제 안내를 붙여 넣고 제출 조건을 설정하세요.' : '팀장이 아직 제출 조건을 저장하지 않았습니다.'}</p>}
-      {status.can_edit && !editor && <button type="button" disabled={busy}
-        onClick={() => setEditor({ revision: status.revision, plan: initialPlan(status) })}>
+      {status.can_edit && !editor && <button type="button" disabled={blocked} onClick={() => openEditor()}>
         {plan ? '제출 조건 편집' : '제출 조건 설정'}
       </button>}
       {status.can_edit && editor && <PlanEditor status={status} plan={editor.plan} busy={busy} name={name}
-        stale={editor.revision !== status.revision} setPlan={next => setEditor({ ...editor, plan: next })}
+        focusCondition={editor.focusCondition} stale={editor.revision !== status.revision} setPlan={next => setEditor({ ...editor, plan: next })}
         save={save} saveBlocked={blocked} cancel={() => { setEditor(null); setError('') }} />}
       {plan && <>
         <section className="submission-panel" aria-labelledby="submission-checks-heading">
@@ -363,17 +231,30 @@ function SubmissionView({ project, memberId, reload }: Props) {
             const check = status.checks.find(item => item.id === condition.id)
             if (!check) return null
             const candidate = status.candidates.find(item => item.event_id === condition.event_id && item.work_id === condition.work_id)
+            const sourceWork = project.tasks.find(work => work.id === condition.work_id)
+            const canReplace = sourceWork && (sourceWork.author_id === memberId || sourceWork.assignee_ids?.includes(memberId))
+            const linked = condition.kind === 'file' || condition.kind === 'link'
+            const needsResult = linked && check.issue && ['missing', 'superseded', 'format', 'filename', 'size', 'link'].includes(check.issue)
+            const size = condition.kind === 'file' && fileSizeSummary(candidate?.size ?? null, condition.max_bytes, plan.source)
+            const specs = [condition.filename && `이름 ${condition.filename}`, condition.format && `형식 ${condition.format.toUpperCase()}`].filter(Boolean).join(' · ')
+            const resultLabel = condition.kind === 'file' ? '최신 파일 선택' : '최신 링크 선택'
             return <li key={condition.id}>
               <div>
                 <h3>{condition.label}</h3>
                 <p>{kinds[condition.kind]} · {check.issue ? '확인 필요' : '확인 완료'}</p>
-                {candidate && <p>{candidateName(candidate)}{candidate.size !== null ? ` · ${sizeLabel(candidate.size)}` : ''}</p>}
-                {condition.kind === 'file' && <p>{[
-                  condition.filename && `이름 ${condition.filename}`,
-                  condition.format && `형식 ${condition.format.toUpperCase()}`,
-                  condition.max_bytes && `최대 ${sizeLabel(condition.max_bytes)}`,
-                ].filter(Boolean).join(' · ')}</p>}
+                {candidate && <p>{candidateName(candidate)}</p>}
+                {specs && <p>{specs}</p>}
+                {size && <p>{size}</p>}
                 {check.issue && check.issue !== 'confirmation' && <p>{issueLabels[check.issue] ?? '확인이 필요합니다.'}</p>}
+                {!checking && !stale && needsResult && (status.can_edit ? editor ?
+                  <p>편집 중인 조건의 ‘낼 것과 담당’ 단계에서 최신 결과를 선택하세요.</p> :
+                  <button type="button" className="submission-secondary" disabled={blocked} onClick={() => openEditor(condition.id)}>{resultLabel}</button>
+                  : canReplace && sourceWork ?
+                    <p><a href={projectUrl(project, 'work/' + sourceWork.id)}>{condition.kind === 'file' ? '할 일에서 새 파일 올리기' : '할 일에서 결과 링크 등록하기'}</a> · 이미 새 결과가 있다면 팀장에게 재연결을 요청하세요.</p>
+                    : <p>팀장 {project.leader_id ? name(project.leader_id) : ''}에게 최신 결과 재연결을 요청하세요.</p>)}
+                {!checking && !stale && check.issue === 'review' && sourceWork && <p>
+                  {sourceWork.reviewer_id && `${name(sourceWork.reviewer_id)} 검토 담당 · `}<a href={projectUrl(project, 'work/' + sourceWork.id)}>할 일에서 검토 상태 보기</a>
+                </p>}
                 {condition.kind === 'individual' && <p>팀원 {check.confirmed_count}/{check.required_count}명 확인</p>}
                 {candidate?.url && <p>
                   <a href={candidate.url} target="_blank" rel="noopener noreferrer">작업 결과 링크 열기 (새 탭)</a>
@@ -401,20 +282,25 @@ function SubmissionView({ project, memberId, reload }: Props) {
             <button type="button" className="submission-secondary" onClick={download} disabled={blocked || !status.can_download}>
               확인된 파일 ZIP 다운로드
             </button>
-            <p className="submission-muted">모든 파일 조건을 통과하면 최대 20개, 합계 50 MiB까지 받을 수 있습니다. ZIP 안의 파일 이름에는 순번이 붙습니다.</p>
+            <p className="submission-muted">{checking || stale ? '최신 상태 확인 후 받을 수 있습니다.' : !status.can_download
+              ? '파일 조건을 먼저 확인하세요. ZIP은 검사에 통과한 파일 최대 20개, 합계 50 MiB까지 받을 수 있습니다.'
+              : '파일 이름에 순번을 붙여 받습니다. ZIP 다운로드는 실제 제출이 아닙니다.'}</p>
           </div>}
         </section>
         <section className="submission-panel" aria-labelledby="submission-report-heading">
-          <h2 id="submission-report-heading">제출 기록</h2>
-          <p>담당자가 제출처에서 실제로 제출한 뒤 접수번호나 메모를 남깁니다. 제출처의 접수 확인은 해당 서비스에서 확인하세요.</p>
+          <h2 id="submission-report-heading" ref={reportHeading} tabIndex={-1}>수동 제출 기록</h2>
+          <p>실제로 {plan.destination}에 제출한 뒤, 제출 담당자가 접수번호나 메모를 남깁니다. 접수 확인은 제출처에서 직접 하세요.</p>
+          {!assignedReporter && <p className="submission-muted">{name(plan.submitter_id)}{plan.backup_id ? ` 또는 예비 담당자 ${name(plan.backup_id)}` : ''}만 기록할 수 있습니다.</p>}
+          {assignedReporter && !status.can_report && !status.report?.current && <p className="submission-muted">{checking || stale ? '최신 제출 상태를 확인한 뒤 기록할 수 있습니다.'
+            : !rolesValid || !status.ready ? '제출 조건을 다시 확인하세요. 등록한 조건이 준비되면 기록할 수 있습니다.' : '현재는 기록을 저장할 수 없습니다. 상태를 새로고침하세요.'}</p>}
           {status.report && <div className="submission-receipt">
-            <strong>{status.report.current ? '현재 조건의 제출 기록' : '이전 조건 또는 결과의 제출 기록'}</strong>
+            <strong>{checking || stale ? '최근 불러온 수동 기록' : status.report.current ? '현재 결과의 수동 기록' : '이전 조건 또는 결과의 수동 기록'}</strong>
             <p>{name(status.report.actor_id)} · {koreanTime(status.report.created_at)}</p>
             <p className="submission-source">{status.report.note}</p>
           </div>}
           {(status.can_report || note) && <form onSubmit={event => {
             event.preventDefault()
-            if (blocked || !status.can_report || noteOutdated) return
+            if (blocked || !status.can_report || noteOutdated || !note.trim()) return
             void run(async signal => {
               const current = await readStatus(signal)
               if (!current || signal.aborted) return
@@ -427,7 +313,7 @@ function SubmissionView({ project, memberId, reload }: Props) {
             })
           }}>
             <label>접수번호 또는 메모
-              <textarea disabled={busy} required maxLength={1000} rows={3} value={note}
+              <textarea id="submission-note" disabled={busy} required maxLength={1000} rows={3} value={note}
                 onChange={event => {
                   if (!note) setNoteSnapshot(status.snapshot)
                   setNote(event.target.value)
@@ -436,11 +322,15 @@ function SubmissionView({ project, memberId, reload }: Props) {
             {!status.can_report && note && <p>기록 초안은 남겨 두었어요. 제출 조건을 다시 확인하세요.</p>}
             {status.can_report && noteOutdated && <p>이전 상태에서 쓴 초안이에요. 제출한 결과와 접수번호를 확인하세요.{' '}
               <button type="button" disabled={blocked} onClick={() => setNoteSnapshot(status.snapshot)}>현재 결과에 이 초안 사용</button></p>}
-            <button type="submit" disabled={blocked || !status.can_report || noteOutdated || !note.trim()}>제출 완료 기록</button>
+            <button type="submit" disabled={blocked || !status.can_report || noteOutdated || !note.trim()}>수동 제출 기록 저장</button>
           </form>}
         </section>
       </>}
     </>}
+    <footer className="submission-actions submission-footer">
+      {project.due && <p className="submission-muted">프로젝트 종료일 <time dateTime={project.due}>{project.due}</time> · 과제 마감과 별도</p>}
+      <button type="button" className="submission-secondary" disabled={busy || checking} onClick={refresh}>상태 새로고침</button>
+    </footer>
   </section>
 }
 

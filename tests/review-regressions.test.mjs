@@ -12,12 +12,12 @@ test('submission clears denied snapshots and the associated editor before reconc
 test('coordination clears denied snapshots on manual and post-save reads', () => {
   const page = source('coordination/CoordinationPage.tsx')
   assert.match(page, /isProjectAccessDenied\(reason\)[\s\S]*?setData\(undefined\)[\s\S]*?await reload\(\)/)
-  assert.match(page, /coordinationApi\(projectId, '', 'GET', undefined, controller.signal\)[\s\S]*?handleReadError\(reason\)/)
+  assert.match(page, /coordinationApi\(projectId, '', 'GET', undefined, request\.signal\)[\s\S]*?if \(!request\.signal\.aborted\) return handleReadError\(reason\)/)
   assert.match(page, /const next = await coordinationApi\(projectId, '', 'GET', undefined, signal\)[\s\S]*?handleReadError\(reason/)
 })
 
 test('request and contribution controls are disabled while saving', () => {
-  const requests = source('coordination/WorkCoordination.tsx').split('export function Requests')[1]
+  const requests = source('coordination/WorkCoordination.tsx').split('function RequestComposer')[1].split('export function Requests')[0]
   const contribution = source('coordination/Portfolio.tsx').split('function OfflineReview')[0]
   for (const [form, count] of [[requests, 7], [contribution, 3]]) {
     const controls = form.match(/<(?:input|select|textarea)\b[^>]*>/g)

@@ -1,15 +1,19 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import type { Request, Save, Snapshot } from './api'
+import type { Request, Save, Snapshot, Work } from './api'
+import { helpOwnership, originalWorkUrl } from './routes'
 
 const requestLabel = { help: '도움 요청', transfer: '인계 제안' }
 const requestStatus = { pending: '응답 대기', accepted: '수락', declined: '거절', cancelled: '취소', stale: '만료' }
 const dateFormat = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium', timeZone: 'Asia/Seoul' })
 
-export function Dependencies({ data, save, saving }: { data: Snapshot; save: Save; saving: boolean }) {
+type WorkProps = { data: Snapshot; projectId: string; save: Save; saving: boolean }
+
+export function Dependencies({ data, projectId, save, saving }: WorkProps) {
   const [workId, setWorkId] = useState('')
   const [upstream, setUpstream] = useState('')
   const works = new Map(data.works.map(work => [work.id, work]))
+  const people = new Map(data.people.map(person => [person.id, person.name]))
   const dependencies = new Map<string, string[]>()
   for (const edge of data.dependencies) {
     const list = dependencies.get(edge.work_id) ?? []
@@ -18,106 +22,160 @@ export function Dependencies({ data, save, saving }: { data: Snapshot; save: Sav
   }
   const editable = data.works.filter(work => work.can_edit_dependencies)
   const downstreams = data.works.filter(work => dependencies.has(work.id))
-  const upstreamOptions = data.works.filter(work => work.id !== workId && !dependencies.get(workId)?.includes(work.id))
+  const downstreamOptions = editable.filter(work => work.id !== upstream && !dependencies.get(work.id)?.includes(upstream))
+  const link = (work: Work) => <a href={originalWorkUrl(projectId, work.id)}>{work.title}</a>
   function add(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    void save(`/dependencies/${workId}/${upstream}`, 'PUT').then(ok => { if (ok) setUpstream('') })
+    if (!works.has(upstream) || !downstreamOptions.some(work => work.id === workId)) return
+    void save(`/dependencies/${workId}/${upstream}`, 'PUT').then(ok => { if (ok) setWorkId('') })
   }
   return <section className="tp-coord-section">
-    <h2>선행 작업</h2>
-    <p>먼저 끝나야 하는 일을 연결하면 진행을 막고 있는 작업과 기한이 지난 후속 작업을 볼 수 있어요.</p>
-    {!!editable.length && <form className="tp-coord-form" onSubmit={add}>
-      <label>후속 작업<select required value={workId} onChange={event => { setWorkId(event.target.value); setUpstream('') }}>
-        <option value="">작업 선택</option>{editable.map(work => <option key={work.id} value={work.id}>{work.title}</option>)}
-      </select></label>
-      <label>선행 작업<select required disabled={!works.has(workId)} value={upstream} onChange={event => setUpstream(event.target.value)}>
-        <option value="">작업 선택</option>{upstreamOptions.map(work => <option key={work.id} value={work.id}>{work.title}</option>)}
-      </select></label>
-      <button disabled={saving || !editable.some(work => work.id === workId) || !upstreamOptions.some(work => work.id === upstream)}>
-        선행 작업 추가
-      </button>
-    </form>}
+    <h2>먼저 끝낼 일</h2>
     {downstreams.length ? <ul className="tp-coord-list">
       {downstreams.map(work => <li key={work.id}>
-        <h3>{work.title}</h3>
+        <h3>{link(work)} 전에 끝낼 일</h3>
         <p className={work.overdue || work.blocked ? 'tp-coord-attention' : ''}>
-          {[work.state === 'done' ? '완료' : work.blocked ? '선행 작업 대기' : '진행 가능',
+          {[work.state === 'done' ? '완료' : work.blocked ? '먼저 끝낼 일 대기' : '진행 가능',
             work.overdue ? '기한 지남' : '', `마감 ${dateFormat.format(new Date(work.end_date))}`].filter(Boolean).join(' · ')}
         </p>
         <ul className="tp-coord-edges">
-          {dependencies.get(work.id)?.map(id => <li key={id}>
-            <span>{works.get(id)?.title} · {works.get(id)?.state === 'done' ? '완료' : '미완료'}</span>
-            {work.can_edit_dependencies && <button type="button" disabled={saving}
-              aria-label={`${work.title}의 선행 작업 ${works.get(id)?.title} 연결 해제`}
-              onClick={() => void save(`/dependencies/${work.id}/${id}`, 'DELETE')}>연결 해제</button>}
-          </li>)}
+          {dependencies.get(work.id)?.map(id => {
+            const first = works.get(id)
+            return first && <li key={id}>
+              {link(first)} · {first.state === 'done' ? '완료' : `담당 ${first.assignee_ids.flatMap(id => people.get(id) ?? []).join(', ') || '미배정'}`}
+              {work.can_edit_dependencies && <button type="button" disabled={saving}
+                aria-label={`${work.title}의 먼저 끝낼 일 ${first.title} 연결 해제`}
+                onClick={() => void save(`/dependencies/${work.id}/${id}`, 'DELETE')}>연결 해제</button>}
+            </li>
+          })}
         </ul>
       </li>)}
-    </ul> : <p className="tp-coord-empty">연결된 선행 작업이 없어요.</p>}
+    </ul> : <p className="tp-coord-empty">먼저 끝낼 일로 연결된 할 일이 없어요.</p>}
+    {!!editable.length && data.works.length > 1 && <form className="tp-coord-form" onSubmit={add}>
+      <label>먼저 끝낼 할 일 선택<select required disabled={saving} value={upstream} onChange={event => { setUpstream(event.target.value); setWorkId('') }}>
+        <option value="">할 일 선택</option>{data.works.map(work => <option key={work.id} value={work.id}>{work.title}</option>)}
+      </select></label>
+      <label>그다음 할 일 선택<select required disabled={saving || !upstream || !downstreamOptions.length} value={workId} onChange={event => setWorkId(event.target.value)}>
+        <option value="">할 일 선택</option>{upstream && downstreamOptions.map(work => <option key={work.id} value={work.id}>{work.title}</option>)}
+      </select></label>
+      {upstream && !downstreamOptions.length && <p>이 일 다음에 연결할 수 있는 할 일이 없어요.</p>}
+      {works.has(upstream) && works.has(workId) && <p className="tp-coord-wide">{works.get(workId)?.title} 전에 끝낼 일: {works.get(upstream)?.title}</p>}
+      <button disabled={saving || !works.has(upstream) || !downstreamOptions.some(work => work.id === workId)}>할 일 순서 연결</button>
+    </form>}
   </section>
 }
 
-export function Requests({ data, memberId, save, saving }: {
-  data: Snapshot; memberId: string; save: Save; saving: boolean
+function RequestComposer({ data, memberId, initialWorkId, save, saving }: Omit<WorkProps, 'projectId'> & {
+  memberId: string; initialWorkId?: string
 }) {
   const [kind, setKind] = useState<Request['kind']>('help')
-  const [workId, setWorkId] = useState('')
-  const works = data.works.filter(work => work.state !== 'done' &&
-    (kind === 'help' || work.assignee_ids.includes(memberId)))
+  const [workId, setWorkId] = useState(initialWorkId ?? '')
+  const [recipientId, setRecipientId] = useState('')
+  const peers = data.people.filter(person => person.id !== memberId)
+  const openWorks = data.works.filter(work => work.state !== 'done')
+  const assigned = openWorks.filter(work => work.assignee_ids.includes(memberId))
+  const works = kind === 'help' ? openWorks : assigned.filter(work => peers.some(person => !work.assignee_ids.includes(person.id)))
   const activeWork = works.find(work => work.id === workId)
-  const people = data.people.filter(person => person.id !== memberId &&
-    (kind === 'help' || !activeWork?.assignee_ids.includes(person.id)))
-  const name = (id: string) => data.people.find(person => person.id === id)?.name ?? '이전 팀원'
+  const people = peers.filter(person => kind === 'help' || !activeWork?.assignee_ids.includes(person.id))
+  const ready = Boolean(activeWork && people.some(person => person.id === recipientId))
+  const unavailable = kind === 'transfer' && !assigned.length ? '현재 맡은 일이 없어 넘길 수 없어요.'
+    : !peers.length ? '요청을 받을 다른 팀원이 없어요.'
+      : !works.length ? kind === 'transfer' ? '인계를 받을 수 있는 팀원이 있는 할 일이 없어요.' : '도움을 요청할 미완료 할 일이 없어요.' : ''
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (!ready || saving) return
     const form = event.currentTarget
-    void save('/requests', 'POST', { ...Object.fromEntries(new FormData(form)), work_id: workId, kind }).then(ok => {
-      if (ok) { form.reset(); setWorkId('') }
+    void save('/requests', 'POST', { ...Object.fromEntries(new FormData(form)), work_id: workId, recipient_id: recipientId, kind }).then(ok => {
+      if (ok) { form.reset(); setRecipientId('') }
     })
   }
 
-  return <section className="tp-coord-section">
-    <h2>도움과 인계</h2>
-    <p>팀원에게 도움이 필요한 내용을 전하거나, 내가 맡은 작업의 인계를 제안할 수 있어요.</p>
-    <form className="tp-coord-form" onSubmit={submit}>
-      <label>요청 종류<select disabled={saving} value={kind} onChange={event => {
-        setKind(event.target.value === 'transfer' ? 'transfer' : 'help')
-        setWorkId('')
-      }}><option value="help">도움 요청</option><option value="transfer">인계 제안</option></select></label>
-      <label>작업<select disabled={saving} required value={workId} onChange={event => setWorkId(event.target.value)}>
-        <option value="">작업 선택</option>{works.map(work => <option key={work.id} value={work.id}>{work.title}</option>)}
+  return <form id="coordination-compose" tabIndex={-1} className="tp-coord-form" onSubmit={submit}>
+    <label>요청 종류<select disabled={saving} value={kind} onChange={event => {
+      setKind(event.target.value === 'transfer' ? 'transfer' : 'help')
+      setWorkId(''); setRecipientId('')
+    }}><option value="help">도움 요청</option><option value="transfer">인계 제안</option></select></label>
+    {unavailable ? <p className="tp-coord-wide">{unavailable}</p> : <>
+      <label>할 일<select disabled={saving} required value={activeWork?.id ?? ''} onChange={event => {
+        setWorkId(event.target.value); setRecipientId('')
+      }}>
+        <option value="">할 일 선택</option>{works.map(work => <option key={work.id} value={work.id}>{work.title}</option>)}
       </select></label>
-      <label>받는 팀원<select disabled={saving} key={`${kind}:${workId}`} name="recipient_id" required>
+      {activeWork && <label>받는 팀원<select disabled={saving} required value={ready ? recipientId : ''} onChange={event => setRecipientId(event.target.value)}>
         <option value="">팀원 선택</option>{people.map(person => <option key={person.id} value={person.id}>{person.name}</option>)}
-      </select></label>
-      {kind === 'transfer' && <>
-        <label className="tp-coord-wide">진행 상황<textarea disabled={saving} name="progress" rows={2} required maxLength={2000} /></label>
-        <label className="tp-coord-wide">작업 파일 위치 또는 링크<input disabled={saving} name="working_material" required maxLength={2000} /></label>
-        <label>다음 응답 가능 시간<input disabled={saving} name="next_availability" required maxLength={160} /></label>
-      </>}
-      <label className="tp-coord-wide">{kind === 'help' ? '도움이 필요한 내용' : '남은 작업'}
-        <textarea disabled={saving} name="remaining" rows={3} required maxLength={2000} /></label>
-      <button disabled={saving || !activeWork || !people.length}>요청 보내기</button>
-    </form>
-    <h3>보내고 받은 요청</h3>
-    {data.requests.length ? <ul className="tp-coord-list">{data.requests.map(item => {
-      const incoming = item.recipient_id === memberId
-      const decide = (action: string) => void save(`/requests/${item.id}`, 'PATCH', { action },
-        action === 'accept' && item.kind === 'transfer')
-      return <li key={item.id} id={`coordination-${item.id}`} tabIndex={-1}>
-        <h3>{data.works.find(work => work.id === item.work_id)?.title ?? '작업'}</h3>
-        <p>{requestLabel[item.kind]} · {requestStatus[item.status]} · {incoming ? `보낸 사람 ${name(item.sender_id)}` : `받는 사람 ${name(item.recipient_id)}`}</p>
+      </select></label>}
+      {ready && <div className="tp-coord-wide tp-request-fields" key={`${kind}:${workId}:${recipientId}`}>
+        {kind === 'transfer' && <>
+          <label>진행 상황<textarea disabled={saving} name="progress" rows={2} required maxLength={2000} /></label>
+          <label>작업 파일 위치 또는 링크<input disabled={saving} name="working_material" required maxLength={2000} /></label>
+          <label>다음 응답 가능 시간<input disabled={saving} name="next_availability" required maxLength={160} /></label>
+        </>}
+        <label>{kind === 'help' ? '도움이 필요한 내용' : '남은 작업'}
+          <textarea disabled={saving} name="remaining" rows={3} required maxLength={2000} /></label>
+      </div>}
+      {ready && <button disabled={saving}>{kind === 'help' ? '도움 요청 보내기' : '인계 제안 보내기'}</button>}
+    </>}
+  </form>
+}
+
+export function Requests({ data, projectId, memberId, initialWorkId, save, saving }: WorkProps & {
+  memberId: string; initialWorkId?: string
+}) {
+  const [composing, setComposing] = useState(Boolean(initialWorkId))
+  const [decisionFocus, setDecisionFocus] = useState<{ id: string; button: HTMLButtonElement }>()
+  const heading = useRef<HTMLHeadingElement>(null)
+  useLayoutEffect(() => {
+    if (saving || !decisionFocus) return
+    if (document.activeElement === decisionFocus.button || document.activeElement === document.body) {
+      const target = document.getElementById(`coordination-${decisionFocus.id}`) ?? heading.current
+      target?.focus({ preventScroll: true })
+    }
+    setDecisionFocus(undefined)
+  }, [decisionFocus, saving])
+  const works = new Map(data.works.map(work => [work.id, work]))
+  const people = new Map(data.people.map(person => [person.id, person.name]))
+  const name = (id: string) => people.get(id) ?? '이전 팀원'
+  const incoming = (item: Request) => item.recipient_id === memberId
+  const mine = data.requests.filter(item => incoming(item) || item.sender_id === memberId)
+  const pending = mine.filter(item => incoming(item) && item.status === 'pending')
+  const activeHelp = (item: Request) => {
+    const work = works.get(item.work_id)
+    return incoming(item) && item.kind === 'help' && item.status === 'accepted' && work && work.state !== 'done'
+  }
+  const accepted = mine.filter(activeHelp)
+  const history = mine.filter(item => !(incoming(item) && item.status === 'pending') && !activeHelp(item))
+  function row(item: Request) {
+    const work = works.get(item.work_id)
+    const ownership = helpOwnership((work?.assignee_ids ?? []).flatMap(id => people.get(id) ?? []))
+    const decide = (action: 'accept' | 'decline' | 'cancel', button: HTMLButtonElement) => {
+      setDecisionFocus({ id: item.id, button })
+      void save(`/requests/${item.id}`, 'PATCH', { action }, action === 'accept' && item.kind === 'transfer')
+    }
+    return <li key={item.id} id={`coordination-${item.id}`} tabIndex={-1}>
+      <h3><a href={originalWorkUrl(projectId, item.work_id)}>{work?.title ?? '할 일'}</a></h3>
+      <p>{requestLabel[item.kind]} · {requestStatus[item.status]} · {incoming(item) ? `보낸 사람 ${name(item.sender_id)}` : `받는 사람 ${name(item.recipient_id)}`}</p>
+      {activeHelp(item) && <p>{ownership} 위의 링크로 원래 할 일을 열 수 있어요.</p>}
+      {item.status === 'pending' && <div className="tp-coord-actions">{incoming(item) ? <>
+        <button type="button" disabled={saving} onClick={e => decide('accept', e.currentTarget)}>수락</button>
+        <button type="button" disabled={saving} onClick={e => decide('decline', e.currentTarget)}>거절</button>
+      </> : <button type="button" disabled={saving} onClick={e => decide('cancel', e.currentTarget)}>요청 취소</button>}</div>}
+      <details className="tp-request-note"><summary>요청 내용 보기</summary>
         <dl>{item.kind === 'transfer' && <>
           <dt>진행 상황</dt><dd>{item.progress}</dd>
           <dt>작업 자료</dt><dd>{item.working_material}</dd>
           <dt>다음 응답 가능 시간</dt><dd>{item.next_availability}</dd>
         </>}<dt>{item.kind === 'help' ? '도움이 필요한 내용' : '남은 작업'}</dt><dd>{item.remaining}</dd></dl>
-        {item.status === 'pending' && <div className="tp-coord-actions">{incoming ? <>
-          <button type="button" disabled={saving} onClick={() => decide('accept')}>수락</button>
-          <button type="button" disabled={saving} onClick={() => decide('decline')}>거절</button>
-        </> : <button type="button" disabled={saving} onClick={() => decide('cancel')}>요청 취소</button>}</div>}
-      </li>
-    })}</ul> : <p className="tp-coord-empty">보내거나 받은 요청이 없어요.</p>}
+      </details>
+    </li>
+  }
+  return <section className="tp-coord-section">
+    <h2 ref={heading} tabIndex={-1}>나에게 온 요청 {pending.length}개</h2>
+    {pending.length ? <ul className="tp-coord-list">{pending.map(row)}</ul> : <p className="tp-coord-empty">답할 요청이 없어요.</p>}
+    {!!accepted.length && <><h2>도와주기로 한 일</h2><ul className="tp-coord-list">{accepted.map(row)}</ul></>}
+    <div className="tp-coord-actions"><button type="button" aria-expanded={composing} onClick={() => setComposing(open => !open)}>{composing ? '새 요청 닫기' : '새 요청'}</button></div>
+    {composing && <RequestComposer {...{ data, memberId, initialWorkId, save, saving }} />}
+    <h2>보낸 요청과 지난 요청</h2>
+    {history.length ? <ul className="tp-coord-list">{history.map(row)}</ul> : <p className="tp-coord-empty">보낸 요청이나 지난 요청이 없어요.</p>}
   </section>
 }

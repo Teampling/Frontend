@@ -21,7 +21,7 @@ import { TaskView } from '../tasks/TaskView'
 import { ProjectMembers } from './ProjectMembers'
 import { ProjectSettings } from './ProjectSettings'
 
-const projectTabs = [['overview', '개요'], ['work', '할 일'], ['notices', '공지'], ['resources', '자료'], ['submission', '제출 점검'], ['coordination', '협업 기록'], ['rooms', '채팅'], ['members', '팀원']] as const
+const projectTabs = [['overview', '개요'], ['work', '할 일'], ['notices', '공지'], ['resources', '자료'], ['submission', '제출 점검'], ['coordination', '팀 작업'], ['rooms', '채팅'], ['members', '팀원']] as const
 
 function ProjectOverview({ project, onOpen }: { project: Project; onOpen: RouteLinkClick }) {
   const { attention, upcoming } = prioritizeDeadlines(project.tasks, task => task, new Date(teamDay() + 'T12:00:00'))
@@ -77,7 +77,7 @@ export function ProjectPage({ project, tab, detail, subdetail, photo, onOpen, re
   const memberRoute = workRoute + '/member-'
   const fromWork = returnTo === workRoute || returnTo?.startsWith(memberRoute)
   const collectionFilter = inspect ? returnTo?.startsWith(memberRoute) ? returnTo.slice(memberRoute.length) : undefined : filter
-  const compact = !!inspect || (tab === 'rooms' && !!detail)
+  const compact = !!inspect || tab === 'coordination' || (tab === 'rooms' && !!detail)
   const ready = tasks.data != null && members.data != null && member
   useEffect(() => {
     if (!inspect) return

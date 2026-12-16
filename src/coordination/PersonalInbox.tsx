@@ -1,0 +1,66 @@
+import { useEffect, useState } from 'react'
+import type { Project } from '../data'
+import type { RouteLinkClick } from '../shared/navigation'
+import { observeVisibleRefresh } from '../submission/freshness'
+import { readInbox, type InboxItem } from './api'
+import { coordinationUrl, helpOwnership, originalWorkUrl } from './routes'
+import './coordination.css'
+
+export function InboxSections({ rows, showPending, onOpen }: {
+  rows: InboxItem[]; showPending: boolean; onOpen?: RouteLinkClick
+}) {
+  const pending = showPending ? rows.filter(item => item.status === 'pending') : []
+  const accepted = rows.filter(item => item.status === 'accepted' && item.kind === 'help')
+  return <>
+    {!!pending.length && <section className="tp-inbox-summary" aria-label="답할 요청">
+      <h2>답할 요청 {pending.length}개</h2>
+      <ul>{pending.map(item => <li key={item.id}>
+        <a id={`personal-request-${item.id}`} href={coordinationUrl(item.project_id, 'inbox', item.id)} onClick={onOpen}>
+          <strong>{item.work_title}</strong><small>{item.project_name} · {item.sender_name}님의 {item.kind === 'help' ? '도움 요청' : '인계 제안'}</small>
+        </a>
+      </li>)}</ul>
+    </section>}
+    {!!accepted.length && <section className="tp-inbox-summary" aria-label="도와주기로 한 일">
+      <h2>도와주기로 한 일</h2>
+      <ul>{accepted.map(item => <li key={item.id}>
+        <a id={`personal-help-${item.id}`} href={originalWorkUrl(item.project_id, item.work_id)} onClick={onOpen}>
+          <strong>{item.work_title}</strong><small>{item.project_name} · {item.sender_name}님의 요청</small>
+        </a>
+        <small>{helpOwnership(item.assignee_names)}</small>
+      </li>)}</ul>
+    </section>}
+  </>
+}
+
+export function PersonalInbox({ projects, showPending = false, onOpen }: {
+  projects: readonly Project[]; showPending?: boolean; onOpen: RouteLinkClick
+}) {
+  const [rows, setRows] = useState<InboxItem[]>([])
+  const [failed, setFailed] = useState(false)
+  const [retry, setRetry] = useState(0)
+  const active = projects.length > 0
+  useEffect(() => {
+    if (!active) return
+    let controller: AbortController | undefined
+    function refresh() {
+      controller?.abort()
+      const request = controller = new AbortController()
+      void readInbox(request.signal).then(next => {
+        if (request.signal.aborted) return
+        setRows(next)
+        setFailed(false)
+      }, () => {
+        if (request.signal.aborted) return
+        setRows([])
+        setFailed(true)
+      })
+    }
+    refresh()
+    const stop = observeVisibleRefresh(refresh)
+    return () => { controller?.abort(); stop() }
+  }, [active, retry])
+  if (!active) return null
+  const allowed = new Set(projects.map(project => project.id))
+  return failed ? <p role="status">도움과 인계 목록을 불러오지 못했어요. <button type="button" onClick={() => setRetry(n => n + 1)}>다시 시도</button></p>
+    : <InboxSections rows={rows.filter(item => allowed.has(item.project_id))} showPending={showPending} onOpen={onOpen} />
+}

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { Notice, Project } from '../data'
 import { listProjectMembers } from '../api/projects'
+import { PersonalInbox } from '../coordination/PersonalInbox'
 import { projectDeadlineLabel } from '../projects/projectDeadline'
 import { projectUrl, type RouteLinkClick } from '../shared/navigation'
 import { shiftDay } from '../shared/dates'
@@ -101,6 +102,7 @@ export function HomeDashboard({ projects, mine, workLoading, onOpen, notices, no
     <p>초대받았나요? 가입한 이메일의 초대장을 확인하세요.</p>
   </section>
   return <div className="desk">
+    <PersonalInbox key={memberId} projects={projects} showPending onOpen={onOpen} />
     <div className="desk-title"><h2>내 일정</h2><span>{day.slice(0, 4)}년 {Number(day.slice(5, 7))}월</span>
       <button aria-label="이전 주" onClick={() => setDay(shiftDay(day, -7))}><Icon name="right" /></button>
       <button aria-label="다음 주" onClick={() => setDay(shiftDay(day, 7))}><Icon name="right" /></button>
