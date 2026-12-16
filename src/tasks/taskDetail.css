@@ -76,15 +76,17 @@
   .st-detail .tp-review-actions button { min-height: 44px; font-size: 14px; padding-inline: 6px; }
   .studio:has(.tp-task-activity :is(textarea, input:not([type=checkbox],[type=file]), select):focus) .mobile-nav { display: none; }
 }
+.st-detail { container: task-detail / inline-size; }
 .tp-detail-workspace { display: grid; align-items: start; grid-template-columns: minmax(0, 1fr) minmax(240px, 320px); gap: clamp(16px, 3vw, 32px); }
 .tp-detail-main { min-width: 0; }
-.tp-task-tabs { display: grid; grid-template-columns: .76fr 1.1fr 1.1fr .85fr; gap: 3px; border-block-end: 1px solid var(--tp-line); }
-.st-detail .tp-task-tabs button { display: flex; justify-content: center; align-items: center; gap: 4px;
-  min-height: 46px; min-width: 0; padding: 4px 3px; font-size: 14px; font-weight: 660; white-space: nowrap;
+/* Tabs keep their label and badge together; they wrap to a new row rather than overlap when the pane narrows. */
+.tp-task-tabs { display: flex; flex-wrap: wrap; gap: 2px 3px; border-block-end: 1px solid var(--tp-line); }
+.st-detail .tp-task-tabs button { display: flex; flex: 1 0 auto; justify-content: center; align-items: center; gap: 5px;
+  min-height: 46px; padding: 4px 10px; font-size: 14px; font-weight: 660; white-space: nowrap;
   border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: transparent; color: var(--tp-muted); }
 .st-detail .tp-task-tabs button[aria-selected="true"] { color: var(--tp-orange); border-color: currentColor; background: var(--tp-warm); }
 .st-detail .tp-task-tabs button:focus-visible { outline-offset: -3px; }
-.tp-tab-count { background: #f1ece7; color: var(--tp-ink); border-radius: 1em; padding: 1px 4px; font-size: 11px; font-variant-numeric: tabular-nums; }
+.tp-tab-count { flex: none; white-space: nowrap; line-height: 1.45; background: #f1ece7; color: var(--tp-ink); border-radius: 1em; padding: 1px 5px; font-size: 11px; font-variant-numeric: tabular-nums; }
 .tp-task-tabpanel:not([hidden]) { display: grid; align-content: start; gap: 16px; padding-block: 14px; }
 .tp-task-tabpanel[hidden] { display: none; }
 .tp-task-tabpanel > * { min-width: 0; }
@@ -120,11 +122,18 @@
 .tp-prior-request { border-top: 1px solid var(--tp-line); padding-block-start: 8px; font-size: 14px; }
 .rv-comparison { margin-block: 6px; }
 
+/* The detail splits into two columns only when its own pane is wide enough to show the summary beside it. */
+@container task-detail (max-width: 760px) {
+  .tp-detail-workspace { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .tp-task-summary { position: static; max-height: none; overflow: visible; }
+}
 @media (max-width: 800px) {
+  /* The fixed mobile action bar needs the viewport, not the detail pane, as its containing block. */
+  .st-detail { container: normal; }
   .st-detail .tp-task-activity { --tp-header-offset: 58px; }
   .tp-detail-workspace { grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .tp-task-summary { position: static; max-height: none; overflow: visible; }
-  .st-detail .tp-task-tabs button { font-size: 13px; }
+  .st-detail .tp-task-tabs button { font-size: 13px; padding-inline: 7px; gap: 4px; }
   .tp-next { display: block; padding: 9px 10px; }
   .tp-next-action { position: fixed; z-index: 5; inset: auto 0 env(safe-area-inset-bottom); background: white;
     border-top: 1px solid var(--tp-line); padding: 7px max(12px, env(safe-area-inset-left)); }
