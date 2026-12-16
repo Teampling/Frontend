@@ -85,7 +85,18 @@ export function Checklist({ project, task, items, editable, author, blocked, mut
   </div>
 }
 
-export function ChangeHistory({ project, task, events, currentAttachment }: Context & { events: WorkEvent[]; currentAttachment?: string | null }) {
+function EventNote({ event }: { event: WorkEvent }) {
+  const [open, setOpen] = useState(false)
+  return <div>
+    {event.url && <div><SmartText text={event.url} /></div>}
+    {event.body && <><button type="button" aria-expanded={open} onClick={() => setOpen(value => !value)}>{open ? '내용 닫기' : '내용 보기'}</button>
+      {open && <p><SmartText text={event.body} /></p>}</>}
+  </div>
+}
+
+export function ChangeHistory({ project, task, events, currentAttachment, materialsOnly }: Context & {
+  events: WorkEvent[]; currentAttachment?: string | null; materialsOnly?: boolean
+}) {
   const [limit, setLimit] = useState(12)
   const uploads = new Map<string, { id: string; position: number }>()
   let requestCount = 0
@@ -96,7 +107,8 @@ export function ChangeHistory({ project, task, events, currentAttachment }: Cont
     const label = event.kind !== 'request' ? actions[event.kind] ?? '할 일을 변경했어요'
       : `${event.reviewer_id ? memberLabel(project, event.reviewer_id) + '님에게 ' : ''}${++requestCount > 1 ? '다시 ' : ''}확인 요청`;
     return { event, label }
-  }).reverse()
+  }).filter(({ event }) => !materialsOnly || event.kind === 'attachment' || event.kind === 'result' ||
+    (event.kind === 'request' && Boolean(event.url))).reverse()
   return <>
     {!changes.length && <p className="tp-muted">아직 변경 기록이 없어요.</p>}
     <ol className="tp-history">{changes.slice(0, limit).map(({ event, label }) => {
@@ -106,10 +118,7 @@ export function ChangeHistory({ project, task, events, currentAttachment }: Cont
         {event.kind === 'attachment' && event.filename && (!upload || upload.id !== event.id || event.attachment_id === currentAttachment) && <small>{event.filename}</small>}
         {upload?.id === event.id && event.attachment_id !== currentAttachment &&
           <PreviousAttachment event={event} projectId={project.id} workId={task.id} position={upload.position} />}
-        {['attachment', 'result', 'request', 'changes', 'approve'].includes(event.kind) && (event.body || event.url) && <details><summary>내용 보기</summary>
-          {event.body && <p><SmartText text={event.body} /></p>}
-          {event.url && <SmartText text={event.url} />}
-        </details>}
+        {['attachment', 'result', 'request', 'changes', 'approve'].includes(event.kind) && (event.body || event.url) && <EventNote event={event} />}
       </li>
     })}</ol>
     {changes.length > limit && <button type="button" onClick={() => setLimit(limit + 12)}>이전 변경 더 보기</button>}

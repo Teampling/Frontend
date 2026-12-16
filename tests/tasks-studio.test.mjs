@@ -156,9 +156,10 @@ async function detail(changes, overrides) {
 test('assignee has state but not planning controls; creator and project contact appear on read-only work', async () => {
   const html = await detail({ detail: '파일 https://example.org/' })
   assert.match(html, /href="https:\/\/example.org\/"/)
-  assert.match(html, /오탈자 확인 상태/)
+  assert.match(html, /<select[^>]*aria-label="오탈자 확인 진행 단계"/)
   assert.match(html, /내 할 일/)
-  assert.doesNotMatch(html, /할 일 수정/)
+  assert.doesNotMatch(html, /<button[^>]*>할 일 수정/ )
+  assert.match(html, /할 일 수정과 담당자 배정은 작성자만/ )
   const viewer = await detail({ assignee_ids: [] })
   assert.match(viewer, /민.*님과 채팅/)
   assert.match(viewer, new RegExp(`href="#project/[^/]+/coordination/help/${task.id}"`))
@@ -186,11 +187,11 @@ test('detail offers non-final stages during review and after approval to contrib
   const waiting = { review_status: 'requested', reviewer_id: 'other' }
   for (const role of [{ author_id: 'me', assignee_ids: [] }, { author_id: 'other', assignee_ids: ['me'] }]) {
     const pending = await detail({ ...waiting, ...role, status: '진행 중' })
-    assert.match(pending, /진행 단계[\s\S]*시작 전으로 이동/)
-    assert.doesNotMatch(pending, /완료로 이동/)
+    assert.match(pending, /진행 단계[\s\S]*<option value="할 일">시작 전/)
+    assert.doesNotMatch(pending, /<option value="완료"|완료로 바꾸기/)
     const approved = await detail({ ...role, review_status: 'approved', status: '진행 중' })
-    assert.match(approved, /진행 단계[\s\S]*시작 전으로 이동/)
-    assert.match(approved, /<button[^>]*>할 일 완료로 이동/)
+    assert.match(approved, /진행 단계[\s\S]*<option value="할 일">시작 전/)
+    assert.doesNotMatch(approved, /완료로 바꾸기/) // Require freshly read revision status before completion.
     assert.doesNotMatch(approved, /<option value="완료"/)
   }
   for (const review_status of ['requested', 'approved']) {
@@ -226,11 +227,11 @@ test('upload is available to contributors and never anonymous bystanders; approv
   assert.match(html, /type="file"/)
   assert.match(html, /application\/pdf/)
   assert.match(html, /팀에 올릴 파일 선택/)
-  assert.match(html, /댓글·결과·검토 요청에 붙는 파일이 아니에요/)
+  assert.match(html, /파일을 올리면 팀에 바로 공개돼요/ )
   assert.doesNotMatch(html, /이 파일을 팀에 올리기/)
   assert.doesNotMatch(await detail({ assignee_ids: [] }), /type="file"/)
   assert.doesNotMatch(await detail({ review_status: 'requested' }), /승인하면 완료로 이동/)
-  assert.match(await detail({ review_status: 'approved' }), /완료로 이동/)
+  assert.doesNotMatch(await detail({ review_status: 'approved' }), /승인하면 완료로 이동/ )
 })
 test('short dated plans allow an empty description; editor respects server field limits', async () => {
   const { TaskEditor } = await load('src/tasks/TaskEditor.tsx', [auth])
@@ -259,6 +260,6 @@ test('a long thread does not push the latest comment or result into the change h
   const history = render(ChangeHistory, { project, task, events })
   assert.match(history, /href="https:\/\/example.org\/art"/)
   assert.match(history, /인쇄용.pdf/)
-  assert.match(history, /검수 요청/)
+  assert.match(history, /<button[^>]*aria-expanded="false"[^>]*>내용 보기/ )
   assert.doesNotMatch(history, /comment-15/)
 })

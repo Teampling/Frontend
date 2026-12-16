@@ -8,7 +8,8 @@ export function waitingForActiveReviewer(work: Pick<Task, 'review_status' | 'rev
 }
 
 export type ComposeKind = 'comment' | 'result' | 'request'
-type Draft = { body: string; url: string; reviewer: string }
+export type ReviewTarget = { material: ExpectedMaterial; headId: string | null }
+type Draft = { body: string; url: string; reviewer: string; target?: ReviewTarget }
 type Drafts = Record<ComposeKind, Draft>
 const emptyDraft = (): Draft => ({ body: '', url: '', reviewer: '' })
 

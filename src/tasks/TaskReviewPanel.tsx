@@ -109,7 +109,7 @@ export function TaskReviewPanel({ projectId, taskId, snapshot, phase, decide, bl
       {source.text && <p><SmartText text={source.text} /></p>}
     </div>
     {request?.body && <p><strong>요청 내용</strong> <SmartText text={request.body} /></p>}
-    {snapshot?.changes?.body && <details><summary>이전 수정 요청</summary><SmartText text={snapshot.changes.body} /></details>}
+    {snapshot?.changes?.body && <div className="tp-prior-request"><h4>이전 수정 요청</h4><SmartText text={snapshot.changes.body} /></div>}
   </section>
 }
 

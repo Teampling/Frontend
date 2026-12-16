@@ -94,14 +94,14 @@ export function NewIssueForm({ events, head, owners, requester, pending, draft, 
   </form>
 }
 
-export function ResponseForm({ issue, events, pending, canAddMaterial, save }: {
-  issue: Issue; events: WorkEvent[]; pending: boolean; canAddMaterial: boolean; save: (data: IssueUpdate) => Promise<boolean>
+export function ResponseForm({ issue, events, pending, canAddMaterial, inline = false, save }: {
+  issue: Issue; events: WorkEvent[]; pending: boolean; canAddMaterial: boolean; inline?: boolean; save: (data: IssueUpdate) => Promise<boolean>
 }) {
   const [opened, setOpened] = useState(false)
   const [sourceId, select] = useState('')
-  const source = events.find(event => event.id === sourceId)
   const first = events[0]
-  if (!opened) return first ? <button type="button" disabled={pending}
+  const source = sourceId ? events.find(event => event.id === sourceId) : inline ? first : undefined
+  if (!opened && (!inline || !first && !sourceId)) return first ? <button type="button" disabled={pending}
     onClick={() => { select(first.id); setOpened(true) }}>수정 결과 연결</button>
     : canAddMaterial && <p className="rv-hint">새 파일을 팀에 올리거나 결과를 등록한 다음 여기에 연결하세요.</p>
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -115,7 +115,9 @@ export function ResponseForm({ issue, events, pending, canAddMaterial, save }: {
     })) setOpened(false)
   }
   return <form className="rv-form" onSubmit={submit}>
-    <fieldset disabled={pending}>
+    <fieldset disabled={pending} onChange={event => {
+      if (inline && !sourceId && source && !(event.target instanceof HTMLSelectElement)) select(source.id)
+    }}>
       {source ? <><EventField events={events} selected={source} select={select} label="수정 버전" />
         <PageField source={source} page={issue.response_page ?? issue.page} /></> : <p role="alert">선택한 결과를 찾을 수 없어요.
         {first && <button type="button" onClick={() => select(first.id)}>최신 결과 선택</button>}</p>}
@@ -123,7 +125,7 @@ export function ResponseForm({ issue, events, pending, canAddMaterial, save }: {
         placeholder="예: 오른쪽 상단 범례에 단위를 추가했습니다." /></label>
       <div className="rv-actions">
         <button type="submit" disabled={!source}>수정 결과 제출</button>
-        <button type="button" className="rv-secondary" onClick={() => setOpened(false)}>취소</button>
+        {!inline && <button type="button" className="rv-secondary" onClick={() => setOpened(false)}>취소</button>}
       </div>
     </fieldset>
   </form>

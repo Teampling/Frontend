@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import type { WorkEvent } from '../api/work'
 import type { Project, Task } from '../data'
 import type { Issue, IssueUpdate } from './api'
@@ -11,12 +12,13 @@ import './revisions.css'
 type Props = {
   project: Project; task: Pick<Task, 'assignee_ids' | 'author_id' | 'reviewer_id' | 'review_status'>; workId: string; memberId: string; events: WorkEvent[]
   issues?: Issue[]; loadError: string; blocked: boolean; waiting: boolean
+  flowId?: string; cardId?: (issue: Issue) => string; upload?: ReactNode; rereview?: ReactNode; startFlow?: (issue: Issue) => void
   retry: () => void; onChange: (issue: Issue, change: IssueUpdate) => Promise<boolean>
 }
 
 const labels = { open: '수정 대기', responded: '확인 대기', resolved: '해결됨' }
 
-export function RevisionPanel({ project, task, workId, memberId, events, issues, loadError, blocked, waiting, retry, onChange }: Props) {
+export function RevisionPanel({ project, task, workId, memberId, events, issues, loadError, blocked, waiting, retry, onChange, flowId, cardId, upload, rereview, startFlow }: Props) {
   const outstanding = issues && requiredRemaining(issues)
   const materials = reviewEvents(events)
   const latestRequest = materials.find(event => event.kind === 'request')
@@ -35,8 +37,14 @@ export function RevisionPanel({ project, task, workId, memberId, events, issues,
     {loadError && <p role="alert">{loadError}</p>}
     {!issues && !loadError && <p role="status">수정 지적을 불러오는 중…</p>}
     {issues?.length === 0 && <p className="rv-hint">등록된 수정 항목이 없어요.</p>}
-    {!!issues?.length && <ul className="rv-list">
-      {issues.map(issue => {
+    {([true, false] as const).map(requiredGroup => {
+      const group = issues?.filter(issue => (issue.required !== false) === requiredGroup) ?? []
+      if (!group.length) return null
+      return <section key={String(requiredGroup)} className="tp-revision-group" data-required={requiredGroup}
+        aria-label={requiredGroup ? '필수 수정' : '참고 의견'}>
+        <h4>{requiredGroup ? '필수 수정' : '참고 의견'} <small>{group.length}</small></h4>
+        {!requiredGroup && <p className="rv-hint">참고 의견은 승인이나 제출을 막지 않아요.</p>}
+        <ul className="rv-list">{group.map(issue => {
         const ownerActive = assignees.includes(issue.owner_id) &&
           (!project.member_records || current.includes(issue.owner_id))
         const resolve = issue.status === 'responded' && task.reviewer_id === memberId &&
@@ -47,10 +55,16 @@ export function RevisionPanel({ project, task, workId, memberId, events, issues,
         const bound = latestRequest && resolutions.has(`${issue.id} ${issue.revision} ${latestRequest.id}`)
         const reviewerCanReopen = issue.status === 'resolved' && task.reviewer_id === memberId && issue.reviewer_id === memberId
         const reopen = reviewerCanReopen && (!required || ownerActive && (!approved || bound))
-        return <li key={issue.id}>
+        const ownWork = Boolean(memberId && issue.owner_id === memberId && ownerActive)
+        const guided = required && ownWork && !waiting && issue.status !== 'resolved'
+        const canWork = ownWork && issue.status === 'open'
+        const candidates = responseEvents(materials, issue.response ?? issue.source, memberId)
+        const response = <ResponseForm key={issue.revision} issue={issue} pending={blocked} canAddMaterial={!waiting}
+          inline={guided} events={candidates} save={change => onChange(issue, change)} />
+        return <li key={issue.id} id={cardId?.(issue)} tabIndex={-1} data-workflow={guided || undefined}>
         <div className="rv-meta">
           <strong>{issue.source.content_type === 'application/pdf' && `${issue.page}쪽 · `}{issue.region}</strong>
-          <span data-status={issue.status}>{issue.required === false ? '의견' : '필수 수정'} · {labels[issue.status]}</span>
+          <span data-status={issue.status}>{required ? '필수 수정' : '참고 의견'} · {labels[issue.status]}</span>
         </div>
         <p>{issue.requested_change}</p>
         <small>담당 {name(issue.owner_id)} · 검토 {name(issue.reviewer_id)}</small>
@@ -60,11 +74,15 @@ export function RevisionPanel({ project, task, workId, memberId, events, issues,
         <RevisionComparison projectId={project.id} workId={workId} issue={issue}
           relatedResult={issue.source.kind === 'request' && issue.source.version
             ? resultVersions.get(issue.source.version) : undefined} />
-        {issue.status === 'open' && issue.owner_id === memberId && task.assignee_ids?.includes(memberId) && <>
-          {waiting && <small>새 결과 등록은 {name(issue.reviewer_id)}님의 검토가 끝난 후 가능해요.</small>}
-          <ResponseForm key={issue.revision} issue={issue} pending={blocked} canAddMaterial={!waiting}
-            events={responseEvents(materials, issue.response ?? issue.source, memberId)} save={change => onChange(issue, change)} />
-        </>}
+        {waiting && canWork && <small>새 결과 등록은 {name(issue.reviewer_id)}님의 검토가 끝난 후 가능해요.</small>}
+        {guided ? <ol className="tp-correction-steps" aria-label="필수 수정 순서">
+          <li><h5>1. 수정본 파일 올리기</h5>{issue.status === 'responded' ? <p>연결된 수정본을 올렸어요.</p>
+            : flowId === issue.id && upload ? upload : startFlow && <button type="button" onClick={() => startFlow(issue)}>이 항목에 수정본 올리기</button>}</li>
+          <li><h5>2. 변경 위치·내용 적고 연결</h5>{issue.status === 'responded' ? <p>변경 내용을 연결했어요.</p> : response}</li>
+          <li><h5>3. 다시 검토 요청</h5>{issue.status === 'responded' ? flowId === issue.id ? rereview
+            : startFlow && <button type="button" onClick={() => startFlow(issue)}>이어서 검토 요청</button>
+            : <p>변경 내용을 연결하면 다시 검토를 요청할 수 있어요.</p>}</li>
+        </ol> : canWork && response}
         {issue.status === 'open' && !ownerActive && canTransfer && (current.length ? <form key={issue.revision} onSubmit={e => {
           e.preventDefault()
           const owner = new FormData(e.currentTarget).get('owner')
@@ -87,7 +105,8 @@ export function RevisionPanel({ project, task, workId, memberId, events, issues,
             {issue.status === 'responded' ? '해결 처리' : '다시 열기'}
           </button>}
         </li>
-      })}
-    </ul>}
+        })}</ul>
+      </section>
+    })}
   </section>
 }
