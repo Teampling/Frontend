@@ -2,6 +2,9 @@ import { useContext, useLayoutEffect, useRef, useState } from 'react'
 import { changeWorkStatus } from '../api/work'
 import { useAuth } from '../app/AuthProvider'
 import { WorkspaceProjects } from '../app/workspaceProjects'
+import { PersonalInbox } from '../coordination/PersonalInbox'
+import { coordinationUrl } from '../coordination/routes'
+import { TaskDependencyList, useTaskDependencies } from '../coordination/taskDependencies'
 import { statuses, type Project, type Status } from '../data'
 import { projectUrl, type RouteLinkClick } from '../shared/navigation'
 import { useListState } from '../shared/storage'
@@ -34,6 +37,7 @@ export function TaskView(props: Props) {
 
 function TaskCollection({ entries, project, reload, onTaskLink, memberFilter, scope, memberId }: Props & { scope: string; memberId?: string }) {
   const projects = useContext(WorkspaceProjects)
+  const { data: coordination } = useTaskDependencies(project?.id, memberId)
   const allRoute = !project && globalThis.location?.hash === '#tasks/all'
   const [view, setView] = useListState<View>(scope + '-view', project ? 'board' : 'list')
   const [filters, setFilters] = useListState<Filters>(scope + '-filters', project || allRoute ? clear : { ...clear, relation: 'assigned' })
@@ -97,6 +101,7 @@ function TaskCollection({ entries, project, reload, onTaskLink, memberFilter, sc
     try {
       await changeWorkStatus(owner.id, task.id, next)
       saved = true
+      window.dispatchEvent(new Event('teampling:activity'))
       await reload()
       const destination = laneOf({ ...task, status: next })
       if (displayedView === 'board' && !status) {
@@ -153,6 +158,11 @@ function TaskCollection({ entries, project, reload, onTaskLink, memberFilter, sc
   return <section className="st-tasks" aria-label="할 일">
     <style>{taskCollectionCss}</style>
     {!project && <p className="st-scope">참여 중인 프로젝트에서 내가 만들었거나 맡은 일, 확인할 일이 나와요.</p>}
+    {!project && memberId && projects && <PersonalInbox projects={projects} onOpen={onTaskLink} />}
+    {!project && !!projects?.length && <details className="tp-personal-records">
+      <summary>내가 한 일</summary>
+      <ul>{projects.map(item => <li key={item.id}><a href={coordinationUrl(item.id, 'portfolio')} onClick={onTaskLink}>{item.name}</a></li>)}</ul>
+    </details>}
     <div className="st-tools">
       <div className="st-views" role="group" aria-label="할 일 보기">
         {(Object.keys(views) as View[]).map(key => <button key={key} aria-pressed={displayedView === key} onClick={() => {
@@ -191,6 +201,7 @@ function TaskCollection({ entries, project, reload, onTaskLink, memberFilter, sc
       <small aria-live="polite">{searching ? '모든 상태 검색 결과' : '필터 결과'} {visible.length}건 · 전체 {entries.length}건</small>
     </div>}
     {feedback && <p role="status">{feedback}</p>}
+    {project && coordination && <TaskDependencyList data={coordination} project={project} taskIds={visible.map(({ task }) => task.id)} onOpen={onTaskLink} />}
     {!visible.length && <div className="st-empty">
       {searching ? <>검색어와 일치하는 할 일이 없어요.
         {panel !== 'search' && <button type="button" onClick={() => { changeQuery(''); setPanel('search') }}>검색 해제</button>}</>

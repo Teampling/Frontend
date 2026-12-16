@@ -52,7 +52,7 @@ test('dependency links name the unfinished prerequisite and its actual assignee'
   const data = { works, people: [{ id: 'owner', name: '지우' }], dependencies: [{ work_id: 'w', upstream_id: 'before' },
     { work_id: 'w', upstream_id: 'done' }, { work_id: 'after', upstream_id: 'w' }] }
   const html = render(ux.TaskDependencies, { data, project, taskId: 'w' })
-  assert.match(html, /먼저 끝낼 일[\s\S]*#project\/p\/work\/before[\s\S]*캡션 정리[\s\S]*지우/)
+  assert.match(html, /표지 전에 끝낼 일:[\s\S]*#project\/p\/work\/before[\s\S]*캡션 정리[\s\S]*지우/)
   assert.match(html, /#project\/p\/work\/after[\s\S]*인쇄/)
   assert.doesNotMatch(html, /이미 완료/)
 })

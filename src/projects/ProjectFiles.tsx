@@ -1,32 +1,82 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { apiBlob, apiErrorMessage, apiRequest } from '../api/client'
 import { useResource } from '../app/useResource'
 import type { Project } from '../data'
+import { projectUrl } from '../shared/navigation'
 import { Heading } from '../shared/ui/Content'
-import { taskUrl } from '../tasks/model'
+import { submissionApi, type Status } from '../submission/api'
+import { observeVisibleRefresh } from '../submission/freshness'
 import { TaskThumbnail } from '../tasks/TaskThumbnail'
+import './project-files.css'
 
+type Review = 'unreviewed' | 'requested' | 'approved' | 'changes' | 'invalidated'
 type Artifact = {
   work_id: string; attachment_id: string; filename: string; content_type: string
   size_bytes: number; version: number | null; created_at: string; approved: boolean; latest: boolean
+  work_title?: string; event_id?: string; upload_ordinal?: number; review_status?: Review
 }
+type Filter = 'all' | 'submission' | 'requested' | 'approved' | 'changes'
+type Pin = 'ready' | 'needs-check'
 
-export function fileGroups(files: Artifact[], query: string) {
-  const groups = new Map<string, Artifact[]>()
-  const search = query.normalize().trim().toLowerCase()
-  for (const file of files) {
-    if (!file.filename.normalize().toLowerCase().includes(search)) continue
-    if (!groups.has(file.work_id)) groups.set(file.work_id, [])
-    groups.get(file.work_id)!.push(file)
+const filters: Record<Filter, string> = {
+  all: '전체', submission: '제출할 파일', requested: '확인 중', approved: '승인본', changes: '수정 요청',
+}
+const normalize = (value: string) => value.normalize().toLowerCase()
+const pinKey = (workId: string, eventId: string) => `${workId}/${eventId}`
+
+export function submissionPins(status?: Pick<Status, 'plan' | 'checks'>) {
+  const checks = new Map(status?.checks.map(check => [check.id, check.issue]))
+  const pins = new Map<string, Pin>()
+  for (const condition of status?.plan?.conditions ?? []) {
+    if (condition.kind !== 'file' || !condition.work_id || !condition.event_id) continue
+    const key = pinKey(condition.work_id, condition.event_id)
+    const passes = checks.get(condition.id) === null
+    pins.set(key, passes && pins.get(key) !== 'needs-check' ? 'ready' : 'needs-check')
   }
-  const order = (a: Artifact, b: Artifact) => Number(b.approved) - Number(a.approved)
-    || Number(b.latest) - Number(a.latest) || b.created_at.localeCompare(a.created_at)
-  return [...groups.values()].map(group => group.sort(order)).sort(([a], [b]) => order(a, b))
+  return pins
 }
 
-function FileRow({ projectId, file }: { projectId: string; file: Artifact }) {
+function pinFor(file: Artifact, pins?: ReadonlyMap<string, Pin>): Pin | undefined {
+  const pin = file.event_id && pins?.get(pinKey(file.work_id, file.event_id))
+  if (!pin) return undefined
+  // The list and plan are read separately. A newer list can already show that the pin is stale.
+  return pin === 'ready' && file.latest && file.approved ? 'ready' : 'needs-check'
+}
+
+function reviewFor(file: Artifact): Review {
+  return file.review_status ?? (file.approved ? 'approved' : 'unreviewed')
+}
+
+export function fileGroups(files: Artifact[], query: string, { filter = 'all', pins, taskTitles }: {
+  filter?: Filter; pins?: ReadonlyMap<string, Pin>; taskTitles?: ReadonlyMap<string, string>
+} = {}) {
+  const groups = new Map<string, Artifact[]>()
+  const search = normalize(query.trim())
+  for (const file of files) {
+    const title = file.work_title ?? taskTitles?.get(file.work_id) ?? ''
+    if (!normalize(file.filename).includes(search) && !normalize(title).includes(search)) continue
+    const matchesFilter = filter === 'all' || (filter === 'submission' ? pinFor(file, pins) === 'ready' : reviewFor(file) === filter)
+    if (!matchesFilter) continue
+    const group = groups.get(file.work_id)
+    if (group) group.push(file)
+    else groups.set(file.work_id, [file])
+  }
+  // Preserve the server's full-precision order between works of equal priority.
+  return [...groups.values()]
+    .map(group => group.sort((a, b) => Number(b.latest) - Number(a.latest)
+      || (b.upload_ordinal ?? 0) - (a.upload_ordinal ?? 0)))
+    .sort(([a], [b]) => Number(b.approved) - Number(a.approved) || Number(b.latest) - Number(a.latest))
+}
+
+export function FileRow({ projectId, file, pin }: { projectId: string; file: Artifact; pin?: Pin }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const ordinal = file.upload_ordinal == null ? '' : `${file.upload_ordinal}번째 업로드`
+  const review = {
+    unreviewed: file.latest ? '확인 전' : '현재 검토 대상 아님', requested: '확인 중',
+    approved: '승인본', changes: '수정 요청', invalidated: '승인 만료',
+  }[reviewFor(file)]
+  const downloadLabel = `${file.filename}${ordinal ? ` (${ordinal})` : ''} 다운로드`
   async function download() {
     setBusy(true)
     setError('')
@@ -42,41 +92,65 @@ function FileRow({ projectId, file }: { projectId: string; file: Artifact }) {
   }
   return <div className="resource-file">
     {file.content_type.startsWith('image/') && <TaskThumbnail projectId={projectId} workId={file.work_id} attachmentId={file.attachment_id} />}
-    <div><strong>{file.filename}</strong><small>
-      {file.approved ? '승인본' : file.latest ? '최근 첨부' : '이전 첨부'}{file.version != null && ` · v${file.version}`}
-      {' · '}{Math.ceil(file.size_bytes / 1024).toLocaleString('ko-KR')} KB · {new Date(file.created_at).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })}
-    </small>{error && <span role="alert">{error}</span>}</div>
-    <button type="button" disabled={busy} onClick={() => void download()}>{busy ? '받는 중' : '다운로드'}</button>
+    <div><strong>{file.filename}</strong>
+      <div className="resource-file-labels">
+        {ordinal && <span>{ordinal}</span>}
+        <span>{file.latest ? '최신 첨부' : '이전 첨부'}</span>
+        <span data-review={reviewFor(file)}>{review}</span>
+        {pin && <span data-pin={pin}>{pin === 'ready' ? '제출할 파일' : '제출 연결 · 다시 확인 필요'}</span>}
+      </div>
+      <small>{file.version != null && `결과 설명 v${file.version} · `}
+        {Math.ceil(file.size_bytes / 1024).toLocaleString('ko-KR')} KB · <time dateTime={file.created_at}>{new Date(file.created_at).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })}</time>
+      </small>{error && <span role="alert">{error}</span>}</div>
+    <button type="button" disabled={busy} aria-label={busy ? `${file.filename} 받는 중` : downloadLabel} onClick={() => void download()}>{busy ? '받는 중' : '다운로드'}</button>
   </div>
 }
 
 export function ProjectFiles({ project }: { project: Project }) {
   const [query, setQuery] = useState('')
-  const load = useCallback(async (publish: (partial: Artifact[]) => void, signal: AbortSignal) => {
+  const [filter, setFilter] = useState<Filter>('all')
+  const load = useCallback(async (_publish: (partial: Artifact[]) => void, signal: AbortSignal) => {
     const files = new Map<string, Artifact>()
     for (let page = 1; ; page++) {
-      const rows = await apiRequest<Artifact[]>(`/project/${project.id}/work-files?page=${page}&size=100`, { signal })
+      const rows = await apiRequest<Artifact[]>(`/project/${project.id}/work-files?page=${page}&size=100`, { signal, cache: 'no-store' })
       const before = files.size
       for (const row of rows) files.set(row.attachment_id, row)
       if (rows.length < 100 || before === files.size) return [...files.values()]
-      publish([...files.values()])
     }
   }, [project.id])
-  const { data, loading, error, refresh } = useResource(project.id, load)
-  const groups = fileGroups(data ?? [], query)
-  const tasks = new Map(project.tasks.map(task => [task.id, task]))
-  return <section className="project-files"><Heading title="할 일에 첨부된 자료" />
-    <input type="search" aria-label="파일명 검색" placeholder="파일명 검색" value={query} onChange={e => setQuery(e.target.value)} />
-    {loading && <p role="status">파일을 확인하고 있어요.</p>}
-    {error && <p role="alert">{error} <button onClick={() => void refresh().catch(() => {})}>다시 시도</button></p>}
-    {!loading && !error && !groups.length && <p>{query ? '일치하는 파일이 없어요.' : '할 일에 파일을 첨부하면 여기서도 볼 수 있어요.'}</p>}
+  const loadSubmission = useCallback((_publish: (partial: Status) => void, signal: AbortSignal) =>
+    submissionApi(project.id).read(signal), [project.id])
+  const { data, loading, error, refresh, reconcile } = useResource(project.id, load)
+  const { data: plan, loading: planLoading, error: planError, refresh: refreshPlan, reconcile: reconcilePlan } =
+    useResource(project.id, loadSubmission)
+  useEffect(() => observeVisibleRefresh(() => { reconcile(); reconcilePlan() }), [reconcile, reconcilePlan])
+  // A background read must not unmount a focused, unchanged download. Drop pins on a failed read.
+  const pins = useMemo(() => submissionPins(planError ? undefined : plan), [plan, planError])
+  const taskTitles = new Map(project.tasks.map(task => [task.id, task.title]))
+  const groups = fileGroups(data ?? [], query, { filter, pins, taskTitles })
+  const submissionPending = filter === 'submission' && planLoading && !plan
+  return <section className="project-files"><Heading title="할 일에 첨부된 자료">
+    <a href={projectUrl(project, 'submission')}>제출 점검 →</a>
+  </Heading>
+    <div className="project-file-filters">
+      <label>검색<input type="search" placeholder="파일명 또는 할 일 제목" value={query} onChange={e => setQuery(e.target.value)} /></label>
+      <label>파일 상태<select value={filter} onChange={e => setFilter(e.target.value as Filter)}>
+        {Object.entries(filters).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+      </select></label>
+    </div>
+    {loading && !data && <p role="status">파일을 확인하고 있어요.</p>}
+    {error && <p role="alert">{error} <button type="button" onClick={() => void refresh().catch(() => {})}>다시 시도</button></p>}
+    {submissionPending && <p role="status">제출 연결을 확인하고 있어요.</p>}
+    {planError && <p role="status">제출 연결을 확인하지 못했어요. <button type="button" onClick={() => void refreshPlan().catch(() => {})}>다시 시도</button></p>}
+    {!loading && !error && !submissionPending && !(filter === 'submission' && planError) && !groups.length &&
+      <p>{query.trim() || filter !== 'all' ? '일치하는 파일이 없어요.' : '할 일에 파일을 첨부하면 여기서도 볼 수 있어요.'}</p>}
     {groups.map(([first, ...rest]) => {
-      const task = tasks.get(first.work_id)
+      const title = first.work_title ?? taskTitles.get(first.work_id)
       return <article key={first.work_id}>
-        {task && <a href={taskUrl(project, task)}>{task.title} →</a>}
-        <FileRow file={first} key={first.attachment_id} projectId={project.id} />
-        {!!rest.length && <details><summary>같은 업무의 다른 파일 {rest.length}개</summary>
-          {rest.map(file => <FileRow key={file.attachment_id} projectId={project.id} file={file} />)}
+        {title && <a href={projectUrl(project, 'work/' + first.work_id)}>{title} →</a>}
+        <FileRow file={first} key={first.attachment_id} projectId={project.id} pin={pinFor(first, pins)} />
+        {!!rest.length && <details><summary>같은 할 일의 다른 파일 {rest.length}개</summary>
+          {rest.map(file => <FileRow key={file.attachment_id} projectId={project.id} file={file} pin={pinFor(file, pins)} />)}
         </details>}
       </article>
     })}

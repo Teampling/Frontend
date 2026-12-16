@@ -161,7 +161,7 @@ test('assignee has state but not planning controls; creator and project contact 
   assert.doesNotMatch(html, /할 일 수정/)
   const viewer = await detail({ assignee_ids: [] })
   assert.match(viewer, /민.*님과 채팅/)
-  assert.match(viewer, /href="#project\/[^/]+\/coordination\/inbox"/)
+  assert.match(viewer, new RegExp(`href="#project/[^/]+/coordination/help/${task.id}"`))
   assert.match(viewer, /작성자와 담당자/)
   assert.doesNotMatch(viewer, /오탈자 확인 상태|할 일 인계받기/)
   assert.match(await detail({ author_id: 'gone' }), /할 일 인계받기/)

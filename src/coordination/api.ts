@@ -27,3 +27,12 @@ export function coordinationApi(projectId: string, suffix = '', method = 'GET', 
     ...jsonRequest(method, input), signal, cache: 'no-store',
   })
 }
+
+export type InboxItem = {
+  id: string; kind: Request['kind']; status: 'pending' | 'accepted'; sender_name: string
+  project_id: string; project_name: string; work_id: string; work_title: string; assignee_names: string[]
+}
+
+export function readInbox(signal: AbortSignal) {
+  return apiRequest<InboxItem[]>('/coordination/inbox', { signal, cache: 'no-store' })
+}
