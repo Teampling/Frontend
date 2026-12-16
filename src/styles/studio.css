@@ -102,6 +102,11 @@
   .jump-trigger > span { display:none; }
   .jump-trigger kbd { padding:.1rem .25rem; font-size:.75rem; white-space:nowrap; }
 }
+/* With the task list beside it, the detail pane needs room for its own two columns. */
+@media (max-width:1339px) {
+  .inspect-work { display:block; }
+  .inspect-work > nav { display:none; }
+}
 @media (max-width:800px) {
   .studio { --gutter:clamp(.8rem,4vw,1.4rem); }
   .studio > main { padding-block:1.25rem calc(5.5rem + env(safe-area-inset-bottom)); }
