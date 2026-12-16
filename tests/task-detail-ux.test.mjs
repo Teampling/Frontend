@@ -10,6 +10,7 @@ const { outputFiles } = await build({
     export * from './src/revisions/revisionEvents'
     export * from './src/tasks/taskReview'
     export * from './src/tasks/TaskActivity'
+    export * from './src/tasks/TaskDetail'
     export * from './src/tasks/ActivityFeed'
     export * from './src/tasks/TaskReviewPanel'
     export * from './src/revisions/RevisionForms'
@@ -33,6 +34,29 @@ const request = event(3, 'request', { ...image, version: 1, reviewer_id: 'review
 const project = { id: 'p', member_records: [{ id: 'owner', username: '지우' }, { id: 'reviewer', username: '서윤' }] }
 const task = { id: 'w', title: '표지', assignee_ids: ['owner'], reviewer_id: 'reviewer', status: '진행 중' }
 
+test('history describes repeat requests without duplicating the current or old file controls', () => {
+  const earlier = event(0, 'attachment', { ...image, attachment_id: 'old', filename: '이전표지.png' })
+  const reply = event(4, 'comment', { body: '댓글은 이력에 섞이지 않아요' })
+  const repeated = event(5, 'request', { ...request, id: '5', created_at: '2026-12-15T01:00:00Z' })
+  const html = render(ux.ChangeHistory, { project, task, events: [earlier, upload, result, request, reply, repeated], currentAttachment: 'a' })
+  assert.match(html, /다시 확인 요청/)
+  assert.match(html, /이전표지\.png/)
+  assert.doesNotMatch(html, /댓글은 이력에 섞이지 않아요|<img|출력 중/)
+  assert.equal((html.match(/다운로드/g) ?? []).length, 1)
+})
+
+test('dependency links name the unfinished prerequisite and its actual assignee', () => {
+  const works = [{ id: 'w', title: '표지', state: 'doing' },
+    { id: 'before', title: '캡션 정리', state: 'doing', assignee_ids: ['owner'] },
+    { id: 'done', title: '이미 완료', state: 'done' }, { id: 'after', title: '인쇄', state: 'planned' }]
+  const data = { works, people: [{ id: 'owner', name: '지우' }], dependencies: [{ work_id: 'w', upstream_id: 'before' },
+    { work_id: 'w', upstream_id: 'done' }, { work_id: 'after', upstream_id: 'w' }] }
+  const html = render(ux.TaskDependencies, { data, project, taskId: 'w' })
+  assert.match(html, /먼저 끝낼 일[\s\S]*#project\/p\/work\/before[\s\S]*캡션 정리[\s\S]*지우/)
+  assert.match(html, /#project\/p\/work\/after[\s\S]*인쇄/)
+  assert.doesNotMatch(html, /이미 완료/)
+})
+
 test('only unresolved required issues block approval, including legacy rows and responses waiting for confirmation', () => {
   const issues = [{ required: false, status: 'open' }, { required: true, status: 'resolved' }]
   assert.equal(ux.hasOpenRevisions(issues), false)
@@ -46,6 +70,29 @@ test('a new material after a decision is not a human rejection, even in the same
   assert.equal(ux.currentChange([replacement, feedback, upload, request]), undefined)
   assert.equal(ux.currentChange([event(6, 'approve'), feedback]), undefined)
   assert.equal(ux.currentChange([event(7, 'result'), feedback]), undefined)
+})
+
+test('current result keeps the request’s pinned version, file and URL after approval', () => {
+  const original = { ...result, url: 'https://old.example.test/' }
+  const pinned = { ...request, url: 'https://reviewed.example.test/' }
+  const approved = event(4, 'approve', { version: 1, reviewer_id: 'reviewer' })
+  const current = ux.currentResult([upload, original, pinned, approved, event(5, 'comment')])
+  assert.equal(current.link, pinned.url)
+  assert.equal(current.version, 1)
+  assert.equal(current.file.attachment_id, image.attachment_id)
+  assert.equal(current.result.body, original.body)
+})
+
+test('link-only approved requests remain current until newer result material replaces them', () => {
+  const pinned = event(3, 'request', { url: 'https://reviewed.example.test/', reviewer_id: 'reviewer' })
+  const approved = event(4, 'approve', { reviewer_id: 'reviewer' })
+  assert.equal(ux.currentResult([pinned, approved, event(5, 'comment')]).link, pinned.url)
+  const replacement = event(6, 'result', { version: 1, url: 'https://replacement.example.test/' })
+  assert.equal(ux.currentResult([pinned, approved, replacement]).link, replacement.url)
+  const replacementFile = event(7, 'attachment', image)
+  const withNewFile = ux.currentResult([pinned, approved, replacementFile])
+  assert.equal(withNewFile.link, undefined)
+  assert.equal(withNewFile.file.attachment_id, image.attachment_id)
 })
 
 test('current review is the default source, not three copies of its attachment, result and request', () => {
@@ -67,6 +114,18 @@ test('authorized people can reassign an abandoned issue and the current reviewer
   assert.match(render(ux.RevisionPanel, { ...props, issues: [issue] }), /수정 담당 바꾸기/)
   assert.doesNotMatch(render(ux.RevisionPanel, { ...props, memberId: 'owner', issues: [issue] }), /수정 담당 바꾸기/)
   assert.match(render(ux.RevisionPanel, { ...props, issues: [{ ...issue, status: 'responded' }] }), /해결 처리/)
+})
+
+test('only a required fix tied to the current approval can be reopened by its reviewer', () => {
+  const issue = { id: 'issue', owner_id: 'owner', reviewer_id: 'reviewer', required: true, status: 'resolved',
+    revision: 2, source: request, region: '하단', requested_change: '여백 정리' }
+  const props = { project, task: { ...task, review_status: 'approved' }, workId: 'w', issues: [issue], memberId: 'reviewer' }
+  const resolved = event(4, 'revision_resolved', { body: `issue 2 ${request.id}` })
+  assert.doesNotMatch(render(ux.RevisionPanel, { ...props, events: [request] }), />다시 열기</)
+  assert.match(render(ux.RevisionPanel, { ...props, events: [request, resolved] }), />다시 열기</)
+  const history = render(ux.ChangeHistory, { project, task, events: [request, resolved] })
+  assert.match(history, /수정 항목을 해결했어요/)
+  assert.doesNotMatch(history, /issue 2/)
 })
 
 test('approval fails closed for outstanding, unavailable, or unverified required issues', () => {

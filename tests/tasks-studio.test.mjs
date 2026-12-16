@@ -104,7 +104,7 @@ test('project starts in four-lane board, ordered by due date, with readable stat
   assert.match(html, /Earlier 상태/)
   assert.match(html, /완료로 이동/)
   assert.doesNotMatch(html, /Outside/)
-  const reviewOptions = html.match(/<select aria-label="Review 상태">(.*?)<\/select>/)?.[1]
+  const reviewOptions = html.match(/<select aria-label="Review 진행 단계">(.*?)<\/select>/)?.[1]
   assert.match(reviewOptions ?? '', /시작 전으로 이동/)
   assert.doesNotMatch(reviewOptions ?? '', /완료로 이동/)
   assert.match(html, /댓글 2/)
@@ -160,7 +160,8 @@ test('assignee has state but not planning controls; creator and project contact 
   assert.match(html, /내 할 일/)
   assert.doesNotMatch(html, /할 일 수정/)
   const viewer = await detail({ assignee_ids: [] })
-  assert.match(viewer, /작성자에게 문의/)
+  assert.match(viewer, /민.*님과 채팅/)
+  assert.match(viewer, /href="#project\/[^/]+\/coordination\/inbox"/)
   assert.match(viewer, /작성자와 담당자/)
   assert.doesNotMatch(viewer, /오탈자 확인 상태|할 일 인계받기/)
   assert.match(await detail({ author_id: 'gone' }), /할 일 인계받기/)
@@ -181,23 +182,44 @@ test('only the requested reviewer decides, only collaborators submit results, al
   assert.match(changes, /다시 검토 요청/)
   assert.doesNotMatch(changes, /완료로 이동/)
 })
-test('activity log combines links, versions, private files, authors, review and checklist; observers cannot edit items', async () => {
-  const { ActivityFeed } = await load('src/tasks/ActivityFeed.tsx', [auth])
-  assert.ok(ActivityFeed)
+test('detail offers non-final stages during review and after approval to contributors only', async () => {
+  const waiting = { review_status: 'requested', reviewer_id: 'other' }
+  for (const role of [{ author_id: 'me', assignee_ids: [] }, { author_id: 'other', assignee_ids: ['me'] }]) {
+    const pending = await detail({ ...waiting, ...role, status: '진행 중' })
+    assert.match(pending, /진행 단계[\s\S]*시작 전으로 이동/)
+    assert.doesNotMatch(pending, /완료로 이동/)
+    const approved = await detail({ ...role, review_status: 'approved', status: '진행 중' })
+    assert.match(approved, /진행 단계[\s\S]*시작 전으로 이동/)
+    assert.match(approved, /<button[^>]*>할 일 완료로 이동/)
+    assert.doesNotMatch(approved, /<option value="완료"/)
+  }
+  for (const review_status of ['requested', 'approved']) {
+    const viewer = await detail({ review_status, reviewer_id: 'me', author_id: 'other', assignee_ids: [] })
+    assert.doesNotMatch(viewer, /<select[^>]*진행 단계|할 일 완료로 이동/)
+  }
+})
+test('comments, change history and checklist expose their own content and preserve edit permissions', async () => {
+  const { ActivityFeed, ChangeHistory, Checklist } = await load('src/tasks/ActivityFeed.tsx', [auth])
   const events = ['result', 'attachment', 'request', 'comment'].map((kind, i) => ({
     id: String(i), actor_id: 'other', created_at: `2026-12-11T0${i}:00:00Z`, kind, body: `이벤트${i}`,
   }))
   Object.assign(events[0], { url: 'https://example.org/', version: 3 })
   Object.assign(events[1], { filename: '교정.pdf', content_type: 'application/pdf', attachment_id: 'private' })
   Object.assign(events[2], { reviewer_id: 'me' })
-  const data = { events: [...events].reverse(), checklist: [{ id: 'a', text: '오탈자 대조', done: true }] }
-  const html = render(ActivityFeed, { project, task, data, editable: false })
-  for (const text of ['교정.pdf', '오탈자 대조', 'other@example.test', '검토 요청', 'me@example.test', 'v3', 'href="https://example.org/"']) assert.ok(html.includes(text), text)
-  assert.ok(html.indexOf('이벤트0') < html.indexOf('이벤트3'))
-  assert.doesNotMatch(html, /private|항목 추가/)
-  const assignee = render(ActivityFeed, { project, task, data, editable: true, author: false })
+  const comments = render(ActivityFeed, { project, events })
+  assert.match(comments, /이벤트3/)
+  assert.doesNotMatch(comments, /이벤트0|교정\.pdf|확인 요청/)
+  const history = render(ChangeHistory, { project, task, events })
+  for (const text of ['교정.pdf', 'other@example.test', '확인 요청', 'me@example.test', 'v3', 'href="https://example.org/"']) assert.ok(history.includes(text), text)
+  assert.doesNotMatch(history, /이벤트3|private/)
+  const checklist = { project, task, items: [{ id: 'a', text: '오탈자 대조', done: true }] }
+  const viewer = render(Checklist, { ...checklist, editable: false })
+  assert.match(viewer, /오탈자 대조/)
+  assert.match(viewer, /disabled=""/)
+  assert.doesNotMatch(viewer, /항목 추가/)
+  const assignee = render(Checklist, { ...checklist, editable: true, author: false })
   assert.doesNotMatch(assignee, /항목 추가|disabled=""/)
-  assert.match(render(ActivityFeed, { project, task, data, editable: true, author: true }), /항목 추가/)
+  assert.match(render(Checklist, { ...checklist, editable: true, author: true }), /항목 추가/)
 })
 test('upload is available to contributors and never anonymous bystanders; approval is not a completion promise', async () => {
   const html = await detail({})
@@ -222,17 +244,21 @@ test('rejects oversized private files without sending a multipart body', async t
   await assert.rejects(async () => work.uploadAttachment('p', 'w', new File([new Uint8Array(10 * 1024 * 1024 + 1)], 'art.png', { type: 'image/png' })), /10 MiB/)
   assert.equal(fetch.mock.callCount(), 0)
 })
-test('reviewer can see the referenced result and latest file even after a long comment thread', async () => {
-  const { ActivityFeed } = await load('src/tasks/ActivityFeed.tsx', [auth])
+test('a long thread does not push the latest comment or result into the change history', async () => {
+  const { ActivityFeed, ChangeHistory } = await load('src/tasks/ActivityFeed.tsx', [auth])
   const events = ['result', 'attachment', ...Array(14).fill('comment'), 'request'].map((kind, i) => ({
-    id: String(i), actor_id: 'other', created_at: new Date(1000 * i).toISOString(), kind, body: '',
+    id: String(i), actor_id: 'other', created_at: new Date(1000 * i).toISOString(), kind, body: `comment-${i}`,
   }))
-  Object.assign(events[0], { url: 'https://example.org/art', version: 4 })
-  Object.assign(events[1], { attachment_id: 'art', filename: '인쇄용.pdf', content_type: 'application/pdf' })
+  Object.assign(events[0], { url: 'https://example.org/art', version: 4, body: '' })
+  Object.assign(events[1], { attachment_id: 'art', filename: '인쇄용.pdf', content_type: 'application/pdf', body: '' })
   Object.assign(events.at(-1), { reviewer_id: 'me', version: 4, body: '검수 요청' })
-  const html = render(ActivityFeed, { project, task, data: { events, checklist: [] }, editable: false })
-  assert.match(html, /href="https:\/\/example.org\/art"/)
-  assert.match(html, /인쇄용.pdf/)
-  assert.match(html, /검수 요청/)
-  assert.match(html, /이전 활동 보기/)
+  const comments = render(ActivityFeed, { project, events })
+  assert.match(comments, /comment-15/)
+  assert.doesNotMatch(comments, /comment-14|인쇄용\.pdf/)
+  assert.match(comments, /이전 댓글 보기/)
+  const history = render(ChangeHistory, { project, task, events })
+  assert.match(history, /href="https:\/\/example.org\/art"/)
+  assert.match(history, /인쇄용.pdf/)
+  assert.match(history, /검수 요청/)
+  assert.doesNotMatch(history, /comment-15/)
 })
