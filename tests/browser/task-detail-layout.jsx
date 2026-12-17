@@ -52,7 +52,7 @@ window.fetch = async (url, init) => {
     if (path === '/work/w') return response(work)
     if (path === '/coordination') return response({ people: people.map(({ id, username }) => ({ id, name: username })),
       works: [work, { id: 'before', title: '설문 원본 취합', state: 'doing', assignee_ids: ['worker'] }],
-      dependencies: [{ work_id: 'w', upstream_id: 'before' }] })
+      requests: [], offline: [], evidence: [], dependencies: [{ work_id: 'w', upstream_id: 'before' }] })
     if (path === '/submission') return response({ plan: { conditions: [{ id: 'format', label: '자료 규격 확인', work_id: 'w' }] }, checks: [{ id: 'format', issue: 'size' }] })
     if (path === '/work/w/activity') return response({ events, checklist, review_request_id: active })
     if (path === '/work/w/revisions') return response(issues)

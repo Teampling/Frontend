@@ -22,8 +22,8 @@ test('review decisions and comments say what happened and open the work', () => 
 test('help and contribution events link directly to the correct pane; unavailable projects do not deep-link', () => {
   const teams = [{ id: 'p', name: '전시' }]
   const help = { ...item, event_type: 'help_requested', target_type: 4 }
-  assert.equal(describeNotification(help, teams).target, '#project/p/coordination/inbox/w')
-  assert.equal(describeNotification({ ...help, event_type: 'contribution_requested' }, teams).target, '#project/p/coordination/portfolio/w')
+  assert.equal(describeNotification(help, teams).target, '#project/p/requests/w')
+  assert.equal(describeNotification({ ...help, event_type: 'contribution_requested' }, teams).target, '#account/portfolio/p/w')
   assert.equal(describeNotification(help, []).target, undefined)
 })
 

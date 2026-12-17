@@ -10,7 +10,7 @@ test('submission clears denied snapshots and the associated editor before reconc
 })
 
 test('coordination clears denied snapshots on manual and post-save reads', () => {
-  const page = source('coordination/CoordinationPage.tsx')
+  const page = source('coordination/CoordinationPanel.tsx')
   assert.match(page, /isProjectAccessDenied\(reason\)[\s\S]*?setData\(undefined\)[\s\S]*?await reload\(\)/)
   assert.match(page, /coordinationApi\(projectId, '', 'GET', undefined, request\.signal\)[\s\S]*?if \(!request\.signal\.aborted\) return handleReadError\(reason\)/)
   assert.match(page, /const next = await coordinationApi\(projectId, '', 'GET', undefined, signal\)[\s\S]*?handleReadError\(reason/)
@@ -19,7 +19,7 @@ test('coordination clears denied snapshots on manual and post-save reads', () =>
 test('request and contribution controls are disabled while saving', () => {
   const requests = source('coordination/WorkCoordination.tsx').split('function RequestComposer')[1].split('export function Requests')[0]
   const contribution = source('coordination/Portfolio.tsx').split('function OfflineReview')[0]
-  for (const [form, count] of [[requests, 5], [contribution, 3]]) {
+  for (const [form, count] of [[requests, 4], [contribution, 3]]) {
     const controls = form.match(/<(?:input|select|textarea)\b[^>]*>/g)
     assert.equal(controls.length, count)
     for (const control of controls) assert.match(control, /disabled=\{saving\}/)
@@ -46,11 +46,6 @@ test('revision reads purge private notes and comparison data on unauthorized or 
   assert.match(activity, /if \(!controller\.signal\.aborted\) failed\(cause\)/)
   assert.match(activity, /if \(isAccessFailure\(cause\)\) \{\s*setLatest\(undefined\)\s*setAccessDenied\(true\)/)
   assert.match(activity, /if \(accessDenied\) return <section[\s\S]*?<RevisionPanel/)
-})
-
-test('share copy refreshes the deadline clock and fallback selects the same preview', () => {
-  const share = source('projects/ProgressShare.tsx')
-  assert.match(share, /async function copy\(\) \{[\s\S]*?await readShare\(source, controller.signal\)[\s\S]*?const now = new Date\(\)[\s\S]*?shareCopyPreview\(snapshot, project, previewTime, now, selection\)[\s\S]*?if \(!checked \|\| checked\.changes\.length\) return[\s\S]*?clipboard\.writeText\(copied\)[\s\S]*?preview\.current\?\.value === copied[\s\S]*?preview\.current\.select\(\)/)
 })
 
 test('revision mutations replace an older read and wait for a fresh list with the same issue revision', () => {

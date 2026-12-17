@@ -1,0 +1,9 @@
+.tp-prerequisite-picker { min-width: 0; font-size: 14px; overflow-wrap: anywhere; }
+.tp-prerequisite-picker .search-field { margin-block: 8px; }
+.tp-prerequisite-picker .st-options { overflow-y: auto; max-height: min(30dvh,240px); margin-block: 6px; }
+.tp-prerequisite-picker .st-options label { padding-block: 5px; cursor: pointer; }
+.tp-prerequisite-picker .st-options label:has(:disabled) { color: var(--st-muted); cursor: default; }
+.tp-prerequisite-picker .st-options span { min-width: 0; }
+.tp-prerequisite-picker .st-options small { display: block; }
+.tp-leader-links { border: 0; min-width: 0; padding: 0; margin: 0; }
+.tp-leader-links .tp-prerequisite-picker > button[aria-expanded=true] { margin-bottom: 8px; }

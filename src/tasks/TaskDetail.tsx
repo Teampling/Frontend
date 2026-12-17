@@ -1,10 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { openDirectRoom } from '../api/messaging'
 import { apiErrorMessage } from '../api/client'
 import { changeWorkStatus, handoverWork } from '../api/work'
 import { useAuth } from '../app/AuthProvider'
-import { coordinationUrl, originalWorkUrl } from '../coordination/routes'
-import { BlockedWork, dependencyGraph, useTaskDependencies, type DependencyData } from '../coordination/taskDependencies'
+import { originalWorkUrl } from '../coordination/routes'
+import { BlockedWork, dependencyGraph, type DependencyData } from '../coordination/taskDependencies'
 import { statuses, type Project, type Status, type Task } from '../data'
 import { projectUrl } from '../shared/navigation'
 import { projectMembers } from '../shared/project'
@@ -13,15 +14,18 @@ import { Icon } from '../shared/ui/Icon'
 import { SmartText } from '../shared/ui/SmartText'
 import { canMove, contributor, findTaskConversation, memberLabel, statusLabel } from './model'
 
+import { CoordinationPanel } from '../coordination/CoordinationPanel'
+import { Requests } from '../coordination/WorkCoordination'
+import { LeaderDependencies } from '../coordination/Prerequisites'
 import { TaskActivity } from './TaskActivity'
 import { taskLabel } from './taskReview'
 import { TaskEditor } from './TaskEditor'
 import { formatKoreanDate, taskDeadline, timedEnd } from './taskDates'
 import './taskDetail.css'
 
-type Props = { project: Project; taskId: string; returnTo?: string; reload: () => Promise<void> }
+type Props = { project: Project; taskId: string; focusId?: string; returnTo?: string; reload: () => Promise<void> }
 
-export function TaskDetail({ project, taskId, reload, returnTo }: Props) {
+export function TaskDetail({ project, taskId, reload, returnTo, focusId }: Props) {
   const memberId = useAuth().member?.id ?? ''
   // The back link and Escape create a new hash entry, unlike the browser Back button.
   // Mark only a direct return to the launching list, before its layout effect runs.
@@ -33,15 +37,15 @@ export function TaskDetail({ project, taskId, reload, returnTo }: Props) {
   const task = project.tasks.find(item => item.id === taskId)
   const back = returnTo ?? projectUrl(project, 'work')
   const previous = returnTo?.startsWith('#tasks') ? '내 할 일' : returnTo === '#home' ? '홈'
-    : returnTo?.endsWith('/overview') ? '프로젝트 개요' : returnTo?.endsWith('/resources') ? '자료' : '프로젝트 할 일'
+    : returnTo?.endsWith('/requests') ? '도움과 인계 내역' : returnTo?.endsWith('/overview') ? '프로젝트 개요' : returnTo?.endsWith('/resources') ? '자료' : '프로젝트 할 일'
   return <section className="st-detail">
     <a className="st-back" href={back}><Icon name="back" size={17} />{previous}</a>
-    {task ? <Details key={`${memberId}/${project.id}/${taskId}`} {...{ memberId, project, task, reload, back }} />
+    {task ? <Details key={`${memberId}/${project.id}/${taskId}`} {...{ memberId, project, task, reload, back, focusId }} />
       : <Empty>할 일을 찾을 수 없어요. 프로젝트에서 다른 할 일을 선택하세요.</Empty>}
   </section>
 }
 
-function Details({ memberId, project, task, reload, back }: Pick<Props, 'project' | 'reload'> & {
+function Details({ memberId, project, task, reload, back, focusId }: Pick<Props, 'project' | 'reload' | 'focusId'> & {
   task: Task; memberId: string; back: string
 }) {
   const [editing, setEditing] = useState<Task>()
@@ -172,25 +176,42 @@ function Details({ memberId, project, task, reload, back }: Pick<Props, 'project
   }
   return <TaskActivity {...{ memberId, project, task, pending, update, header, overview, stage }}
     complete={(current, busy, refreshCurrent) => move(current, busy, refreshCurrent, '완료')}
-    dependencies={current => <TaskCoordination project={project} taskId={task.id} memberId={memberId} completed={current.status === '완료'} />} />
+    coordination={(current, summary) => <TaskCoordination {...{ project, memberId, reload, focusId, summary }} task={current} />} />
 }
 
-function TaskCoordination({ project, taskId, memberId, completed }: { project: Project; taskId: string; memberId: string; completed: boolean }) {
-  const { data, unavailable } = useTaskDependencies(project.id, memberId)
-  return <aside className="tp-coordination" aria-label="도움 요청과 할 일 순서">
-    <h3>먼저 끝낼 일</h3>
-    {data && !(dependencyGraph(data).before.get(taskId)?.length) && <small>먼저 끝낼 일로 연결된 할 일이 없어요.</small>}
-    {!completed && <a href={coordinationUrl(project.id, 'help', taskId)}>팀원에게 도움 요청 <span aria-hidden="true">→</span></a>}
-    {data && <TaskDependencies {...{ data, project, taskId, completed }} />}
-    {unavailable && <small>연결된 할 일을 확인하지 못했어요.</small>}
-  </aside>
+function TaskCoordination({ project, memberId, task, reload, focusId, summary }: Pick<Props, 'project' | 'reload' | 'focusId'> & {
+  memberId: string; task: Task; summary: HTMLDivElement | null
+}) {
+  const compose = focusId === 'compose'
+  const completed = task.status === '완료'
+  return <section className="tp-coordination" aria-label="도움 요청과 인계 제안, 할 일 순서">
+    <CoordinationPanel projectId={project.id} reload={reload} focusId={focusId}>
+      {({ data, save, saving }) => <>
+        {summary && createPortal(<section className="tp-coordination">
+          <h3>먼저 끝낼 일</h3>
+          <TaskDependencies {...{ data, project, completed }} taskId={task.id} />
+        </section>, summary)}
+        {project.leader_id === memberId && !contributor(task, memberId) &&
+          <LeaderDependencies project={project} taskId={task.id} />}
+        {focusId && !compose && !data.requests.some(item => item.id === focusId && item.work_id === task.id) &&
+          <p role="status">이 요청은 더 이상 확인할 수 없어요.</p>}
+        <Requests {...{ data, save, saving, memberId, compose }} workId={task.id} projectId={project.id} />
+      </>}
+    </CoordinationPanel>
+  </section>
 }
 
 export function TaskDependencies({ data, project, taskId, completed }: { data: DependencyData; project: Project; taskId: string; completed?: boolean }) {
   const graph = dependencyGraph(data)
+  const upstream = graph.before.get(taskId) ?? []
+  const recorded = completed ? upstream : upstream.filter(id => graph.works.get(id)?.state === 'done')
   const downstream = graph.after.get(taskId) ?? []
   return <>
+    {!upstream.length && <small>먼저 끝낼 일로 연결된 할 일이 없어요.</small>}
     {!completed && <BlockedWork graph={graph} projectId={project.id} workId={taskId} />}
+    {!!recorded.length && <div><small>{completed ? '연결된 기록' : '연결된 완료 기록'}</small><ul>{recorded.map(id => <li key={id}>
+      <a href={originalWorkUrl(project.id, id)}>{graph.works.get(id)?.title}</a> · {graph.works.get(id)?.state === 'done' ? '완료' : '미완료'}
+    </li>)}</ul></div>}
     {downstream.length > 0 && <div><strong>이 할 일 다음에</strong><ul>{downstream.map(id => <li key={id}>
       <a href={originalWorkUrl(project.id, id)}>{graph.works.get(id)?.title}</a>
     </li>)}</ul></div>}

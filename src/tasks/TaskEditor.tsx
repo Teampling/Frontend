@@ -2,6 +2,9 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { isAccessFailure } from '../api/client'
 import { deleteWork, getWork, savePlan, type ProjectTask, type TaskPlan } from '../api/work'
 import { useAuth } from '../app/AuthProvider'
+import { PrerequisitePicker } from '../coordination/Prerequisites'
+import { savePrerequisites, type PrerequisiteChange } from '../coordination/prerequisiteChanges'
+import { originalWorkUrl } from '../coordination/routes'
 import type { Project, Task } from '../data'
 import { dateRangeReversed, shiftDay } from '../shared/dates'
 import { projectMembers } from '../shared/project'
@@ -16,6 +19,8 @@ import { planDates, teamDay, timedDateChanges, timedEnd } from './taskDates'
 const groupLabels = { title: '제목', detail: '내용', ids: '담당자', schedule: '일정' }
 type Field = 'title' | 'detail' | 'start' | 'due' | 'startTime' | 'dueTime'
 type FormError = { message: string; field?: Field }
+
+type Draft = (TaskPlan | { edits: TaskEdits }) & { prerequisites?: PrerequisiteChange[]; savedWork?: { id: string; title: string } }
 
 type Props = {
   project: Project; task?: Task; onSaved: () => Promise<void>; onClose: () => void; onDeleted?: () => Promise<void>
@@ -38,7 +43,9 @@ function AccessChanged({ onClose }: Pick<Props, 'onClose'>) {
 function PlanForm({ project, task: original, initial, onClose, onSaved, onDeleted, scope, memberId }: Props & { scope: string; memberId: string }) {
   const [fresh, setFresh] = useState<ProjectTask>()
   const task = fresh ?? original
-  const [draft, store] = useListState<TaskPlan | { edits: TaskEdits } | null>(scope, null)
+  const [draft, store] = useListState<Draft | null>(scope, null)
+  const prerequisites = draft?.prerequisites ?? []
+  const savedWork = draft?.savedWork
   const fullDraft = draft && 'title' in draft ? draft : null
   const [query, setQuery] = useState('')
   const [error, setError] = useState<FormError>()
@@ -145,8 +152,8 @@ function PlanForm({ project, task: original, initial, onClose, onSaved, onDelete
     if (!task) return store({ ...plan, ...values })
     storeEdits(changePlan(snapshot, edits, values))
   }
-  function storeEdits(next: TaskEdits) {
-    store(Object.values(next).some(Boolean) ? { edits: next } : null)
+  function storeEdits(next: TaskEdits, links = prerequisites) {
+    store(Object.values(next).some(Boolean) || links.length ? { edits: next, prerequisites: links } : null)
   }
   function latest(group: keyof TaskEdits) {
     if (group === 'ids') return snapshot.ids.map(id => memberLabel(project, id)).join(', ') || '미배정'
@@ -158,25 +165,42 @@ function PlanForm({ project, task: original, initial, onClose, onSaved, onDelete
   function toggle(id: string) {
     change({ ids: plan.ids.includes(id) ? plan.ids.filter(value => value !== id) : [...plan.ids, id] })
   }
-  async function mutate(action: 'save' | 'delete') {
-    if (lock.current) return
+
+  async function link(savedWork: { id: string; title: string }) {
+    // From this point even a remount must resume the links, never repeat the work POST/PATCH.
+    function checkpoint(remaining: PrerequisiteChange[]) {
+      store({ edits: {}, savedWork, prerequisites: remaining })
+    }
+    checkpoint(prerequisites)
+    try {
+      await savePrerequisites(project.id, savedWork.id, prerequisites, checkpoint)
+    } finally {
+      window.dispatchEvent(new Event('teampling:activity'))
+    }
+  }
+  async function mutate(action: 'save' | 'delete' | 'finish') {
+    if (lock.current || (action === 'finish' && !savedWork)) return
     lock.current = true
     setPending(true)
     setError(undefined)
     let saved = false
     try {
-      const current = await checkAccess()
+      const current = action === 'finish' ? undefined : await checkAccess()
       if (current === null) return
       if (action === 'delete') {
         if (!current || !canAssign || !onDeleted) return
         await deleteWork(project.id, current.id)
+      } else if (savedWork) {
+        if (action !== 'finish') await link(savedWork)
       } else {
         const server = current && taskPlan(current)
         if (server && planConflicts(server, edits).length) return
         const next = server ? applyEdits(server, edits) : { ...plan }
         if (!server || edits.title) next.title = next.title.trim()
         if (!server || edits.detail) next.detail = next.detail.trim()
-        await savePlan(project.id, next, current, initial?.source_message_id, memberId)
+        const result = await savePlan(project.id, next, current, initial?.source_message_id, memberId)
+        const id = current?.id ?? result?.id
+        if (id && prerequisites.length) await link({ id, title: next.title })
       }
       saved = true
       store(null)
@@ -190,6 +214,20 @@ function PlanForm({ project, task: original, initial, onClose, onSaved, onDelete
     }
   }
   if (accessChanged) return <AccessChanged onClose={onClose} />
+  if (savedWork && pending) return <section className="st-editor"><p role="status">먼저 끝낼 일을 저장하는 중…</p></section>
+  if (savedWork) return <section className="st-editor">
+    <h2>할 일을 저장했어요</h2>
+    <p><a href={originalWorkUrl(project.id, savedWork.id)}>{savedWork.title}</a>의 먼저 끝낼 일만 저장하면 돼요.</p>
+    <fieldset>
+      <PrerequisitePicker projectId={project.id} taskId={savedWork.id} changes={prerequisites}
+        onChange={next => { setError(undefined); store({ edits: {}, savedWork, prerequisites: next }) }} />
+    </fieldset>
+    <footer>
+      {error && <p ref={errorText} role="alert" tabIndex={-1}>{error.message}</p>}
+      <div><button type="button" onClick={() => void mutate('finish')}>남은 변경 버리기</button>
+        <button type="button" className="st-primary" onClick={() => void mutate('save')}>연결 다시 저장</button></div>
+    </footer>
+  </section>
   return <form ref={form} className="st-editor" noValidate data-keyboard={keyboard} onKeyDown={event => {
     if (event.key === 'Escape' && !event.nativeEvent.isComposing) {
       event.preventDefault()
@@ -256,6 +294,11 @@ function PlanForm({ project, task: original, initial, onClose, onSaved, onDelete
           {!plan.allDay && <label>마감 시간<input type="time" name="dueTime" required value={plan.dueTime ?? ''} {...fieldError('dueTime')} onChange={e => change({ dueTime: e.target.value })} />{inlineError('dueTime')}</label>}
         </div>
       </details>
+      <PrerequisitePicker projectId={project.id} taskId={workId} changes={prerequisites} onChange={next => {
+        setError(undefined)
+        if (task) storeEdits(edits, next)
+        else store({ ...plan, prerequisites: next })
+      }} />
       {task && canAssign && onDeleted && <button className="st-danger" type="button" onClick={() => {
         if (window.confirm(`‘${task.title}’ 할 일을 팀에서 삭제할까요?`)) void mutate('delete')
       }}>할 일 삭제</button>}

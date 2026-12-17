@@ -3,7 +3,6 @@ import { changeWorkStatus } from '../api/work'
 import { useAuth } from '../app/AuthProvider'
 import { WorkspaceProjects } from '../app/workspaceProjects'
 import { PersonalInbox } from '../coordination/PersonalInbox'
-import { coordinationUrl } from '../coordination/routes'
 import { TaskDependencyList, useTaskDependencies } from '../coordination/taskDependencies'
 import { statuses, type Project, type Status } from '../data'
 import { projectUrl, type RouteLinkClick } from '../shared/navigation'
@@ -160,10 +159,7 @@ function TaskCollection({ entries, project, reload, onTaskLink, memberFilter, sc
   return <section className="st-tasks" aria-label="할 일" data-searching={searching || undefined}>
     {!project && <p className="st-scope">참여 중인 프로젝트에서 내가 만들었거나 맡은 일, 확인할 일이 나와요.</p>}
     {!project && memberId && projects && <PersonalInbox projects={projects} showPending onOpen={onTaskLink} />}
-    {!project && !!projects?.length && <details className="tp-personal-records">
-      <summary>내가 한 일</summary>
-      <ul>{projects.map(item => <li key={item.id}><a href={coordinationUrl(item.id, 'portfolio')} onClick={onTaskLink}>{item.name}</a></li>)}</ul>
-    </details>}
+    {project && <a className="tp-request-history" id={`request-history-${project.id}`} href={projectUrl(project, 'requests')} onClick={onTaskLink}>도움과 인계 내역</a>}
     <div className="st-tools">
       <div className="st-views" role="group" aria-label="할 일 보기">
         {(Object.keys(views) as View[]).map(key => <button key={key} aria-pressed={displayedView === key} onClick={() => setView(key)}>

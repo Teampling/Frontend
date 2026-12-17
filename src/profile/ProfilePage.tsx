@@ -5,8 +5,13 @@ import { useAuth } from '../app/AuthProvider'
 import { registerProfileNavigationGuard } from '../app/useHashRoute'
 import { Avatar } from '../shared/ui/Avatar'
 import { FormPanel } from '../shared/ui/FormFields'
+import { ProfilePortfolio } from './ProfilePortfolio'
+import type { PortfolioProps } from './ProfilePortfolio'
+import './portfolio.css'
 
-export function ProfilePage({ returnTo }: { returnTo?: string }) {
+type Props = PortfolioProps & { returnTo?: string; portfolio?: boolean }
+
+export function ProfilePage({ returnTo, portfolio, ...props }: Props) {
   const [dirty, setDirty] = useState(false)
   const dirtyRef = useRef(false)
   useLayoutEffect(() => registerProfileNavigationGuard(() => dirtyRef.current), [])
@@ -27,7 +32,19 @@ export function ProfilePage({ returnTo }: { returnTo?: string }) {
   const [filename, setFilename] = useState('')
   const [photoError, setPhotoError] = useState('')
   const [saved, setSaved] = useState(false)
+  // The hash guard has already confirmed discarding the form before switching views.
+  useLayoutEffect(() => {
+    if (!portfolio) return
+    dirtyRef.current = false
+    savedFields.current = null
+    setDirty(false)
+    setFilename('')
+    setPhotoError('')
+    setSaved(false)
+    action.clearError()
+  }, [portfolio])
   if (!member) return null
+  if (portfolio) return <ProfilePortfolio {...props} memberId={member.id} />
   const account = member
   const name = member.username || member.email
   function markDirty(value: boolean) {
@@ -63,6 +80,7 @@ export function ProfilePage({ returnTo }: { returnTo?: string }) {
         await refresh()
       })
     }}>
+      <a className="profile-portfolio-link" href="#account/portfolio">기여 포트폴리오</a>
       <fieldset className="edit-form" disabled={action.pending}><div className="profile-photo">
         <button type="button" className="profile-photo-trigger" aria-label="내 정보 사진 변경" aria-describedby="profile-photo-hint" onClick={() => photoInput.current?.click()} disabled={action.pending}>
           <Avatar name={name} src={member.profile_url ?? undefined} />

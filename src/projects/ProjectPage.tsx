@@ -1,9 +1,9 @@
 import { useEffect } from 'react'
 import { ProjectCover } from './ProjectCover'
 import { ProjectFiles } from './ProjectFiles'
-import { ProgressShare } from './ProgressShare'
 import { SubmissionPage } from '../submission/SubmissionPage'
-import { CoordinationPage } from '../coordination/CoordinationPage'
+import { Redirect, RequestDestination } from '../coordination/RequestDestination'
+import { legacyDestination } from '../coordination/routes'
 import { SmartText } from '../shared/ui/SmartText'
 import { teamDay } from '../tasks/taskDates'
 import { useAuth } from '../app/AuthProvider'
@@ -27,7 +27,6 @@ const projectTabs = [
   ['notices', '공지', '팀 공지'],
   ['resources', '자료', '할 일에 첨부된 파일'],
   ['submission', '제출 점검', '제출 전에 파일과 조건 확인'],
-  ['coordination', '팀 작업', '먼저 끝낼 일과 도움·인계 요청'],
   ['rooms', '채팅', '단체 채팅과 1:1 대화'],
   ['members', '팀원', '팀원과 초대 관리'],
 ] as const
@@ -107,7 +106,7 @@ export function ProjectPage({ project, tab, detail, subdetail, photo, onOpen, re
   const memberRoute = workRoute + '/member-'
   const fromWork = returnTo === workRoute || returnTo?.startsWith(memberRoute)
   const collectionFilter = inspect ? returnTo?.startsWith(memberRoute) ? returnTo.slice(memberRoute.length) : undefined : filter
-  const compact = !!inspect || tab === 'coordination' || (tab === 'rooms' && !!detail)
+  const compact = !!inspect || tab === 'requests' || (tab === 'rooms' && !!detail)
   const ready = tasks.data != null && members.data != null && member
   useEffect(() => {
     if (!inspect) return
@@ -118,6 +117,7 @@ export function ProjectPage({ project, tab, detail, subdetail, photo, onOpen, re
     window.addEventListener('keydown', exit)
     return () => window.removeEventListener('keydown', exit)
   }, [inspect, returnTo, workRoute])
+  if (tab === 'coordination') return <Redirect to={legacyDestination(project.id, detail, subdetail)} />
   return <>
     <ProjectCover project={project} refresh={refreshProjects} compact={compact} />
     <nav className="project-links" aria-label="프로젝트 메뉴">
@@ -130,7 +130,6 @@ export function ProjectPage({ project, tab, detail, subdetail, photo, onOpen, re
       <Issue source={members} label="팀원" /><Issue source={tasks} label="할 일" /><Issue source={notices} label="공지" />
       {tab === 'overview' && <>
         {project.description && <p className="project-intro"><SmartText text={project.description} /></p>}
-        {tasks.data != null && <ProgressShare project={project} />}
         <ProjectOverview project={project} onOpen={onOpen} tasksReady={tasks.data != null} noticesReady={notices.data != null} />
       </>}
       {tab === 'work' && tasks.data != null && <div className={inspect && fromWork ? 'inspect-work' : undefined}>
@@ -138,15 +137,15 @@ export function ProjectPage({ project, tab, detail, subdetail, photo, onOpen, re
           <TaskView entries={project.tasks.map(task => ({ task, project }))} project={project}
             memberFilter={collectionFilter} reload={reload} onTaskLink={onOpen} />
         </nav>}
-        {inspect && <TaskDetail key={detail} project={project} taskId={detail} reload={reload} returnTo={returnTo} />}
+        {inspect && <TaskDetail key={`${detail}/${subdetail ?? ''}`} project={project} taskId={detail} focusId={subdetail} reload={reload} returnTo={returnTo} />}
       </div>}
       {tab === 'resources' && tasks.data != null && <ProjectFiles project={project} />}
       {tab === 'submission' && ready && <SubmissionPage project={project} memberId={ready.id} reload={reload} />}
-      {tab === 'coordination' && ready && <CoordinationPage project={project} memberId={ready.id} reload={reload} section={detail} focusId={subdetail} />}
-      {(tab === 'submission' || tab === 'coordination') && !ready && !members.error && !tasks.error &&
+      {tab === 'requests' && member && <RequestDestination projectId={project.id} memberId={member.id} reload={reload} requestId={detail} onOpen={onOpen} />}
+      {tab === 'submission' && !ready && !members.error && !tasks.error &&
         <p role="status">프로젝트를 확인하고 있어요.</p>}
       {tab === 'settings' && !isLeader && <Empty action={<a href={projectUrl(project, 'members')}>팀원 보기</a>}>프로젝트 설정은 팀장만 열 수 있어요.</Empty>}
-      {tab !== 'settings' && !projectTabs.some(([key]) => key === tab) &&
+      {tab !== 'settings' && tab !== 'requests' && !projectTabs.some(([key]) => key === tab) &&
         <Empty action={<a href={projectUrl(project)}>프로젝트 개요 보기</a>}>프로젝트 메뉴를 찾을 수 없어요.</Empty>}
       {tab === 'notices' && notices.data != null && <NoticeView key={detail ?? 'notice-list'} onOpen={onOpen} project={project} selected={detail} returnTo={returnTo} reload={reload} />}
       {tab === 'rooms' && <ChatView key={detail ?? 'room-list'} onRoomLink={onOpen} photo={photo} project={project} roomId={detail} returnTo={returnTo} reload={reload} />}
