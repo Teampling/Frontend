@@ -206,7 +206,8 @@ test('profile guard follows the field value when an edit is reverted', () => {
     },
   })
   const profile = exports.ProfilePage({})
-  const form = profile.props.children[0].props.children
+  const editor = profile.props.children.find(child => child.props.className === 'profile-editor')
+  const form = editor.props.children.find(child => child.type === 'form')
   const input = new Map([['username', 'Min'], ['organization', ''], ['detail', 'A\nB']])
   form.props.onChange({ currentTarget: input })
   input.set('username', 'Minji')

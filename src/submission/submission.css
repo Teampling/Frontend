@@ -145,3 +145,16 @@
   .submission-statuses > div { grid-template-columns: minmax(0, 1fr); gap: 2px; }
 }
 .submission-page [aria-invalid='true'] { border-color: var(--submission-orange); }
+
+.submission-guide {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding-inline-start: 1.5em;
+  line-height: 1.6;
+}
+.submission-guide li::marker { color: var(--submission-orange); font-weight: 700; }
+.submission-result { display: grid; min-width: 0; gap: 6px; }
+.submission-page .submission-hint { color: #49443e; line-height: 1.55; }
+.submission-hint span { display: block; color: #625d55; font-size: .9rem; }
+.submission-step .submission-source { max-height: 16rem; overflow: auto; padding: 12px; background: #faf9f6; }

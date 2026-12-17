@@ -1,10 +1,10 @@
 /* Project workspace: keep the primary actions reachable on touch screens. */
 .project-links { gap: clamp(.4rem, 1.5vw, 1.5rem); }
 .project-links a { min-width:44px; justify-content:center; flex-shrink:0; }
-.review-inbox, .review-inbox-list summary { display:flex; align-items:center; min-height:48px; gap:12px; padding:10px 14px; background:#fff4eb; border-radius:8px; margin:12px 0; color:#913209; }
-.review-inbox-list summary { cursor:pointer; font-weight:650; }
-.review-inbox-list summary::after { content:'펼치기'; font-size:.84rem; margin-left:auto; }
-.review-inbox-list[open] summary::after { content:'접기'; }
+.review-inbox { display:flex; align-items:center; min-height:48px; gap:12px; padding:10px 14px; background:#fff4eb; border-radius:8px; margin:12px 0; color:#913209; }
+.review-inbox-list { margin-block: 1.35rem; }
+.review-inbox-list h3 { font-size: 1rem; }
+.review-inbox-list .review-inbox { background: none; border-bottom: 1px solid var(--line); border-radius: 0; margin: 0; padding-inline: 0; }
 .review-inbox span { flex:1; min-width:0; color:var(--ink); overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
 .desk-more { min-height:44px; width:100%; margin-top:5px; font-weight:600; }
 .auth-promise { font-size:.96rem; margin:.6rem 0 1rem; text-align:center; color:var(--muted); }
@@ -27,6 +27,9 @@
   .project-links a { min-height:44px; font-size:.85rem; }
   .review-inbox { flex-wrap:wrap; gap:5px; }
   .review-inbox strong { width:100%; }
+  .review-inbox > span { flex: 1 0 100%; white-space: normal; overflow-wrap: anywhere; }
+  .review-inbox time { font-size: .9rem; }
+  .review-inbox > svg { margin-left:auto; }
   .st-tasks .st-tools > button { min-height:44px; }
 }
 @media (pointer:coarse), (max-width:600px) {

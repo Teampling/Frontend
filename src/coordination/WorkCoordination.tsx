@@ -119,9 +119,9 @@ export function Requests({ data, memberId, workId, compose, save, saving }: Work
       <p>{requestLabel[item.kind]} · {requestStatus[item.status]} · {incoming(item) ? `보낸 사람 ${name(item.sender_id)}` : `받는 사람 ${name(item.recipient_id)}`}
         {item.created_at && <> · <time dateTime={item.created_at}>{formatKoreanDate(item.created_at, { time: true })}에 보냈어요</time></>}</p>
       {activeHelp(item) && <p>{ownership}</p>}
-      {item.status === 'pending'
+      {item.status === 'pending' || item.kind === 'help'
         ? <div className="tp-request-note">{note}</div>
-        : <details className="tp-request-note"><summary>요청 내용 보기</summary>{note}</details>}
+        : <details className="tp-request-note"><summary>지난 인계 내용 보기</summary>{note}</details>}
       {item.status === 'pending' && incoming(item) && <p>{item.kind === 'transfer'
         ? '수락하면 담당자가 나로 바뀌어요. 할 일이 완료되거나 담당자가 바뀌면 이 제안은 만료돼요.'
         : `${ownership} 할 일이 완료되면 이 요청은 만료돼요.`}</p>}

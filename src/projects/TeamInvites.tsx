@@ -47,9 +47,7 @@ function InviteForm({ project, active, ready, pending, resetFeedback, send }: {
       </div>}
     </form>
     {lookup.error && <p className="status-feedback is-error" role="alert">{lookup.error}</p>}
-    <details><summary>아직 가입하지 않았다면</summary>
-      <p>팀플링에서 먼저 가입해 달라고 알려 주세요. 가입에 사용한 이메일을 받으면 여기에서 초대할 수 있어요.</p>
-    </details>
+    <p className="field-hint">아직 가입하지 않았다면 먼저 가입을 부탁하세요. 가입에 쓴 이메일로 초대할 수 있어요.</p>
   </>
 }
 

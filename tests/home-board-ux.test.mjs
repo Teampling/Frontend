@@ -186,3 +186,23 @@ test('home week strip counts overflow and the previous-week button points left',
   assert.match(html, /\+2/)
   assert.match(html, /aria-label="이전 주"><svg[^>]*><path d="M15 5l-7 7 7 7"/)
 })
+
+test('weekends, a visible review queue, and persistent help are discoverable without opening a menu', () => {
+  const mine = [entry(1), entry(2)].map(({ task }) => ({ project, task: { ...task, review_status: 'requested', reviewer_id: 'me' } }))
+  const html = render(ui.HomeDashboard, { projects: [project], mine, memberId: 'me', today, notices: [] })
+  assert.match(html, /data-weekday="sun"/)
+  assert.match(html, /data-weekday="sat"/)
+  assert.doesNotMatch(html, /<details class="review-inbox-list"/)
+  assert.match(html, /#project\/p\/work\/t1/)
+  assert.match(html, /#project\/p\/work\/t2/)
+  const shell = render(ui.AppShell, { projects: [], name: '민', active: 'projects', route: '#projects' })
+  assert.match(shell, /<footer[^>]*>[\s\S]*개인정보 처리 안내[\s\S]*맨 위로/)
+})
+
+test('profile editing and account actions are separate from portfolio navigation', () => {
+  const html = render(ui.ProfilePage, {})
+  assert.match(html, /href="#account\/portfolio"/)
+  assert.doesNotMatch(html.match(/<form[\s\S]*?<\/form>/)[0], /기여 포트폴리오|로그아웃/)
+  assert.match(html, /변경 취소/)
+  assert.match(html, /사진 변경/)
+})

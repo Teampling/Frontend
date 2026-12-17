@@ -4,7 +4,12 @@
 .desk-title h2 { font-size:2.1rem; letter-spacing:-.05em; }
 .desk-title > span { padding-left:1.35rem; margin-left:.8rem; border-left:1px solid var(--line); font-weight:600; }
 .desk-title > button:not(.primary) { border:0; padding:.25rem; min-width:44px; min-height:44px; }
-.desk-title > button:first-of-type svg { transform:rotate(180deg); }
+.desk-title > button[aria-label] { display:inline-grid; place-items:center; }
+.week-strip button[data-weekday=sun] { color:#bd302e; }
+.week-strip button[data-weekday=sat] { color:#1554ac; }
+.week-strip button[data-weekday] strong { color:inherit; }
+.week-strip button[data-weekday=sun][aria-pressed=true] { color:#ffa6a2; }
+.week-strip button[data-weekday=sat][aria-pressed=true] { color:#99c7ff; }
 .desk-add { gap:.45rem; margin-left:auto; padding-inline:1rem; }
 .new-task-wrap { flex:1 0 100%; width:100%; max-width:100%; }
 .new-task-wrap > label { display:flex; align-items:center; justify-content:space-between; gap:.6rem; margin:1rem auto; max-width:46rem; font-weight:620; font-size:.92rem; }
@@ -63,9 +68,9 @@
 @media(max-width:800px) {
   .desk-title { gap:.2rem; margin-bottom:1rem; }
   .desk-title h2 { font-size:1.55rem; margin-right:auto; }
-  .desk-title > span { display:none; }
+  .desk-title > span { flex: 1 0 calc(100% - 6rem); margin: 0; padding: 0; border: 0; text-align: right; color: var(--muted); font-size: .9rem; }
   .desk-title > button:not(.primary) { min-width:44px; }
-  .desk-add { padding-inline:.7rem; gap:.25rem; margin:0; }
+  .desk-add { padding-inline:.7rem; gap:.25rem; margin-left:auto; }
   .week-strip button { padding:.55rem 0; text-align:center; font-size:.77rem; }
   .week-strip strong { display:block; font-size:1.1rem; margin:0; }
   .week-strip button span { justify-content:center; gap:2px; margin-top:.4rem; }

@@ -8,10 +8,20 @@ import { fileSizeSummary, formats, newCondition, planIssues, propose, sizeInByte
 export const kinds: Record<Kind, string> = {
   file: '팀 · 파일 검사', link: '팀 · 링크 접근 확인', team: '팀 · 직접 확인', individual: '개인 · 각자 확인',
 }
+export const checkGuide: Record<Kind, string> = {
+  file: '할 일에 올린 최신 파일의 검토 승인 여부와 파일 형식·이름·용량을 점검해요.',
+  link: '최신 링크가 검토 승인을 받으면 올린 사람 외의 팀원이 열어 보고 접근을 확인해요.',
+  team: '팀원 한 명이 직접 확인하고 팀을 대표해 저장해요.',
+  individual: '팀원 모두가 자기 몫을 마친 뒤 각자 확인을 저장해요.',
+}
+const examples: Record<Kind, string> = {
+  file: '최종 보고서 PDF 5 MB 이하', link: '발표 영상 공유 링크',
+  team: '표지에 팀원 이름이 모두 있는지 확인', individual: '개인 소감문 제출',
+}
 export const issueLabels: Record<string, string> = {
   missing: '연결된 작업 결과가 없어요.',
   superseded: '연결한 작업 결과가 최신 버전이 아니에요.',
-  review: '선택한 결과의 최신 검토 완료가 필요해요.',
+  review: '할 일에서 최신 결과의 검토를 요청하고 검토 담당자의 승인을 받아 주세요.',
   format: '첨부파일 형식이 조건과 일치하지 않아요.',
   filename: '첨부파일 이름이 조건과 일치하지 않아요.',
   size: '첨부파일이 설정한 용량 제한을 넘었어요.',
@@ -22,8 +32,8 @@ const addId = (fields: ConditionFields): Condition => ({ ...fields, id: localId(
 export const candidateName = (candidate: Candidate) =>
   [candidate.title, candidate.filename ?? '결과 링크', candidate.version && `v${candidate.version}`].filter(Boolean).join(' · ')
 
-function ConditionEditor({ condition, candidates, number, source, focusResult, onChange, onRemove }: {
-  condition: Condition; candidates: Candidate[]; number: number; source: string; focusResult: boolean
+function ConditionEditor({ condition, candidates, number, source, onChange, onRemove }: {
+  condition: Condition; candidates: Candidate[]; number: number; source: string
   onChange: (condition: Condition) => void; onRemove: () => void
 }) {
   const choices = candidates.filter(candidate => candidate.kind === condition.kind)
@@ -45,7 +55,7 @@ function ConditionEditor({ condition, candidates, number, source, focusResult, o
         <small className="submission-count">{condition.label.length}/200자</small>
       </label>
       <label>확인 방법
-        <select value={condition.kind} onChange={event => {
+        <select aria-describedby={`method-${condition.id}`} value={condition.kind} onChange={event => {
           const clears = condition.event_id || condition.filename || condition.format || condition.max_bytes !== null
           if (clears && !window.confirm('확인 방법을 바꾸면 연결한 결과와 파일 규격이 지워져요. 바꿀까요?')) return
           setLimit(sizeInput(null, source))
@@ -55,9 +65,11 @@ function ConditionEditor({ condition, candidates, number, source, focusResult, o
         </select>
       </label>
     </div>
-    {linked && <details className="submission-extra" open={focusResult || undefined}>
-      <summary>작업 결과 연결 (선택){condition.event_id && ` · ${selected ? candidateName(selected) : '최신 결과 선택 필요'}`}</summary>
-      <label>연결할 작업 결과
+    <p className="submission-hint" id={`method-${condition.id}`}>
+      {checkGuide[condition.kind]} <span>예: {examples[condition.kind]}</span>
+    </p>
+    {linked && <div className="submission-result">
+      <label>할 일에서 최신 결과 연결
         <select data-condition-result={condition.id} value={condition.event_id ?? ''} onChange={event => {
           const candidate = choices.find(item => item.event_id === event.target.value)
           onChange({ ...condition, event_id: candidate?.event_id ?? null, work_id: candidate?.work_id ?? null })
@@ -68,8 +80,8 @@ function ConditionEditor({ condition, candidates, number, source, focusResult, o
         </select>
       </label>
       {selected?.issue && <p className="submission-muted">{issueLabels[selected.issue]}</p>}
-      {!choices.length && <p className="submission-muted">아직 연결할 결과가 없어요. 조건을 먼저 저장할 수 있어요.</p>}
-    </details>}
+      {!choices.length && <p className="submission-muted">조건을 먼저 저장해도 돼요. 팀원이 할 일에 결과를 올리면 팀장이 여기서 연결해요.</p>}
+    </div>}
     {condition.kind === 'file' && <details className="submission-extra">
       <summary>파일 규격 (선택){condition.format && ` · ${condition.format.toUpperCase()}`}{condition.max_bytes !== null && !badLimit && ` · ${limit.amount.trim()} ${limit.unit} ${limit.strict ? '미만' : '이하'}`}</summary>
       <div className="submission-grid">
@@ -179,6 +191,8 @@ export function PlanEditor({ status, plan, setPlan, name, save, cancel, busy, st
     if (!pendingFocus) return
     const target = form.current?.querySelector<HTMLElement>(pendingFocus)
     if (target) {
+      const details = target.closest('details')
+      if (details) details.open = true
       target.focus({ preventScroll: true })
       target.scrollIntoView({ block: 'center', inline: 'nearest' })
       setPendingFocus(undefined)
@@ -222,13 +236,14 @@ export function PlanEditor({ status, plan, setPlan, name, save, cancel, busy, st
     <fieldset className="submission-fields" disabled={busy}>
       <legend className="submission-sr">제출 조건과 담당자</legend>
       <div className="submission-step" hidden={step !== 0}>
+        <p>학교 과제 공지에서 마감과 제출 방법이 적힌 부분을 복사해 붙여 넣어 주세요.</p>
         <label>과제 안내 원문 (필수)
-          <textarea id="submission-source" required rows={4} maxLength={20000} value={plan.source}
+          <textarea id="submission-source" required rows={4} placeholder="예: 6월 10일 18시까지 LMS 과제함에 팀별 보고서 PDF 제출" maxLength={20000} value={plan.source}
             aria-invalid={stepIssues.some(issue => issue.selector === '#submission-source') || undefined}
             onChange={event => { setDraft(null); setSuggestion(''); update({ source: event.target.value }) }} />
           <small className="submission-count">{plan.source.length}/20000자</small>
         </label>
-        <p className="submission-muted">원문은 꼭 필요해요. 붙여 넣으면 조건 초안을 제안해요. 제안을 쓰지 않아도 다음 단계에서 조건을 직접 입력할 수 있어요.</p>
+        <p className="submission-muted">원문은 꼭 필요해요. 아래 버튼으로 조건을 찾거나 다음 단계에서 직접 입력하세요.</p>
         <div className="submission-actions">
           <button className="submission-secondary" type="button" disabled={!plan.source.trim()}
             onClick={() => {
@@ -302,8 +317,12 @@ export function PlanEditor({ status, plan, setPlan, name, save, cancel, busy, st
             </select>
           </label>
         </details>
+        <div>
+          <h3>제출 전 확인할 항목</h3>
+          <p className="submission-muted">낼 파일이나 확인할 일을 하나씩 적고 확인 방법을 고르세요.</p>
+        </div>
         {plan.conditions.map((condition, index) => <ConditionEditor key={condition.id}
-          condition={condition} candidates={status.candidates} number={index + 1} source={plan.source} focusResult={focusCondition === condition.id}
+          condition={condition} candidates={status.candidates} number={index + 1} source={plan.source}
           onChange={replaceCondition} onRemove={() => {
             setRemoved({ condition, index })
             update({ conditions: plan.conditions.filter(item => item.id !== condition.id) })
@@ -330,7 +349,7 @@ export function PlanEditor({ status, plan, setPlan, name, save, cancel, busy, st
             candidate ? candidateName(candidate) : item.event_id ? '연결한 결과가 최신이 아님' : (item.kind === 'file' || item.kind === 'link') && '결과는 나중에 연결']
           return <li key={item.id}>{[item.label || '이름 없는 항목', kinds[item.kind], ...details].filter(Boolean).join(' · ')}</li>
         })}</ul>}
-        {plan.source.trim() && <details><summary>과제 안내 원문과 대조</summary><p className="submission-source">{plan.source}</p></details>}
+        {plan.source.trim() && <div><h4>과제 안내 원문</h4><p className="submission-source" role="region" aria-label="과제 안내 원문" tabIndex={0}>{plan.source}</p></div>}
         {issues.length > 0 && <div className="submission-error" role="alert">
           <p>아래 내용을 고친 뒤 저장해 주세요. 누르면 해당 입력으로 이동해요.</p>
           <ul>{issues.map((issue, index) => <li key={index}>
