@@ -106,6 +106,11 @@
 .tp-task-summary .st-state { display: block; }
 .tp-task-summary .st-state select { width: 100%; }
 .tp-task-summary .st-checklist form { display: grid; gap: 6px; grid-template-columns: minmax(0, 1fr) auto; }
+.tp-task-summary .st-checklist > div > button { flex: none; padding-inline: 4px; font-size: 14px; }
+.tp-task-summary .st-checklist label { min-width: 0; }
+.tp-task-summary .st-checklist form:not(.tp-check-edit) button { grid-column: 2; grid-row: 1; }
+.tp-task-summary .st-checklist form.tp-check-edit { grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; }
+.tp-task-summary .tp-check-edit input { grid-column: 1 / -1; }
 .st-detail .tp-summary-file { text-align: start; max-width: 100%; overflow-wrap: anywhere; white-space: normal; }
 .tp-next { display: flex; gap: 12px; align-items: center; justify-content: space-between;
   border: 1px solid #efc7ac; background: var(--tp-warm); border-radius: 9px; padding: 10px 14px; }

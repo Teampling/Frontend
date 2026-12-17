@@ -11,7 +11,7 @@ import { projectMembers } from '../shared/project'
 import { Empty } from '../shared/ui/Content'
 import { Icon } from '../shared/ui/Icon'
 import { SmartText } from '../shared/ui/SmartText'
-import { canMove, findTaskConversation, memberLabel, statusLabel } from './model'
+import { canMove, contributor, findTaskConversation, memberLabel, statusLabel } from './model'
 
 import { TaskActivity } from './TaskActivity'
 import { taskLabel } from './taskReview'
@@ -131,7 +131,8 @@ function Details({ memberId, project, task, reload, back }: Pick<Props, 'project
       {feedback && <p role="alert">{feedback}</p>}
     </header>
   }
-  function overview(current: Task) {
+  function overview(current: Task, blocked: boolean) {
+    const editable = contributor(current, memberId)
     const author = Boolean(memberId && current.author_id === memberId)
     const orphan = Boolean(current.author_id && project.member_records && !projectMembers(project).some(m => m.id === current.author_id))
     const contact = orphan ? project.leader_id : current.author_id
@@ -146,14 +147,15 @@ function Details({ memberId, project, task, reload, back }: Pick<Props, 'project
         <dt>작성자</dt><dd>{orphan ? '탈퇴한 팀원' : current.author_id ? memberLabel(project, current.author_id) : '알 수 없음'}</dd>
       </dl>
       <div className="st-line">
-        {author ? <button disabled={pending} onClick={() => setEditing(current)}>할 일 수정</button> : <>
+        {editable && <button disabled={blocked} onClick={() => setEditing(current)}>할 일 수정</button>}
+        {!author && <>
           {orphan && memberId && project.leader_id === memberId ? <button disabled={pending} onClick={() => {
             if (window.confirm('탈퇴한 작성자에게서 이 할 일을 인계받을까요?')) void update(() => handoverWork(project.id, current.id))
           }}>할 일 인계받기</button> : canContact && contact && <button disabled={pending} onClick={() => void contactMember(contact)}>
             {memberLabel(project, contact)}님과 채팅</button>}
         </>}
       </div>
-      {!author && <p className="tp-muted">할 일 수정과 담당자 배정은 작성자만 할 수 있어요.</p>}
+      {!author && <p className="tp-muted">{!editable && '할 일은 작성자와 담당자만 수정할 수 있어요. '}삭제와 담당자 배정은 작성자만 할 수 있어요.</p>}
       {current.source_message_id && <TaskConversation key={current.source_message_id} project={project} sourceId={current.source_message_id} />}
     </section>
   }

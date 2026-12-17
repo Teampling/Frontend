@@ -1,4 +1,5 @@
 import { workStates } from '../data'
+import { sameIds } from '../tasks/taskDraft'
 import type { Status, Task } from '../data'
 import { planDates, teamDay, timedDateChanges, timedEnd, type TimedPlan } from '../tasks/taskDates'
 import { attachmentError, attachmentMime, pdfPreflight } from '../tasks/taskAttachments'
@@ -21,6 +22,10 @@ const statusLabels: Record<WorkState, Status> = { planned: '할 일', doing: '�
 
 function toTask(work: WorkDto): ProjectTask {
   return { ...work, start_at: work.start_date, start_date: teamDay(work.start_date), due: teamDay(work.end_date), status: statusLabels[work.state] }
+}
+
+export async function getWork(projectId: string, workId: string, signal: AbortSignal) {
+  return toTask(await apiRequest<WorkDto>(`/project/${projectId}/work/${workId}`, { cache: 'no-store', signal }))
 }
 
 export async function listProjectWork(projectId: string): Promise<Task[]> {
@@ -50,7 +55,7 @@ export function deleteWork(projectId: string, workId: string) {
 }
 export type TaskPlan = { title: string; detail: string; ids: string[] } & TimedPlan
 
-export function savePlan(projectId: string, plan: TaskPlan, task?: Task & { start_at?: string }, source?: Task['source_message_id']) {
+export function savePlan(projectId: string, plan: TaskPlan, task?: Task & { start_at?: string }, source?: Task['source_message_id'], actorId?: string) {
   const { title, detail, ids, start, due } = plan
   const legacyTimed = Boolean(task && timedEnd(task))
   const allDay = plan.allDay ?? !(legacyTimed || plan.startTime || plan.dueTime)
@@ -61,8 +66,8 @@ export function savePlan(projectId: string, plan: TaskPlan, task?: Task & { star
   // Don't resend a stale state or turn an existing timed deadline into a date-only one on unrelated edits.
   const changes: Partial<WorkInput> = {}
   if (title !== task.title) changes.title = title
-  if (detail !== task.detail) changes.detail = detail
-  if (ids.join() !== (task.assignee_ids ?? []).join()) changes.assignee_ids = ids
+  if (detail !== (task.detail ?? '')) changes.detail = detail
+  if (actorId && actorId === task.author_id && !sameIds(ids, task.assignee_ids ?? [])) changes.assignee_ids = ids
   if (legacyTimed && !dates.all_day) {
     Object.assign(changes, timedDateChanges(task, plan))
   } else if (legacyTimed || !dates.all_day || start !== task.start_date || due !== task.due) {
@@ -92,8 +97,10 @@ export function getActivity(p: string, w: string, signal?: AbortSignal) {
 export function postActivity(p: string, w: string, input: ActivityInput) {
   return apiRequest<unknown>(path(p, w) + '/activity', jsonRequest('POST', input))
 }
-export function putChecklist(p: string, w: string, items: CheckItem[]) {
-  return apiRequest<unknown>(path(p, w) + '/checklist', jsonRequest('PUT', { items: items.map(({ text, done }) => ({ text, done })) }))
+export function putChecklist(p: string, w: string, items: CheckItem[], expectedItems?: CheckItem[]) {
+  return apiRequest<unknown>(path(p, w) + '/checklist', jsonRequest('PUT', {
+    items: items.map(({ text, done }) => ({ text, done })), expected_items: expectedItems,
+  }))
 }
 export async function uploadAttachment(p: string, w: string, file: File) {
   const mime = attachmentMime(file.name)

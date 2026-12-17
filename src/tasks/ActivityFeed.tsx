@@ -9,7 +9,7 @@ import { formatKoreanDate } from './taskDates'
 
 type Context = { project: Project; task: Task }
 type ChecklistProps = Context & {
-  items: CheckItem[]; author: boolean; editable: boolean; blocked: boolean
+  items: CheckItem[]; editable: boolean; blocked: boolean; error?: string; clearError: () => void
   mutate: (request: () => Promise<unknown>) => Promise<boolean>
 }
 const actions: Record<string, string> = {
@@ -65,25 +65,52 @@ export function ActivityFeed({ project, events }: { project: Project; events: Wo
   </>
 }
 
-export function Checklist({ project, task, items, editable, author, blocked, mutate }: ChecklistProps) {
+export function Checklist({ project, task, items, editable, blocked, error, clearError, mutate }: ChecklistProps) {
   const [text, setText] = useState('')
-  const save = (next: CheckItem[]) => mutate(() => putChecklist(project.id, task.id, next))
+  const [edit, setEdit] = useState<{ index: number; text: string; snapshot: string }>()
+  const save = (next: CheckItem[]) => mutate(() => putChecklist(project.id, task.id, next, items))
+  const stale = edit && edit.snapshot !== JSON.stringify(items)
+  const busy = blocked || Boolean(edit)
   return <div className="st-checklist">
     {!items.length && <p className="tp-muted">아직 체크리스트 항목이 없어요.</p>}
-    {items.map((item, index) => <div key={item.id ?? index}>
-      <label><input type="checkbox" checked={item.done} disabled={!editable || blocked}
-        onChange={() => void save(items.map((row, i) => i === index ? { ...row, done: !row.done } : row))} />{item.text}</label>
-      {author && editable && <button type="button" disabled={blocked} aria-label={item.text + ' 삭제'} onClick={() => {
-        if (window.confirm(`‘${item.text}’ 체크리스트 항목을 삭제할까요?`)) void save(items.filter((_, i) => i !== index))
-      }}>×</button>}
-    </div>)}
-    {author && editable && items.length < 100 && <form onSubmit={async e => {
+    {(stale || error) && <p role="alert">{error || '체크리스트가 바뀌었어요. 최신 항목을 확인해 주세요.'}
+      <button type="button" onClick={() => { if (stale) setEdit(undefined); clearError() }}>닫기</button></p>}
+    {items.map((item, index) => editable && edit?.index === index && !stale
+      ? <form key={item.id ?? index} className="tp-check-edit" onSubmit={async event => {
+        event.preventDefault()
+        const next = edit.text.trim()
+        if (!next || blocked || next === item.text) return
+        if (await save(items.map((row, i) => i === index ? { ...row, text: next } : row))) setEdit(undefined)
+      }}>
+        <input autoFocus maxLength={300} aria-label="항목 내용 수정" disabled={blocked} value={edit.text}
+          onChange={event => setEdit({ ...edit, text: event.target.value })}
+          onKeyDown={event => {
+            if (event.key === 'Escape' && !event.nativeEvent.isComposing) {
+              event.preventDefault(); event.stopPropagation(); setEdit(undefined)
+            }
+          }} />
+        <small className="st-count">{edit.text.length}/300자</small>
+        <button type="button" disabled={blocked} onClick={() => setEdit(undefined)}>취소</button>
+        <button disabled={blocked || !edit.text.trim() || edit.text.trim() === item.text}>저장</button>
+      </form>
+      : <div key={item.id ?? index}>
+        <label><input type="checkbox" checked={item.done} disabled={!editable || busy}
+          onChange={() => void save(items.map((row, i) => i === index ? { ...row, done: !row.done } : row))} />{item.text}</label>
+        {editable && <>
+          <button type="button" disabled={busy} aria-label={item.text + ' 수정'}
+            onClick={() => setEdit({ index, text: item.text, snapshot: JSON.stringify(items) })}>수정</button>
+          <button type="button" disabled={busy} aria-label={item.text + ' 삭제'} onClick={() => {
+            if (window.confirm(`‘${item.text}’ 체크리스트 항목을 삭제할까요?`)) void save(items.filter((_, i) => i !== index))
+          }}>×</button>
+        </>}
+      </div>)}
+    {editable && items.length < 100 && <form onSubmit={async e => {
       e.preventDefault()
-      if (text.trim() && await save([...items, { text: text.trim(), done: false }])) setText('')
+      if (!busy && text.trim() && await save([...items, { text: text.trim(), done: false }])) setText('')
     }}>
-      <input maxLength={300} aria-label="새 항목" placeholder="새 항목" value={text} disabled={blocked} onChange={e => setText(e.target.value)} />
+      <input maxLength={300} aria-label="새 항목" placeholder="새 항목" value={text} disabled={busy} onChange={e => setText(e.target.value)} />
       {!!text.length && <small className="st-count">{text.length}/300자</small>}
-      <button disabled={blocked || !text.trim()}>항목 추가</button>
+      <button disabled={busy || !text.trim()}>항목 추가</button>
     </form>}
   </div>
 }

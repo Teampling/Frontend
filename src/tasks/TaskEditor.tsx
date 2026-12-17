@@ -1,17 +1,19 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
-import { apiRequest } from '../api/client'
-import { deleteWork, savePlan, type TaskPlan } from '../api/work'
+import { isAccessFailure } from '../api/client'
+import { deleteWork, getWork, savePlan, type ProjectTask, type TaskPlan } from '../api/work'
 import { useAuth } from '../app/AuthProvider'
 import type { Project, Task } from '../data'
 import { dateRangeReversed, shiftDay } from '../shared/dates'
 import { projectMembers } from '../shared/project'
 import { useListState } from '../shared/storage'
 import { SearchField, searchMatches } from '../shared/ui/ListControls'
-import { memberLabel } from './model'
+import { observeVisibleRefresh } from '../submission/freshness'
+import { contributor, memberLabel } from './model'
+import { applyEdits, changePlan, legacyEdits, planConflicts, resolveEdit, taskPlan, type TaskEdits } from './taskDraft'
 import './taskCollection.css'
-import { planDates, teamDay, teamTime, timedDateChanges, timedEnd } from './taskDates'
+import { planDates, teamDay, timedDateChanges, timedEnd } from './taskDates'
 
-type Draft = TaskPlan
+const groupLabels = { title: '제목', detail: '내용', ids: '담당자', schedule: '일정' }
 type Field = 'title' | 'detail' | 'start' | 'due' | 'startTime' | 'dueTime'
 type FormError = { message: string; field?: Field }
 
@@ -22,17 +24,28 @@ type Props = {
 
 export function TaskEditor(props: Props) {
   const id = useAuth().member?.id ?? ''
-  const scope = `plan-${id}/${props.project.id}/${props.task?.id ?? 'new'}/${props.initial?.source_message_id ?? ''}`
+  const assignee = props.task && props.task.author_id !== id
+  const scope = `plan-${id}/${props.project.id}/${props.task?.id ?? 'new'}/${props.initial?.source_message_id ?? ''}${assignee ? '/assigned' : ''}`
+  if (props.task && !contributor(props.task, id)) return <AccessChanged onClose={props.onClose} />
   return <PlanForm key={scope} {...props} scope={scope} memberId={id} />
 }
 
-function PlanForm({ project, task, initial, onClose, onSaved, onDeleted, scope, memberId }: Props & { scope: string; memberId: string }) {
-  const [draft, store] = useListState<Draft | null>(scope, null)
+function AccessChanged({ onClose }: Pick<Props, 'onClose'>) {
+  return <section><p role="alert">할 일 수정 권한이 바뀌었어요. 최신 상태를 확인하세요.</p>
+    <button type="button" onClick={onClose}>닫기</button></section>
+}
+
+function PlanForm({ project, task: original, initial, onClose, onSaved, onDeleted, scope, memberId }: Props & { scope: string; memberId: string }) {
+  const [fresh, setFresh] = useState<ProjectTask>()
+  const task = fresh ?? original
+  const [draft, store] = useListState<TaskPlan | { edits: TaskEdits } | null>(scope, null)
+  const fullDraft = draft && 'title' in draft ? draft : null
   const [query, setQuery] = useState('')
   const [error, setError] = useState<FormError>()
   const [keyboard, setKeyboard] = useState(false)
-  const [loadedStart, setLoadedStart] = useState<string>()
+  const readVersion = useRef(0)
   const form = useRef<HTMLFormElement>(null)
+  const conflictText = useRef<HTMLParagraphElement>(null)
   const errorText = useRef<HTMLParagraphElement>(null)
   const errorId = useId()
   const [pending, setPending] = useState(false)
@@ -41,43 +54,57 @@ function PlanForm({ project, task, initial, onClose, onSaved, onDeleted, scope, 
   const today = teamDay()
   const end = task && timedEnd(task)
   const workId = task?.id
-  const originalStart = (task as (Task & { start_at?: string }) | undefined)?.start_at
-  const startAt = originalStart || loadedStart
-  const snapshot: Draft = {
-    title: task?.title ?? initial?.title ?? '', detail: task?.detail ?? initial?.detail ?? '',
-    ids: task?.assignee_ids ?? [], start: task?.start_date || today, due: task?.due ?? '',
-    startTime: startAt ? teamTime(startAt) : undefined, dueTime: end ? teamTime(end) : undefined,
+  const canAssign = !task || task.author_id === memberId
+  const [accessChanged, setAccessChanged] = useState(false)
+  const access = useRef<AbortController | null>(null)
+  const listed = project.tasks?.find(item => item.id === workId)
+  // The editor replaces the live detail. Recheck the role on activity and immediately before a write.
+  async function checkAccess() {
+    if (!workId) return undefined
+    const signal = access.current?.signal
+    if (!signal || signal.aborted) return null
+    const version = ++readVersion.current
+    try {
+      const current = await getWork(project.id, workId, signal)
+      if (signal.aborted || version !== readVersion.current) return null
+      if (contributor(current, memberId) && (current.author_id === memberId) === canAssign) {
+        setFresh(current)
+        return current
+      }
+    } catch (cause) {
+      if (signal.aborted || version !== readVersion.current) return null
+      if (!isAccessFailure(cause)) throw cause
+    }
+    setAccessChanged(true)
+    return null
   }
-  const { startTime, dueTime, ...datePlan } = snapshot
-  const plan = {
-    ...datePlan, ...draft,
-    allDay: draft?.allDay ?? !end,
-    startTime: draft?.startTime ?? startTime ?? (!end ? '00:00' : undefined), dueTime: draft?.dueTime ?? dueTime,
+  useEffect(() => {
+    if (!workId) return
+    const controller = access.current = new AbortController()
+    const refresh = () => { if (!lock.current) void checkAccess().catch(() => { /* Retry on save. */ }) }
+    const stop = observeVisibleRefresh(refresh)
+    refresh()
+    return () => { controller.abort(); stop() }
+  }, [project.id, workId, memberId, canAssign, listed?.author_id, listed?.assignee_ids?.join()])
+  const startAt = (task as (Task & { start_at?: string }) | undefined)?.start_at
+  const snapshot: TaskPlan = task ? taskPlan(task) : {
+    title: initial?.title ?? '', detail: initial?.detail ?? '', ids: [], start: today, due: '', allDay: true, startTime: '00:00',
   }
-  function reversed(startValue = startAt) {
+  const edits = draft && 'edits' in draft ? draft.edits : task && fullDraft ? legacyEdits(snapshot, fullDraft, canAssign) : {}
+  const plan = task ? applyEdits(snapshot, edits) : { ...snapshot, ...fullDraft }
+  const conflicts = planConflicts(snapshot, edits)
+  function reversed() {
     if (dateRangeReversed(plan.start, plan.due)) return true
     if (plan.allDay) return false
     const dates = planDates(plan)
     if (!task || !end) return Date.parse(dates.start_date) > Date.parse(dates.end_date)
-    if (!startValue) return false
-    const changes = timedDateChanges({ ...task, start_at: startValue }, plan)
-    return Date.parse(changes.start_date ?? startValue) > Date.parse(changes.end_date ?? end)
+    if (!startAt) return false
+    const changes = timedDateChanges({ ...task, start_at: startAt }, plan)
+    return Date.parse(changes.start_date ?? startAt) > Date.parse(changes.end_date ?? end)
   }
 
   useEffect(() => {
-    if (!end || originalStart || !workId) return
-    const request = new AbortController()
-    apiRequest<{ start_date: string }>(`/project/${project.id}/work/${workId}`, { signal: request.signal })
-      .then(value => {
-        if (!request.signal.aborted && value.start_date.includes('T') && Number.isFinite(Date.parse(value.start_date))) {
-          setLoadedStart(value.start_date)
-        }
-      }, () => { /* Save retries the read if the start date changed. */ })
-    return () => request.abort()
-  }, [end, originalStart, project.id, workId])
-
-  useEffect(() => {
-    if (window.matchMedia('(pointer: fine)').matches) titleInput.current?.focus()
+    if (!conflictText.current && window.matchMedia('(pointer: fine)').matches) titleInput.current?.focus()
     const viewport = window.visualViewport
     if (!viewport) return
     const resize = () => {
@@ -94,8 +121,8 @@ function PlanForm({ project, task, initial, onClose, onSaved, onDeleted, scope, 
   }, [])
 
   useLayoutEffect(() => {
-    if (!error || pending) return
-    const control = error.field ? form.current?.elements.namedItem(error.field) : errorText.current
+    if (pending) return
+    const control = error?.field ? form.current?.elements.namedItem(error.field) : error ? errorText.current : conflictText.current
     if (control instanceof HTMLElement) {
       const disclosure = control.closest('details')
       if (disclosure) disclosure.open = true
@@ -113,25 +140,48 @@ function PlanForm({ project, task, initial, onClose, onSaved, onDeleted, scope, 
 
   const members = projectMembers(project)
   const options = members.filter(person => searchMatches(query, memberLabel(project, person.id)))
-  function change(values: Partial<Draft>) {
+  function change(values: Partial<TaskPlan>) {
     setError(undefined)
-    store({ ...datePlan, ...draft, ...values })
+    if (!task) return store({ ...plan, ...values })
+    storeEdits(changePlan(snapshot, edits, values))
+  }
+  function storeEdits(next: TaskEdits) {
+    store(Object.values(next).some(Boolean) ? { edits: next } : null)
+  }
+  function latest(group: keyof TaskEdits) {
+    if (group === 'ids') return snapshot.ids.map(id => memberLabel(project, id)).join(', ') || '미배정'
+    if (group === 'schedule') return snapshot.allDay ? `${snapshot.start} ~ ${snapshot.due} · 종일`
+      : `${snapshot.start} ${snapshot.startTime} ~ ${snapshot.due} ${snapshot.dueTime}`
+    return snapshot[group] || '없음'
   }
 
   function toggle(id: string) {
     change({ ids: plan.ids.includes(id) ? plan.ids.filter(value => value !== id) : [...plan.ids, id] })
   }
-  async function mutate(request: () => Promise<unknown>, complete: () => Promise<void>) {
+  async function mutate(action: 'save' | 'delete') {
     if (lock.current) return
     lock.current = true
     setPending(true)
     setError(undefined)
     let saved = false
     try {
-      await request()
+      const current = await checkAccess()
+      if (current === null) return
+      if (action === 'delete') {
+        if (!current || !canAssign || !onDeleted) return
+        await deleteWork(project.id, current.id)
+      } else {
+        const server = current && taskPlan(current)
+        if (server && planConflicts(server, edits).length) return
+        const next = server ? applyEdits(server, edits) : { ...plan }
+        if (!server || edits.title) next.title = next.title.trim()
+        if (!server || edits.detail) next.detail = next.detail.trim()
+        await savePlan(project.id, next, current, initial?.source_message_id, memberId)
+      }
       saved = true
       store(null)
-      await complete()
+      if (action === 'delete') await onDeleted?.()
+      else await onSaved()
     } catch (cause) {
       setError({ message: saved ? '저장했지만 화면을 새로 불러오지 못했어요.' : cause instanceof Error ? cause.message : '저장하지 못했어요.' })
     } finally {
@@ -139,19 +189,7 @@ function PlanForm({ project, task, initial, onClose, onSaved, onDeleted, scope, 
       setPending(false)
     }
   }
-  async function save(title: string, detail: string) {
-    let rawStart = startAt
-    if (task && end && !plan.allDay && !rawStart &&
-      (plan.start !== task.start_date || plan.due !== task.due || plan.dueTime !== dueTime || plan.startTime)) {
-      const work = await apiRequest<{ start_date: string }>(`/project/${project.id}/work/${task.id}`)
-      if (!work.start_date.includes('T') || !Number.isFinite(Date.parse(work.start_date))) {
-        throw new Error('기존 시작 시간을 불러오지 못했어요. 다시 저장해 주세요.')
-      }
-      rawStart = work.start_date
-    }
-    if (reversed(rawStart)) throw new Error('마감을 시작 이후로 선택하세요.')
-    return savePlan(project.id, { ...plan, title, detail }, task && { ...task, start_at: rawStart }, initial?.source_message_id)
-  }
+  if (accessChanged) return <AccessChanged onClose={onClose} />
   return <form ref={form} className="st-editor" noValidate data-keyboard={keyboard} onKeyDown={event => {
     if (event.key === 'Escape' && !event.nativeEvent.isComposing) {
       event.preventDefault()
@@ -168,11 +206,17 @@ function PlanForm({ project, task, initial, onClose, onSaved, onDeleted, scope, 
     if (!plan.allDay && !plan.startTime && (!end || startAt)) return setError({ field: 'startTime', message: '시작 시간을 입력하세요.' })
     if (!plan.allDay && !plan.dueTime) return setError({ field: 'dueTime', message: '마감 시간을 입력하세요.' })
     if (reversed()) return setError({ field: !plan.allDay && plan.start === plan.due ? 'dueTime' : 'due', message: '마감을 시작 이후로 선택하세요.' })
-    void mutate(() => save(title, detail), onSaved)
+    if (!conflicts.length) void mutate('save')
   }}>
     <header><h2>{task ? '할 일 수정' : '새 할 일'}</h2><button type="button" disabled={pending} onClick={onClose}>닫기</button></header>
     <p>{initial ? <>대화에서 만든 할 일이 <strong>{project.name}</strong> 팀원 전체에게 보여요.</> : '저장하면 팀원 전체에게 보여요.'}</p>
     <fieldset disabled={pending}>
+      {conflicts.map((group, index) => <section key={group}>
+        <p ref={index === 0 ? conflictText : undefined} tabIndex={-1} role="alert">{groupLabels[group]} 항목이 최신 버전과 달라요. 저장할 값을 선택하세요.</p>
+        <p style={{ overflowWrap: 'anywhere', whiteSpace: 'pre-wrap' }}>최신 {groupLabels[group]}: {latest(group)}</p>
+        <button type="button" onClick={() => storeEdits(resolveEdit(snapshot, edits, group, false))}>최신 {groupLabels[group]} 사용</button>
+        <button type="button" onClick={() => storeEdits(resolveEdit(snapshot, edits, group, true))}>초안 {groupLabels[group]} 유지</button>
+      </section>)}
       <label>제목 (필수)<input ref={titleInput} name="title" maxLength={300} required {...fieldError('title')} value={plan.title} onChange={e => change({ title: e.target.value })} />
         <small className="st-count">{plan.title.length}/300자</small>{inlineError('title')}</label>
       <label>마감일 (필수)<input type="date" name="due" required value={plan.due} min={plan.start} {...fieldError('due')} onChange={e => change({ due: e.target.value })} />{inlineError('due')}</label>
@@ -184,19 +228,22 @@ function PlanForm({ project, task, initial, onClose, onSaved, onDeleted, scope, 
       {plan.due && reversed() && <p role="alert">마감이 시작보다 빨라요. 마감을 시작 이후로 선택해 주세요.</p>}
       <label>내용 (선택)<textarea name="detail" maxLength={20000} {...fieldError('detail')} value={plan.detail} onChange={e => change({ detail: e.target.value })} />
         <small className="st-count">{plan.detail.length}/20000자</small>{inlineError('detail')}</label>
-      <div className="st-people">
-        <strong>담당자</strong>
-        {members.some(person => person.id === memberId) && !plan.ids.includes(memberId) &&
-          <button type="button" onClick={() => toggle(memberId)}>나에게 배정</button>}
-        {plan.ids.map(id => <button key={id} type="button" aria-label={memberLabel(project, id) + ' 선택 해제'} onClick={() => toggle(id)}>{memberLabel(project, id)} ×</button>)}
-      </div>
-      {!plan.ids.length && <p className="st-warn">담당자를 지정하지 않았어요. 저장하면 ‘담당 지정 필요’로 보여요.</p>}
-      <details><summary>담당자 선택</summary>
-        <SearchField label="담당자 검색" placeholder="팀원 이름으로 찾기" value={query} onChange={setQuery} />
-        <div className="st-options">{options.length ? options.map(({ id }) => <label key={id}>
-          <input type="checkbox" checked={plan.ids.includes(id)} onChange={() => toggle(id)} />{memberLabel(project, id)}
-        </label>) : '선택할 팀원이 없어요.'}</div>
-      </details>
+      {canAssign ? <>
+        <div className="st-people">
+          <strong>담당자</strong>
+          {members.some(person => person.id === memberId) && !plan.ids.includes(memberId) &&
+            <button type="button" onClick={() => toggle(memberId)}>나에게 배정</button>}
+          {plan.ids.map(id => <button key={id} type="button" aria-label={memberLabel(project, id) + ' 선택 해제'} onClick={() => toggle(id)}>{memberLabel(project, id)} ×</button>)}
+        </div>
+        {!plan.ids.length && <p className="st-warn">담당자를 지정하지 않았어요. 저장하면 ‘담당 지정 필요’로 보여요.</p>}
+        <details><summary>담당자 선택</summary>
+          <SearchField label="담당자 검색" placeholder="팀원 이름으로 찾기" value={query} onChange={setQuery} />
+          <div className="st-options">{options.length ? options.map(({ id }) => <label key={id}>
+            <input type="checkbox" checked={plan.ids.includes(id)} onChange={() => toggle(id)} />{memberLabel(project, id)}
+          </label>) : '선택할 팀원이 없어요.'}</div>
+        </details>
+      </> : <p className="st-people"><strong>담당자</strong> {task.assignee_ids?.map(id => memberLabel(project, id)).join(', ')}
+        <small>담당자 배정은 작성자만 할 수 있어요.</small></p>}
       <details><summary>시작일과 시간 · {plan.allDay ? '종일' : '시간 지정'}</summary>
         <label className="tp-all-day"><input type="checkbox" checked={plan.allDay}
           onChange={e => {
@@ -209,8 +256,8 @@ function PlanForm({ project, task, initial, onClose, onSaved, onDeleted, scope, 
           {!plan.allDay && <label>마감 시간<input type="time" name="dueTime" required value={plan.dueTime ?? ''} {...fieldError('dueTime')} onChange={e => change({ dueTime: e.target.value })} />{inlineError('dueTime')}</label>}
         </div>
       </details>
-      {task && onDeleted && <button className="st-danger" type="button" onClick={() => {
-        if (window.confirm(`‘${task.title}’ 할 일을 팀에서 삭제할까요?`)) void mutate(() => deleteWork(project.id, task.id), onDeleted)
+      {task && canAssign && onDeleted && <button className="st-danger" type="button" onClick={() => {
+        if (window.confirm(`‘${task.title}’ 할 일을 팀에서 삭제할까요?`)) void mutate('delete')
       }}>할 일 삭제</button>}
     </fieldset>
     <footer>
@@ -219,7 +266,7 @@ function PlanForm({ project, task, initial, onClose, onSaved, onDeleted, scope, 
         {draft && <button type="button" disabled={pending} onClick={() => {
           store(null); setError(undefined); setQuery(''); titleInput.current?.focus()
         }}>초안 버리기</button>}
-        <button className="st-primary" type="submit" disabled={pending}>{pending ? '저장 중…' : '저장'}</button>
+        <button className="st-primary" type="submit" disabled={pending || conflicts.length > 0}>{pending ? '저장 중…' : '저장'}</button>
       </div>
     </footer>
   </form>

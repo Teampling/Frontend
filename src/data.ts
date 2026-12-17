@@ -24,6 +24,7 @@ export type Room = { id: string; name: string | null; messages: Message[]; type?
 export type Project = {
   next_due?: string | null
   banner?: string | null
+  cover_id?: string | null
   id: string; name: string; description: string; due: string; favorite: boolean
   start_date?: string; end_date?: string; detail?: string; leader_id?: string; members: string[]; member_records?: Member[]; invitations: string[]; invitation_records?: Invitation[]; tasks: Task[]; notices: Notice[]; rooms: Room[]
 }

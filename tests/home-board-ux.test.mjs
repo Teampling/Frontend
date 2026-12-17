@@ -68,14 +68,15 @@ test('unmatched search shows the count, an empty state and clear actions', () =>
   assert.match(html, /검색: #17 ×/)
   assert.match(html, /검색 해제/)
 })
-test('review stays prominent while authorized non-final stage moves work in board, list, calendar and search', () => {
+test('review stays prominent while authorized non-final stage moves work in board, list, calendar and search', t => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse(`${today}T00:30:00+09:00`) })
   for (const { view, query } of [{ view: 'board' }, { view: 'list' }, { view: 'cal' }, { view: 'board', query: '#5' }]) {
     for (const [review_status, summary, next] of [
       ['requested', /검토 대기/, /승인 후에만 완료/],
       ['changes', /수정 요청/, /다시 검토를 요청/],
     ]) {
       const props = { view, query }
-      const html = collection({ ...props, entries: [entry(5, { review_status, reviewer_id: 'me', due: new Date().toLocaleDateString('en-CA') })] })
+      const html = collection({ ...props, entries: [entry(5, { review_status, reviewer_id: 'me', due: today })] })
       const row = html.match(/<article[^>]*>.*?<\/article>/s)?.[0] ?? ''
       assert.match(row, summary)
       assert.match(row, next)
@@ -86,7 +87,7 @@ test('review stays prominent while authorized non-final stage moves work in boar
       assert.match(stages, /<option value="할 일">시작 전으로 이동<\/option>/)
       assert.match(stages, /<option value="진행 중" selected="">진행 중<\/option>/)
       assert.doesNotMatch(stages, /value="완료"/)
-      const reviewerOnly = collection({ ...props, entries: [entry(5, { assignee_ids: ['other'], review_status, reviewer_id: 'me', due: new Date().toLocaleDateString('en-CA') })] })
+      const reviewerOnly = collection({ ...props, entries: [entry(5, { assignee_ids: ['other'], review_status, reviewer_id: 'me', due: today })] })
       assert.doesNotMatch(reviewerOnly, /aria-label="포스터 인쇄 진행 단계"/)
     }
   }

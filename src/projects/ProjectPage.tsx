@@ -66,7 +66,24 @@ function ProjectOverview({ project, onOpen, tasksReady, noticesReady }: { projec
         : noticesReady ? <Empty action={<a href={projectUrl(project, 'notices')}>공지 작성하기</a>}>등록된 공지가 없어요.</Empty>
         : <p role="status">공지를 확인하는 중이에요.</p>}
     </section>
-    <section className="project-section"><Heading title="팀원"><a href={projectUrl(project, 'members')}>팀원 보기</a></Heading><p className="member-preview">{projectMembers(project).map(member => member.username).join(' · ')}</p></section>
+    <section className="project-section"><Heading title="팀원"><a href={projectUrl(project, 'members')}>팀원 보기</a></Heading>
+      <ul className="member-workload">{projectMembers(project).map(member => {
+        const assigned = project.tasks.filter(task => task.assignee_ids?.includes(member.id))
+        const doing = assigned.filter(task => task.status === '진행 중')
+        const done = assigned.filter(task => task.status === '완료').length
+        const next = doing[0] ?? assigned.find(task => task.status !== '완료')
+        const reviews = project.tasks.filter(task => task.reviewer_id === member.id && task.review_status === 'requested').length
+        return <li key={member.id}>
+          <a id={'workload-' + project.id + '-' + member.id} href={projectUrl(project, 'work/member-' + member.id)} onClick={onOpen}>
+            <span><strong>{member.username}</strong> · {member.id === project.leader_id ? '팀장' : '팀원'}</span>
+            {tasksReady ? <>
+              <small>담당 {assigned.length} · 진행 중 {doing.length} · 완료 {done}{reviews > 0 && ` · 검토 대기 ${reviews}`}</small>
+              <span className="text-preview">{next ? next.title : assigned.length ? '맡은 일을 모두 마쳤어요.' : '배정된 일이 없어요.'}</span>
+            </> : <small>맡은 일 확인 중…</small>}
+          </a>
+        </li>
+      })}</ul>
+    </section>
   </div>
 }
 

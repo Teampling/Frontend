@@ -1,6 +1,6 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
-import { createProject } from '../api/projects'
+import { createProject, saveCover } from '../api/projects'
 import { setFavorite } from '../api/team'
 import { useApiAction } from '../api/useApiAction'
 import { useAuth } from '../app/AuthProvider'
@@ -50,6 +50,8 @@ export function ProjectList({ projects, reload, onOpen, headingRef }: {
   onOpen: RouteLinkClick; headingRef: RefObject<HTMLHeadingElement | null>
 }) {
   const action = useApiAction()
+  const [cover, setCover] = useState<File>()
+  const [createdId, setCreatedId] = useState<string>()
   const memberId = useAuth().member?.id ?? ''
   const creating = location.hash === '#projects/new'
   const nameInput = useRef<HTMLInputElement>(null)
@@ -63,7 +65,14 @@ export function ProjectList({ projects, reload, onOpen, headingRef }: {
     : sort === 'deadline' ? [...ranked].sort((a, b) =>
       (projectNextDeadline(a)?.date ?? '9999-12-31').localeCompare(projectNextDeadline(b)?.date ?? '9999-12-31'))
     : ranked
-  useEffect(() => { if (creating) nameInput.current?.focus() }, [creating])
+  useEffect(() => {
+    if (creating) nameInput.current?.focus()
+    else { setCover(undefined); setCreatedId(undefined) }
+  }, [creating])
+  async function openCreated(id: string) {
+    if (location.hash === '#projects/new') replaceWorkspaceRoute('#project/' + id + '/overview')
+    await reload()
+  }
   function changeQuery(value: string) { setQuery(value); setLimit(10) }
 
   return <div className="team-directory">
@@ -73,7 +82,15 @@ export function ProjectList({ projects, reload, onOpen, headingRef }: {
       </a>}
     </PageHeading>
     {creating ? <FormPanel title="새 프로젝트" onClose={() => { location.hash = '#projects' }} closeDisabled={action.pending}>
-      <form className="edit-form" onSubmit={event => {
+      {createdId ? <section className="cover-retry">
+        <p role="status">프로젝트를 만들었어요. 표지 사진만 다시 저장해 주세요.</p>
+        {action.error && <p role="alert">{action.error}</p>}
+        {cover && <button disabled={action.pending} onClick={() => void action.run(async () => {
+          await saveCover(createdId, cover)
+          await openCreated(createdId)
+        })}>사진 다시 저장</button>}
+        <button disabled={action.pending} onClick={() => void action.run(() => openCreated(createdId))}>사진 없이 프로젝트 열기</button>
+      </section> : <form className="edit-form" onSubmit={event => {
         const field = readFields(event)
         const name = field('name')
         const start_date = field('start')
@@ -81,17 +98,20 @@ export function ProjectList({ projects, reload, onOpen, headingRef }: {
         if (!name || dateRangeReversed(start_date, end_date)) return
         void action.run(async () => {
           const saved = await createProject({ name, detail: field('description'), start_date, end_date, banner: field('banner') })
-          if (location.hash === '#projects/new') replaceWorkspaceRoute('#project/' + saved.id + '/overview')
-          await reload()
+          if (cover) {
+            try { await saveCover(saved.id, cover) }
+            catch (error) { setCreatedId(saved.id); await reload(); throw error }
+          }
+          await openCreated(saved.id)
         })
       }}>
         <label>프로젝트명 (필수)<input ref={nameInput} name="name" required pattern=".*\S.*" title="공백 외의 내용을 입력해 주세요." /></label>
         <label>소개 (선택)<textarea name="description" placeholder="어떤 프로젝트인가요?" /></label>
         <DateRangeFields required />
-        <BannerPicker />
+        <BannerPicker choice={cover} onSelect={file => setCover(file ?? undefined)} disabled={action.pending} />
         {action.error && <p className="status-feedback is-error" role="alert">{action.error}</p>}
         <div className="actions form-footer"><button className="primary" disabled={action.pending}>{action.pending ? '만드는 중' : '만들기'}</button></div>
-      </form>
+      </form>}
     </FormPanel> : projects.length ? <>
       <div className="team-directory-tools">
         <SearchField inputRef={searchInput} label="프로젝트 검색" placeholder="프로젝트명 또는 소개로 찾기" value={query} onChange={changeQuery} />
