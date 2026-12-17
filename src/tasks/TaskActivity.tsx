@@ -25,7 +25,7 @@ type Props = {
   overview?: (current: DetailTask, blocked: boolean) => ReactNode
   stage?: (current: DetailTask, busy: boolean, refresh: () => Promise<void>, canComplete: boolean) => ReactNode
   complete?: (current: DetailTask, busy: boolean, refresh: () => Promise<void>) => Promise<boolean> | undefined
-  dependencies?: (current: DetailTask) => ReactNode
+  coordination?: (current: DetailTask, summary: HTMLDivElement | null) => ReactNode
   update: (request: () => Promise<unknown>, onError?: (message: string) => void) => Promise<boolean>
 }
 type Work = Omit<Task, 'status' | 'due' | 'state'> & { state: 'planned' | 'doing' | 'done' }
@@ -53,12 +53,13 @@ export function currentResult(events: readonly WorkEvent[]) {
   return { file: newest.find(event => event.kind === 'attachment'), result, version: result?.version, link: reviewUrl(result?.url) }
 }
 
-export function TaskActivity({ project, task, memberId, pending, update, header, children, overview, stage, complete, dependencies }: Props) {
+export function TaskActivity({ project, task, memberId, pending, update, header, children, overview, stage, complete, coordination }: Props) {
   const [latest, setLatest] = useState<Latest>()
   const [phase, setPhase] = useState<'loading' | 'ready' | 'failed'>('loading')
   const [accessDenied, setAccessDenied] = useState(false)
   const [mode, setMode] = useState<'result' | 'request'>()
   const [tab, setTab] = useState<DetailTab>('overview')
+  const [summary, setSummary] = useState<HTMLDivElement | null>(null)
   const [flowId, setFlowId] = useState<string>()
   const [target, setTarget] = useState<{ id: string }>()
   const [requestTarget, setRequestTarget] = useState<ReviewTarget>()
@@ -530,6 +531,7 @@ export function TaskActivity({ project, task, memberId, pending, update, header,
         </div>
         {panel('overview', <>
           {overview?.(freshTask, blocked)}
+          {coordination?.(freshTask, summary)}
           {waiting && <p className="st-info">{memberLabel(project, work.reviewer_id ?? '')}님이 결과를 검토하고 있어요.</p>}
           {data && <section aria-label="변경 기록"><h3>변경 기록</h3>
             <ChangeHistory {...{ project, task, currentAttachment }} events={data.events} />
@@ -610,9 +612,9 @@ export function TaskActivity({ project, task, memberId, pending, update, header,
               return operation()
             })} />
         </section>}
+        {coordination && <div ref={setSummary} />}
         <TaskSubmissionSummary project={project} workId={w} filename={latestUpload?.filename}
           hasFile={Boolean(latestUpload)} ready={Boolean(data)} showFile={() => reveal('material', id('publish'))} />
-        {dependencies?.(freshTask)}
       </aside>
     </div>
   </section>

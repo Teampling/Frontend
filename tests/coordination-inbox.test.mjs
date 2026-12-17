@@ -8,7 +8,7 @@ const require = createRequire(import.meta.url)
 const { outputFiles } = await build({
   stdin: { loader: 'tsx', resolveDir: new URL('../', import.meta.url).pathname, contents: `
     import { renderToStaticMarkup } from 'react-dom/server'
-    import { Requests, Dependencies } from './src/coordination/WorkCoordination'
+    import { Requests } from './src/coordination/WorkCoordination'
     import { Portfolio } from './src/coordination/Portfolio'
     import { TaskDependencies } from './src/tasks/TaskDetail'
     import * as inbox from './src/coordination/PersonalInbox'
@@ -27,15 +27,16 @@ const { outputFiles } = await build({
       evidence: [{ id: 'work:x', title: '작성만', summary: '작업 작성' },
         { id: 'result:x', title: '표지 결과', summary: '결과물 등록' }, { id: 'review:x', title: '팀 확인', summary: '검토 승인' }],
     }
-    const props = { data, projectId: 'p', memberId: 'me', save: async () => true, saving: false }
+    const props = { data, workId: 'w', projectId: 'p', memberId: 'me', save: async () => true, saving: false }
     const inboxRows = [{ id: 'waiting', kind: 'transfer', status: 'pending', project_id: 'p', project_name: '전시',
       work_id: 'w', work_title: '도록 편집', sender_name: '지우', assignee_names: ['지우'] },
       { id: 'accepted', kind: 'help', status: 'accepted', project_id: 'p', project_name: '전시',
       work_id: 'w', work_title: '도록 편집', sender_name: '지우', assignee_names: ['지우'] }]
     export const requests = renderToStaticMarkup(<Requests {...props} />)
+    export const otherTask = renderToStaticMarkup(<Requests {...props} workId="x" />)
     export const bystander = renderToStaticMarkup(<Requests {...props} memberId="other" />)
-    export const direct = renderToStaticMarkup(<Requests {...props} initialWorkId="w" />)
-    export const dependencies = renderToStaticMarkup(<Dependencies {...props} />)
+    export const direct = renderToStaticMarkup(<Requests {...props} compose />)
+    export const dependencies = renderToStaticMarkup(<TaskDependencies data={data} project={{ id: 'p' }} taskId="w" />)
     export const portfolio = renderToStaticMarkup(<Portfolio {...props} projectName="전시" />)
     export const personal = renderToStaticMarkup(<inbox.InboxSections rows={inboxRows} showPending />)
     const chain = { ...data, works: [...data.works, work('done', '완료한 중간 작업', 'done')],
@@ -49,7 +50,7 @@ const { outputFiles } = await build({
 })
 const mod = { exports: {} }
 new Function('module', 'exports', 'require', outputFiles[0].text)(mod, mod.exports, require)
-const { requests, bystander, direct, dependencies, portfolio, personal, blocked, cleared } = mod.exports
+const { requests, otherTask, bystander, direct, dependencies, portfolio, personal, blocked, cleared } = mod.exports
 
 test('received decisions render before the closed composer and keep notes as plain text', () => {
   assert.match(requests, /나에게 온 요청 1개/)
@@ -65,22 +66,22 @@ test('received decisions render before the closed composer and keep notes as pla
 })
 
 test('the task help route opens a preselected form without choosing a different recipient', () => {
-  assert.match(direct, /<option value="w" selected="">도록 편집/)
+  assert.doesNotMatch(direct, /할 일 선택|캡션 정리/)
   assert.match(direct, /받는 팀원/)
   assert.doesNotMatch(direct, /name="remaining"/)
 })
 
 test('personal inbox keeps pending requests separate from accepted help and uses original task links', () => {
-  assert.match(personal, /답할 요청[\s\S]*#project\/p\/coordination\/inbox\/waiting/)
+  assert.match(personal, /받은 요청함[\s\S]*#project\/p\/work\/w\/waiting/)
   assert.match(personal, /도와주기로 한 일[\s\S]*#project\/p\/work\/w/)
   assert.match(personal, /담당자는 지우님 그대로예요/)
-  assert.doesNotMatch(personal, /#project\/p\/coordination\/inbox\/accepted/)
+  assert.doesNotMatch(personal, /#project\/p\/work\/w\/accepted/)
 })
 
-test('dependency links work both ways and identify the prerequisite owner', () => {
-  assert.match(dependencies, /#project\/p\/work\/w[^>]*>도록 편집<\/a> 전에 끝낼 일/)
+test('dependency links identify the prerequisite owner without the old two-work picker', () => {
+  assert.match(dependencies, /도록 편집 전에 끝낼 일/)
   assert.match(dependencies, /#project\/p\/work\/x[^>]*>캡션 정리<\/a>[\s\S]*담당 받은 사람/)
-  assert.ok(dependencies.indexOf('먼저 끝낼 할 일 선택') < dependencies.indexOf('그다음 할 일 선택'))
+  assert.doesNotMatch(dependencies, /그다음 할 일 선택/)
 })
 
 test('portfolio starts with exportable records and leaves the author-only entry out of print selections', () => {
@@ -100,4 +101,7 @@ test('the detail shows an unfinished prerequisite through a completed intermedia
 
 test('a request never renders notes or actions for a bystander', () => {
   assert.doesNotMatch(bystander, /private note|요청 취소|수락<\/button>/)
+})
+test('a task shows only requests tied to its own work ID', () => {
+  assert.doesNotMatch(otherTask, /private note|중간 초안|보낸 사람 지우/)
 })

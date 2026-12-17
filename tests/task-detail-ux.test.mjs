@@ -55,7 +55,11 @@ test('dependency links name the unfinished prerequisite and its actual assignee'
   const html = render(ux.TaskDependencies, { data, project, taskId: 'w' })
   assert.match(html, /표지 전에 끝낼 일:[\s\S]*#project\/p\/work\/before[\s\S]*캡션 정리[\s\S]*지우/)
   assert.match(html, /#project\/p\/work\/after[\s\S]*인쇄/)
-  assert.doesNotMatch(html, /이미 완료/)
+  assert.match(html, /href="#project\/p\/work\/done">이미 완료<\/a> · 완료/)
+  assert.doesNotMatch(html.split('연결된 완료 기록')[0], /이미 완료/)
+  const completed = render(ux.TaskDependencies, { data, project, taskId: 'w', completed: true })
+  assert.match(completed, /href="#project\/p\/work\/before">캡션 정리<\/a> · 미완료/)
+  assert.doesNotMatch(completed, /전에 끝낼 일:/)
 })
 
 test('only unresolved required issues block approval, including legacy rows and responses waiting for confirmation', () => {

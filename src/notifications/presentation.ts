@@ -98,7 +98,12 @@ export function describeNotification(item: Notification, projects: { id: string;
     if (item.event_type.startsWith('submission_')) target = root + '/submission'
     const section = item.event_type.startsWith('contribution_') ? 'portfolio'
       : /^(help_requested|transfer_requested|coordination_)/.test(item.event_type) ? 'inbox' : undefined
-    if (section && source) target = `${root}/coordination/${section}${item.target_id ? '/' + encodeURIComponent(item.target_id) : ''}`
+    if (section) {
+      const suffix = item.target_id ? '/' + encodeURIComponent(item.target_id) : ''
+      // For requests the notification carries a request ID, not the work ID.
+      target = !source ? undefined : section === 'portfolio'
+        ? `#account/portfolio/${encodeURIComponent(item.project_id)}${suffix}` : `${root}/requests${suffix}`
+    }
     if (item.event_type === 'work_deleted') target = root + '/work'
     if (item.event_type === 'notice_deleted') target = root + '/notices'
   }

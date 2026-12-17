@@ -3,7 +3,7 @@ import type { Project } from '../data'
 import type { RouteLinkClick } from '../shared/navigation'
 import { observeVisibleRefresh } from '../submission/freshness'
 import { readInbox, type InboxItem } from './api'
-import { coordinationUrl, helpOwnership, originalWorkUrl } from './routes'
+import { requestUrl, helpOwnership, originalWorkUrl } from './routes'
 import './coordination.css'
 
 export function InboxSections({ rows, showPending, onOpen }: {
@@ -12,10 +12,10 @@ export function InboxSections({ rows, showPending, onOpen }: {
   const pending = showPending ? rows.filter(item => item.status === 'pending') : []
   const accepted = rows.filter(item => item.status === 'accepted' && item.kind === 'help')
   return <>
-    {!!pending.length && <section className="tp-inbox-summary" aria-label="답할 요청">
-      <h2>답할 요청 {pending.length}개</h2>
+    {!!pending.length && <section className="tp-inbox-summary" aria-label="받은 요청함">
+      <h2>받은 요청함 · 답할 요청 {pending.length}개</h2>
       <ul>{pending.map(item => <li key={item.id}>
-        <a id={`personal-request-${item.id}`} href={coordinationUrl(item.project_id, 'inbox', item.id)} onClick={onOpen}>
+        <a id={`personal-request-${item.id}`} href={requestUrl(item.project_id, item.work_id, item.id)} onClick={onOpen}>
           <strong>{item.work_title}</strong><small>{item.project_name} · {item.sender_name}님의 {item.kind === 'help' ? '도움 요청' : '인계 제안'}</small>
         </a>
       </li>)}</ul>

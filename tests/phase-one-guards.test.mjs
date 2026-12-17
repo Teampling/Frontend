@@ -10,7 +10,6 @@ const { outputFiles } = await build({
     export * from './src/revisions/revisionEvents'
     export * from './src/submission/rules'
     export * from './src/submission/freshness'
-    export * from './src/projects/shareMessage'
   `, resolveDir: process.cwd() },
   platform: 'node', bundle: true, write: false, format: 'cjs',
 })
@@ -93,28 +92,6 @@ test('a changed confirmation token or personal confirmation is never submitted a
   assert.deepEqual(ux.freshConfirmation([before], before), before)
   assert.equal(ux.freshConfirmation([{ ...before, token: 'different' }], before), undefined)
   assert.equal(ux.freshConfirmation([{ ...before, confirmed_by_me: true }], before), undefined)
-})
-
-test('copy is stopped when the selected work changes even if the hand-edited text did not', () => {
-  const now = new Date('2026-12-15T05:00Z')
-  const work = { id: 'a', title: '표지', assignee_ids: ['me'], status: '진행 중', due: '2026-12-15' }
-  const before = { tasks: [{ ...work, review_status: 'changes' }], dependencies: [] }
-  const after = { ...before, tasks: [{ ...work, review_status: 'requested', reviewer_id: 'r' }] }
-  const selection = { mode: 'today', ids: ['a'], names: [], includeProject: false, draft: '  실제로 보낼 글\n' }
-  const changed = ux.shareCopyPreview(before, after, now, now, selection)
-  assert.equal(changed.text, selection.draft)
-  assert.match(changed.changes.join('\n'), /수정.*다시 검토[\s\S]*검토자/)
-  assert.deepEqual(ux.shareCopyPreview(after, after, now, now, selection).changes, [])
-})
-
-test('share notices same-state work edits at database timestamp precision', () => {
-  const now = new Date('2026-12-15T05:00Z')
-  const work = { id: 'a', title: '표지', assignee_ids: ['me'], status: '진행 중', due: '2026-12-15',
-    review_status: 'requested', reviewer_id: 'r', updated_at: '2026-12-15T04:00:00.000001Z' }
-  const before = { tasks: [work], dependencies: [] }
-  const after = { ...before, tasks: [{ ...work, updated_at: '2026-12-15T04:00:00.000002Z' }] }
-  const selection = { mode: 'today', ids: ['a'], names: [], includeProject: false, draft: '직접 고친 글' }
-  assert.notEqual(ux.shareCopyPreview(before, after, now, now, selection).changes.length, 0)
 })
 
 test('visible freshness reacts to activity and return, polls once per tick, and tears down', () => {

@@ -11,13 +11,9 @@
 .public-guide { margin-top:14px; font-size:.9rem; line-height:1.65; overflow-wrap:anywhere; }
 .public-guide details, .project-files article { border-top:1px solid var(--line); padding:.25rem 0; }
 .public-guide a, .project-files article a { text-decoration:underline; text-underline-offset:3px; }
-.public-guide summary, .progress-share summary, .project-files summary { font-weight:620; cursor:pointer; min-height:44px; line-height:1.5; padding:.7rem 0; }
-.progress-share { margin:0 0 20px; border-bottom:1px solid var(--line); padding:6px 0; }
-.progress-share textarea { width:100%; margin:0 0 8px; resize:vertical; line-height:1.5; }
-.progress-share label { display:flex; align-items:center; gap:8px; min-height:44px; }
-.progress-share input { width:18px; height:18px; }
-.progress-share p, .resource-file small { color:var(--muted); font-size:.9rem; }
-.progress-share button, .resource-file button { min-height:44px; padding:8px 12px; }
+.public-guide summary, .project-files summary { font-weight:620; cursor:pointer; min-height:44px; line-height:1.5; padding:.7rem 0; }
+.resource-file small { color:var(--muted); font-size:.9rem; }
+.resource-file button { min-height:44px; padding:8px 12px; }
 .project-files { max-width:880px; margin:auto; overflow-wrap:anywhere; }
 .project-files input { max-width:100%; width:30rem; margin:12px 0 18px; }
 .project-files article { padding:18px 0; }

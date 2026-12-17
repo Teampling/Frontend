@@ -13,11 +13,9 @@
 .tp-coord h2 { font-size: 1.3rem; }
 .tp-coord h3 { font-size: 1.05rem; }
 .tp-coord p { line-height: 1.55; }
-.tp-coord-header, .tp-coord-nav, .tp-coord-actions {
+.tp-coord-actions {
   display: flex; flex-wrap: wrap; align-items: center; gap: .5rem;
 }
-.tp-coord-header { justify-content: space-between; }
-.tp-coord-nav { border-bottom: 1px solid var(--coord-line); margin: .75rem 0 1.25rem; }
 .tp-coord button, .tp-coord input:not([type="checkbox"]), .tp-coord textarea, .tp-coord select {
   min-height: 44px; border: 1px solid var(--coord-control-line); border-radius: 4px; background: #fff;
   color: inherit; font: inherit; padding: .45rem .65rem;
@@ -27,8 +25,6 @@
 .tp-coord button:focus-visible, .tp-coord :is(input, select, textarea):focus-visible {
   outline: 2px solid var(--coord-accent); outline-offset: 2px;
 }
-.tp-coord-nav button { border-color: transparent; border-bottom: 2px solid transparent; border-radius: 0; }
-.tp-coord-nav button[aria-pressed="true"] { border-bottom-color: var(--coord-accent); color: var(--coord-accent); font-weight: 700; }
 .tp-coord-section { display: grid; gap: .85rem; max-width: 58rem; min-width: 0; }
 .tp-coord-form {
   display: grid; gap: .75rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
@@ -64,26 +60,14 @@
 .tp-inbox-summary > ul > li > a { min-height: 44px; display: grid; align-content: center; gap: .15rem; padding-block: .35rem; }
 .tp-inbox-summary > ul > li > small { display: block; padding-bottom: .35rem; }
 .tp-inbox-summary .tp-prerequisites + .tp-prerequisites { margin-top: .5rem; }
-.tp-personal-records { margin-block: .45rem .75rem; }
-.tp-personal-records > summary, .tp-coord-section > details > summary { cursor: pointer; min-height: 44px; padding-block: .65rem; }
+.tp-coord-section > details > summary { cursor: pointer; min-height: 44px; padding-block: .65rem; }
 .tp-coord-list > li, #coordination-compose { scroll-margin-block-start: 5rem; }
 .tp-coord-picks label { display: flex; gap: .65rem; align-items: flex-start; min-height: 44px; padding: .3rem; cursor: pointer; }
 .tp-coord-picks input { flex: 0 0 18px; width: 18px; height: 18px; padding: 0; accent-color: var(--coord-accent); }
 .tp-coord-attention { color: var(--coord-accent); font-weight: 600; }
 .tp-coord-empty, .tp-coord-feedback { background: #faf6f1; padding: .65rem .8rem; }
 .tp-coord-feedback { margin-bottom: .75rem !important; position: sticky; top: .5rem; z-index: 3; }
-.tp-coord-intro, .tp-coord-view-desc { color: #5c554e; margin-top: .3rem; }
-.tp-coord-view-desc { margin: -.75rem 0 1rem; }
-.tp-coord-nav button { display: inline-flex; align-items: center; gap: .45rem; }
-.tp-coord-badge { min-width: 1.5rem; padding: .05rem .4rem; border-radius: 999px; background: #f3e7dd; color: #7c2d08;
-  font-size: .85rem; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; }
 .tp-coord-count { color: #6b6560; font-size: .8rem; font-weight: 400; justify-self: end; }
-.tp-coord-skeleton { display: grid; gap: .75rem; max-width: 58rem; }
-.tp-coord-skeleton span { display: block; height: 3.5rem; border-radius: 6px; background: #f3f0ec; }
-@media (prefers-reduced-motion: no-preference) {
-  .tp-coord-skeleton span { animation: tp-coord-pulse 1.2s ease-in-out infinite alternate; }
-  @keyframes tp-coord-pulse { from { opacity: .55; } to { opacity: 1; } }
-}
 .tp-coord-print { display: none; }
 @media print {
   body:has(> .tp-coord-print) > :not(.tp-coord-print) { display: none !important; }
@@ -95,3 +79,10 @@
   .tp-coord-print li { break-inside: avoid; border-top: 1pt solid #aaa; padding: 3mm 0; }
   .tp-coord-print li p { margin: 1mm 0 0; }
 }
+.tp-coordination .tp-coord { display: grid; gap: .6rem; padding: 0; color: inherit; --coord-line: var(--line); }
+.tp-coordination .tp-coord-section { border-top: 1px solid var(--line); padding-top: .9rem; }
+.tp-coordination .tp-coord-actions button { font-weight: 600; border-color: var(--line); }
+.tp-coordination .tp-coord-form { min-width: 0; }
+.tp-coordination .tp-coord-form :is(input, textarea, select) { min-width: 0; width: 100%; }
+.tp-coordination :is(form, li)[tabindex] { scroll-margin-block: 7rem; }
+.tp-request-history { display: inline-flex; align-items: center; min-height: 44px; text-decoration: underline; text-underline-offset: .24em; }

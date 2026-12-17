@@ -73,7 +73,7 @@ function Workspace({ member }: { member: Account }) {
   const loadTasks = useCallback(() => listProjectWork(selectedId!), [selectedId])
   const loadMembers = useCallback(() => listProjectMembers(selectedId!), [selectedId])
   const loadNotices = useCallback(() => listProjectNotices(selectedId!), [selectedId])
-  const needsTasks = ['overview', 'work', 'resources', 'rooms', 'submission', 'coordination'].includes(tab)
+  const needsTasks = ['overview', 'work', 'resources', 'rooms', 'submission'].includes(tab)
   const tasks = useResource(needsTasks ? selectedId ?? null : null, loadTasks)
   const members = useResource(selectedId ?? null, loadMembers)
   const { refresh: refreshMembers } = members
@@ -105,7 +105,7 @@ function Workspace({ member }: { member: Account }) {
   const reload = useCallback(async () => {
     const necessary = [projectList.refresh()]
     if (workspaceWork) necessary.push(work.refresh(), fallback.refresh())
-    if (['work', 'resources', 'coordination', 'submission'].includes(tab)) necessary.push(tasks.refresh())
+    if (['work', 'resources', 'submission'].includes(tab)) necessary.push(tasks.refresh())
     if (tab === 'notices') necessary.push(notices.refresh())
     if (tab === 'members' || tab === 'settings') necessary.push(members.refresh())
     if (tab === 'rooms') void tasks.refresh().catch(() => {})
@@ -117,13 +117,14 @@ function Workspace({ member }: { member: Account }) {
     home: '홈', projects: '프로젝트', tasks: '내 할 일', chat: '채팅', account: '내 정보', invite: '프로젝트 초대',
   }[visiblePage] ?? '프로젝트')
   const tabLabel = ({ overview: '개요', work: '할 일', notices: '공지', resources: '자료', submission: '제출 점검',
-    coordination: '팀 작업', rooms: '채팅', members: '팀원', settings: '설정' } as Record<string, string>)[tab]
+    requests: '도움과 인계', rooms: '채팅', members: '팀원', settings: '설정' } as Record<string, string>)[tab]
   useEffect(() => {
     document.title = selected
       ? [taskTitle, tab === 'overview' ? undefined : tabLabel, selected.name, '팀플링'].filter(Boolean).join(' · ')
       : `${title} · 팀플링`
   }, [selected, taskTitle, tab, tabLabel, title])
-  const needsProjects = visiblePage !== 'account' && visiblePage !== 'invite'
+  const portfolio = visiblePage === 'account' && id === 'portfolio'
+  const needsProjects = (visiblePage !== 'account' || portfolio) && visiblePage !== 'invite'
   const ready = projectList.data !== undefined
   const fromChat = tab === 'rooms' && returnTo === '#chat'
   return <AppShell active={fromChat ? 'chat' : selected ? 'projects' : visiblePage} route={route} name={name} photo={photo} projects={projects}
@@ -150,7 +151,8 @@ function Workspace({ member }: { member: Account }) {
     {visiblePage === 'tasks' && ready && work.loading && !work.data && <LoadingSkeleton label="내 할 일을 불러오는 중이에요." />}
     {visiblePage === 'tasks' && work.data && <TaskView key={route} entries={entries} reload={reload} onTaskLink={rememberLink} />}
     {ready && visiblePage === 'chat' && <ChatDirectory projects={projects} onOpen={rememberLink} />}
-    {visiblePage === 'account' && <ProfilePage returnTo={returnTo} />}
+    {visiblePage === 'account' && (!portfolio || ready) && <ProfilePage returnTo={returnTo} projects={projects}
+      portfolio={portfolio} projectId={portfolio && tab !== 'overview' ? tab : undefined} focusId={detail} reload={reload} />}
     {!navigation.some(([key]) => key === visiblePage) && visiblePage !== 'project' && visiblePage !== 'invite' &&
       <Empty action={<a href="#home">홈으로 이동</a>}>페이지를 찾을 수 없어요.</Empty>}
     {ready && visiblePage === 'project' && !selected && !projectList.loading && !projectList.error &&
