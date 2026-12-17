@@ -27,7 +27,7 @@ function PdfOriginal({ projectId, workId, attachmentId, filename, page, label }:
       const blob = await getAttachment(projectId, workId, attachmentId)
       if (request !== generation.current) return
       if (blob.type !== 'application/pdf') {
-        setError('PDF 형식을 확인할 수 없습니다.')
+        setError('PDF 형식을 확인할 수 없어요.')
         return
       }
       blobUrl.current = URL.createObjectURL(blob)
@@ -47,11 +47,15 @@ function PdfOriginal({ projectId, workId, attachmentId, filename, page, label }:
     </div> : <button type="button" disabled={pending} onClick={() => void load()}>
       {pending ? 'PDF 불러오는 중…' : label + ' PDF 불러오기'}
     </button>}
-    {error && <p role="alert">{error}</p>}
+    {error && <p role="alert">{error} <button type="button" disabled={pending} onClick={() => void load()}>PDF 다시 불러오기</button></p>}
   </div>
 }
 
 const previewTypes = new Set(['image/png', 'image/jpeg', 'image/webp'])
+
+function linkHost(url: string) {
+  try { return new URL(url).hostname } catch { return '링크' }
+}
 
 function Version({ projectId, workId, event, relatedResult, page, location, label }: Context & {
   event: WorkEvent; relatedResult?: WorkEvent; page: number; location: string; label: string
@@ -65,8 +69,8 @@ function Version({ projectId, workId, event, relatedResult, page, location, labe
     <small>{eventLabel(event)}</small>
     {relatedResult?.body && <p>{relatedResult.body}</p>}
     {event.body && event.body !== relatedResult?.body && <p>{event.body}</p>}
-    {url && <a href={url} target="_blank" rel="noopener noreferrer">{url}</a>}
-    {resultUrl && resultUrl !== url && <a href={resultUrl} target="_blank" rel="noopener noreferrer">{resultUrl}</a>}
+    {url && <a href={url} target="_blank" rel="noopener noreferrer" title={url}>{label} 링크 열기 (새 탭) · {linkHost(url)}</a>}
+    {resultUrl && resultUrl !== url && <a href={resultUrl} target="_blank" rel="noopener noreferrer" title={resultUrl}>{label} 결과 링크 열기 (새 탭) · {linkHost(resultUrl)}</a>}
     {attachmentId && previewTypes.has(event.content_type ?? '') &&
       <TaskThumbnail projectId={projectId} workId={workId} attachmentId={attachmentId}
         className="rv-image" alt={label + ' · ' + (event.filename ?? '첨부 이미지')} />}

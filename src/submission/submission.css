@@ -60,7 +60,7 @@
   width: 100%;
   min-width: 0;
   padding: 8px;
-  min-height: 42px;
+  min-height: 44px;
   border: 1px solid #aaa69f;
   border-radius: 4px;
   background: #fff;
@@ -72,7 +72,7 @@
 .submission-page textarea { resize: vertical; }
 .submission-page button {
   justify-self: start;
-  min-height: 42px;
+  min-height: 44px;
   max-width: 100%;
   padding: 7px 12px;
   border: 1px solid var(--submission-orange);
@@ -85,7 +85,7 @@
   cursor: pointer;
 }
 .submission-page button.submission-secondary { background: #fff; color: #34302c; border-color: #aaa69f; }
-.submission-page button:disabled { opacity: .62; cursor: default; }
+.submission-page button:disabled { opacity: 1; color: #6b6560; background: #f3f0ec; border-color: #cfc8c0; cursor: default; }
 .submission-page :is(button, input, textarea, select, summary, a):focus-visible { outline: 2px solid #a23b0b; outline-offset: 3px; }
 .submission-page :is(summary, a) { cursor: pointer; color: var(--submission-orange); }
 .submission-page a { text-decoration: underline; }
@@ -95,7 +95,7 @@
 .submission-ready { color: #246449; }
 .submission-error { color: #8a2e0d; }
 .submission-page .submission-source { margin-top: 8px; white-space: pre-wrap; }
-.submission-checkbox { display: flex; align-items: start; gap: 8px; }
+.submission-checkbox { display: flex; align-items: center; gap: 8px; min-height: 44px; }
 .submission-checkbox input { flex: none; width: 18px; height: 18px; accent-color: var(--submission-orange); }
 .submission-checks { list-style: none; margin: 0; padding: 0; }
 .submission-checks li {
@@ -132,4 +132,16 @@
 .submission-suggestions li { border-block-start: 1px solid var(--submission-border); padding: 10px 0; }
 .submission-suggestions .submission-quote { margin-block: 5px; color: #625d55; font-size: .9rem; }
 .submission-size { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+.submission-page summary { min-height: 44px; display: flex; align-items: center; }
+.submission-conclusion { font-weight: 650; font-size: 1.02rem; }
+.submission-count { color: #625d55; font-size: .8rem; font-weight: 400; justify-self: end; }
+.submission-page .submission-step-link, .submission-page .submission-issue-link {
+  background: none; border: 0; color: var(--submission-orange); text-decoration: underline;
+  text-underline-offset: 3px; padding: 4px 2px; min-height: 44px; text-align: start;
+}
+@media (max-width: 560px) {
+  .submission-size { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
+  .submission-size label:last-child { grid-column: 1 / -1; }
+  .submission-statuses > div { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+}
 .submission-page [aria-invalid='true'] { border-color: var(--submission-orange); }

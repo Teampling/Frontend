@@ -1,18 +1,26 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { MouseEvent } from 'react'
 import { useAuth } from '../app/AuthProvider'
+import { apiErrorMessage } from '../api/client'
+import { formatDateTimeLabel } from '../shared/deadlines'
+import { useStored } from '../shared/storage'
 import { countNotifications, listNotifications, readNotifications } from '../api/messaging'
 import type { Notification } from '../api/messaging'
 import { useLiveSocket } from '../chat/useLiveSocket'
 import { Empty } from '../shared/ui/Content'
 import { LoadingSkeleton } from '../shared/ui/LoadingSkeleton'
 import type { Project } from '../data'
-import { describeNotification, groupAlerts, mergeNotificationPage, openAlert, removedProjectId, trackRead } from './presentation'
+import { describeNotification, groupAlerts, mergeNotificationPage, notificationCategories, openAlert, removedProjectId, trackRead, visibleNotifications } from './presentation'
 
 export function NotificationControl({ route, projects = [], onProjectRemoved, onReconcileProjects }: {
   route: string; projects?: Project[]; onProjectRemoved?: (id: string) => Promise<void>; onReconcileProjects?: () => void
 }) {
-  const { accessToken } = useAuth()
+  const { accessToken, member } = useAuth()
+  const [hiddenCategories, setHiddenCategories] = useStored<string[]>(
+    'notification-hidden-categories-' + (member?.id ?? ''), [],
+    value => Array.isArray(value) ? value.filter(item => typeof item === 'string') : [],
+  )
+  const [lastUpdated, setLastUpdated] = useState<Date>()
   const [open, setOpen] = useState(route === '#notifications')
   const [items, setItems] = useState<Notification[]>([])
   const [unread, setUnread] = useState(0)
@@ -62,7 +70,7 @@ export function NotificationControl({ route, projects = [], onProjectRemoved, on
     if (!open || !unreadOnly) {
       // The badge stays independent when the list cannot provide the unread total.
       void countNotifications(controller.signal).then(count => {
-        if (!controller.signal.aborted) setUnread(count.count)
+        if (!controller.signal.aborted) { setUnread(count.count); setLastUpdated(new Date()) }
       }).catch(() => {
         if (!controller.signal.aborted) setError(previous => previous || '안 읽은 알림 수를 불러오지 못했어요.')
       })
@@ -91,8 +99,9 @@ export function NotificationControl({ route, projects = [], onProjectRemoved, on
       setNextPage(next)
       if (unreadOnly && total !== undefined) setUnread(total)
       setListLoaded(true)
+      setLastUpdated(new Date())
     } catch (error) {
-      if (!controller.signal.aborted) setError(error instanceof Error ? error.message : '알림을 불러오지 못했어요.')
+      if (!controller.signal.aborted) setError(apiErrorMessage(error))
     } finally {
       if (!controller.signal.aborted) setLoading(false)
     }
@@ -121,13 +130,18 @@ export function NotificationControl({ route, projects = [], onProjectRemoved, on
     }
   }
 
-  useLiveSocket('/notifications/ws', accessToken, event => {
+  const openedOnce = useRef(false)
+  const socket = useLiveSocket('/notifications/ws', accessToken, event => {
     // Redis confirms delivery is active; a browser open alone is too early.
     if (event.type === 'notification_subscription_ready') onReconcileProjects?.()
     const removed = removedProjectId(event)
     if (removed) void onProjectRemoved?.(removed).catch(() => {})
     window.dispatchEvent(new Event('teampling:activity'))
     void refresh(true)
+  }, () => {
+    // The first open races the initial load; only reconnects need a catch-up.
+    if (openedOnce.current) void refresh(true)
+    openedOnce.current = true
   })
   const lastRefresh = useRef<typeof refresh | undefined>(undefined)
   useLayoutEffect(() => {
@@ -222,7 +236,7 @@ export function NotificationControl({ route, projects = [], onProjectRemoved, on
     const date = item.created_at && new Date(item.created_at)
     const content = <>
       <small className="alert-origin">{source && source !== subject && <b>{source}</b>}
-        {date && Number.isFinite(date.getTime()) && <time dateTime={item.created_at}>{date.toLocaleString('ko-KR', { dateStyle: 'short', timeStyle: 'short' })}</time>}
+        {date && Number.isFinite(date.getTime()) && item.created_at && <time dateTime={item.created_at}>{formatDateTimeLabel(item.created_at)}</time>}
       </small>
       <strong>{label}</strong>
       {subject && <span className="text-preview">{subject}</span>}
@@ -233,15 +247,25 @@ export function NotificationControl({ route, projects = [], onProjectRemoved, on
       : <div className={className} key={item.notification_id}>{content}{!item.is_read && <button type="button" disabled={reading} onClick={() => void mark(item.notification_id)}>읽음 표시</button>}</div>
   }
 
+  const filtered = items.filter(item => !unreadOnly || !item.is_read)
+  const visible = visibleNotifications(filtered, hiddenCategories)
+  const hiddenCount = filtered.length - visible.length
+  const connectionText = socket.connection === 'ready'
+    ? '실시간 알림 연결됨' + (lastUpdated ? ` · 마지막 갱신 ${formatDateTimeLabel(lastUpdated.toISOString())}` : '')
+    : socket.connection === 'connecting' ? '실시간 알림에 연결하는 중이에요. 새 알림이 늦게 보일 수 있어요.'
+    : socket.connection === 'reconnecting' ? '실시간 알림 연결이 끊겨 자동으로 다시 연결하고 있어요. 새 알림이 늦게 보일 수 있어요.'
+    : '실시간 알림 연결이 종료됐어요. 로그인 상태를 확인해 주세요.'
+
   return <div className="notification-control" ref={panel} onBlur={event => {
     if (event.relatedTarget instanceof Node && !event.currentTarget.contains(event.relatedTarget)) setOpen(false)
   }}>
     <button className="notification-toggle" ref={trigger} type="button" aria-expanded={open}
       aria-controls={open ? 'notification-panel' : undefined} aria-label={unread ? `알림, 읽지 않은 알림 ${unread}개` : '알림'}
-      onClick={() => setOpen(!open)}>
+      title="알림" onClick={() => setOpen(!open)}>
       <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
         <path d="M18 8a6 6 0 0 0-12 0c0 6-3 6-3 8h18c0-2-3-2-3-8M10 20a2 2 0 0 0 4 0" />
       </svg>
+      <span className="notification-toggle-label">알림</span>
       {unread > 0 && <span className="notification-badge" aria-hidden="true">{unread > 99 ? '99+' : unread}</span>}
     </button>
     {open && <section id="notification-panel" className="notification-panel" aria-labelledby="notification-panel-title">
@@ -259,13 +283,32 @@ export function NotificationControl({ route, projects = [], onProjectRemoved, on
         }}>{only ? '안 읽음' : '전체'}</button>)}
         <button type="button" disabled={!unread || reading || loading} onClick={() => void mark('')}>모두 읽음</button>
       </div>
+      <p className="muted notification-connection" role="status">{connectionText}
+        {socket.connection !== 'ready' && socket.connection !== 'connecting' &&
+          <button type="button" onClick={socket.reconnect}>지금 다시 연결</button>}
+      </p>
+      <details className="notification-settings">
+        <summary>알림 설정</summary>
+        <p className="muted">이 기기의 목록에서만 숨겨요. 안 읽은 개수에는 포함되고, 모두 읽음을 누르면 숨긴 알림도 읽음 처리돼요.</p>
+        {notificationCategories.map(category => <label key={category.id}>
+          <input type="checkbox" checked={!hiddenCategories.includes(category.id)} onChange={event => {
+            setHiddenCategories(current => event.target.checked
+              ? current.filter(id => id !== category.id)
+              : [...current, category.id])
+          }} />{category.label} 표시
+        </label>)}
+      </details>
       <div className="notification-list" tabIndex={0} role="region" aria-label="알림 목록" aria-busy={loading && !showSkeleton}>
         {showSkeleton && <LoadingSkeleton rows={3} label="알림을 불러오는 중이에요." />}
-        {error && <p role="alert" className="status-feedback is-error">{error} <button type="button" onClick={() => void refresh(true)}>다시 시도</button></p>}
-        {failed.length > 0 && <p role="status" className="status-feedback is-error">읽음 처리를 완료하지 못했어요. <button type="button" disabled={reading}
+        {error && <p role="alert" className="status-feedback is-error">{error} <button type="button" onClick={() => void refresh(true)}>알림 다시 불러오기</button></p>}
+        {failed.length > 0 && <p role="alert" className="status-feedback is-error">읽음 처리를 완료하지 못했어요. <button type="button" disabled={reading}
           onClick={() => failed.forEach(id => void mark(id, false))}>읽음 다시 시도</button></p>}
-        {listLoaded && !error && !items.length && <Empty>{unreadOnly ? '안 읽은 알림이 없어요.' : '알림이 없어요.'}</Empty>}
-        {groupAlerts(items.filter(item => !unreadOnly || !item.is_read)).map(([first, ...rest]) =>
+        {hiddenCount > 0 && <p className="muted" role="status">숨긴 종류 알림 {hiddenCount}건은 표시하지 않아요.
+          <button type="button" onClick={() => setHiddenCategories([])}>모두 표시</button></p>}
+        {listLoaded && !error && !visible.length && (hiddenCount > 0
+          ? <Empty action={<button type="button" onClick={() => setHiddenCategories([])}>모두 표시</button>}>표시할 알림이 없어요. 숨긴 종류를 확인해 주세요.</Empty>
+          : <Empty>{unreadOnly ? '안 읽은 알림이 없어요.' : '알림이 없어요. 새 소식이 오면 여기에 표시돼요.'}</Empty>)}
+        {groupAlerts(visible).map(([first, ...rest]) =>
           <div key={first.notification_id} className="alert-group">
             {row(first)}
             {rest.length > 0 && <details><summary>같은 할 일의 이전 알림 {rest.length}건 · 안 읽음 {rest.filter(item => !item.is_read).length}건</summary>
@@ -274,7 +317,7 @@ export function NotificationControl({ route, projects = [], onProjectRemoved, on
       </div>
       {moreError && <p role="alert" className="status-feedback is-error">다음 알림을 불러오지 못했어요.</p>}
       {nextPage !== undefined && <button type="button" disabled={loading} onClick={() => void loadMore()}>
-        {moreError ? '다시 시도' : '알림 더 보기'}
+        {moreError ? '다음 알림 다시 불러오기' : '알림 더 보기'}
       </button>}
     </section>}
   </div>

@@ -32,3 +32,29 @@ export function historyPath(roomId: string, query: HistoryQuery) {
     : new URLSearchParams({ limit: String(searchSize), offset: String(query.offset), q: query.q })
   return `/chat/rooms/${roomId}/messages?${params}`
 }
+
+// Split a search hit around the query so the matched words can be marked.
+// Matching is a plain case-insensitive substring, like the server search.
+export function highlightParts(content: string, query: string) {
+  const needle = query.trim().toLocaleLowerCase()
+  if (!needle) return [{ text: content, match: false }]
+  const haystack = content.toLocaleLowerCase()
+  const parts: { text: string; match: boolean }[] = []
+  let from = 0
+  for (let at = haystack.indexOf(needle, from); at >= 0; at = haystack.indexOf(needle, from)) {
+    if (at > from) parts.push({ text: content.slice(from, at), match: false })
+    parts.push({ text: content.slice(at, at + needle.length), match: true })
+    from = at + needle.length
+  }
+  if (from < content.length) parts.push({ text: content.slice(from), match: false })
+  return parts.length ? parts : [{ text: content, match: false }]
+}
+
+// Search pages run newest first and the API returns no total, so the label
+// states the range and whether older results may still follow.
+export function historyRangeLabel(offset: number, count: number) {
+  if (!count) return offset ? '더 오래된 검색 결과가 없어요.' : '일치하는 메시지가 없어요.'
+  const range = `최근 결과부터 ${offset + 1}–${offset + count}번째`
+  if (count === searchSize) return `${range} · 더 오래된 결과가 있을 수 있어요.`
+  return offset ? `검색 결과 ${offset + count}개 중 ${range} · 마지막 결과예요.` : `검색 결과 ${count}개`
+}

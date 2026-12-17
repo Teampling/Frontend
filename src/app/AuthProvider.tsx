@@ -54,7 +54,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         generation.current++
         setMember(null)
         setLoading(false)
-        setError(intentionalLogout.current ? '' : '세션이 만료되었습니다. 다시 로그인하세요.')
+        setError(intentionalLogout.current ? '' : '로그인이 만료됐어요. 다시 로그인해 주세요.')
       }
     })
     if (sessionTokens()) void refresh().catch(() => {})

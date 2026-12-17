@@ -32,7 +32,7 @@ export function InboxSections({ rows, showPending, onOpen }: {
   </>
 }
 
-export function PersonalInbox({ projects, showPending = false, onOpen }: {
+export function PersonalInbox({ projects, showPending = true, onOpen }: {
   projects: readonly Project[]; showPending?: boolean; onOpen: RouteLinkClick
 }) {
   const [rows, setRows] = useState<InboxItem[]>([])
@@ -61,6 +61,6 @@ export function PersonalInbox({ projects, showPending = false, onOpen }: {
   }, [active, retry])
   if (!active) return null
   const allowed = new Set(projects.map(project => project.id))
-  return failed ? <p role="status">도움과 인계 목록을 불러오지 못했어요. <button type="button" onClick={() => setRetry(n => n + 1)}>다시 시도</button></p>
+  return failed ? <p role="alert">도움과 인계 목록을 불러오지 못했어요. <button type="button" onClick={() => setRetry(n => n + 1)}>도움과 인계 다시 불러오기</button></p>
     : <InboxSections rows={rows.filter(item => allowed.has(item.project_id))} showPending={showPending} onOpen={onOpen} />
 }

@@ -10,6 +10,7 @@ export type Request = {
   id: string; work_id: string; sender_id: string; recipient_id: string; kind: 'help' | 'transfer'
   status: 'pending' | 'accepted' | 'declined' | 'cancelled' | 'stale'
   progress: string; working_material: string; remaining: string; next_availability: string
+  created_at?: string
 }
 export type Offline = {
   id: string; owner_id: string; reviewer_id: string; title: string; summary: string
@@ -20,7 +21,7 @@ export type Snapshot = {
   dependencies: { work_id: string; upstream_id: string }[]
 }
 
-export type Save = (path: string, method: string, input?: unknown, refreshWork?: boolean) => Promise<boolean>
+export type Save = (path: string, method: string, input?: unknown, refreshWork?: boolean, successMessage?: string) => Promise<boolean>
 
 export function coordinationApi(projectId: string, suffix = '', method = 'GET', input?: unknown, signal?: AbortSignal) {
   return apiRequest<Snapshot>(`/project/${encodeURIComponent(projectId)}/coordination${suffix}`, {

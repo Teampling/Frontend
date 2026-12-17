@@ -86,7 +86,7 @@ main:has(> .project-nav a:is([href$="/work"], [href$="/rooms"])[aria-current="pa
   font-size: .8rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+  text-align: end;
 }
 :is(.home-priority, .project-overview) .deadline-row[data-deadline="overdue"] { border-inline-start-color: var(--brick); }
 :is(.home-priority, .project-overview) .deadline-row[data-deadline="overdue"] time { color: var(--brick); }

@@ -77,7 +77,7 @@
 .inspect-work nav small { display:block; margin-top:.25rem; font-weight:450; }
 .smart-text { white-space:pre-wrap; overflow-wrap:anywhere; }
 .smart-text a { text-decoration:underline; text-underline-offset:.16em; color:#244ba9; }
-.copy-url { font-size:.8rem; min-height:34px; padding:.25rem .45rem; }
+.copy-url { font-size:.8rem; min-height:44px; padding:.25rem .45rem; }
 .notice-query { margin:0 0 1.3rem; max-width:32rem; }
 .notice-options,.notice-options label,.notice-meta { display:flex; flex-wrap:wrap; align-items:center; gap:.65rem; }
 .notice-options label { min-height:44px; }

@@ -10,13 +10,13 @@ const eventLabels = new Map([
   ['work_comment', '새 댓글이 달렸어요'],
   ['work_result', '새 결과물이 올라왔어요'],
   ['work_attachment', '새 파일이 올라왔어요'],
-  ['review_requested', '파일 확인을 부탁했어요'],
-  ['review_approved', '파일이 승인됐어요'],
+  ['review_requested', '검토를 요청했어요'],
+  ['review_approved', '검토에서 승인됐어요'],
   ['review_changes', '수정을 요청했어요'],
-  ['review_invalidated', '파일이 바뀌어 다시 확인해야 해요'],
-  ['revision_requested', '고칠 곳을 남겼어요'],
+  ['review_invalidated', '파일이 바뀌어 다시 검토해야 해요'],
+  ['revision_requested', '수정 요청을 보냈어요'],
   ['revision_responded', '고친 내용을 올렸어요'],
-  ['revision_resolved', '고친 곳을 확인했어요'],
+  ['revision_resolved', '수정 요청이 해결됐어요'],
   ['dependency_added', '먼저 끝낼 일이 연결됐어요'],
   ['dependency_removed', '먼저 끝낼 일의 연결이 해제됐어요'],
   ['dependency_ready', '기다리던 일이 끝났어요'],
@@ -31,7 +31,7 @@ const eventLabels = new Map([
   ['submission_updated', '제출 조건이 바뀌었어요'],
   ['submission_confirmed', '제출 조건을 확인했어요'],
   ['submission_reported', '팀원이 학교 제출을 기록했어요'],
-  ['submission_invalidated', '제출 파일을 다시 확인해야 해요'],
+  ['submission_invalidated', '제출 파일을 다시 검토해야 해요'],
   ['work_due', '할 일 마감이 다가와요'],
   ['work_overdue', '할 일 마감이 지났어요'],
   ['submission_due', '과제 제출 마감이 다가와요'],
@@ -58,16 +58,37 @@ const inviteOutcomes: Record<Exclude<InvitationStatus, 'pending'>, string> = {
   unavailable: '현재 검토할 수 없는 초대예요.',
 }
 
+// Server-written detail lines follow the same terms and 해요체 as the rest
+// of the app. (Kept local so this module stays free of runtime imports.)
+function polishDetail(detail: string | null | undefined) {
+  const text = detail?.trim()
+  if (!text) return undefined
+  return text
+    .replace(/수정 지적/g, '수정 요청')
+    .replace(/선행 작업/g, '먼저 끝낼 일')
+    .replace(/않습니다/g, '않아요')
+    .replace(/없습니다/g, '없어요')
+    .replace(/있습니다/g, '있어요')
+    .replace(/됩니다/g, '돼요')
+    .replace(/합니다/g, '해요')
+    .replace(/하세요/g, '해 주세요')
+}
+
 export function describeNotification(item: Notification, projects: { id: string; name: string }[] = []) {
   const title = item.title?.trim() ?? ''
   const explicitLabel = item.event_type === 'work_status_changed' ? title : ''
-  const label = explicitLabel || (eventLabels.get(item.event_type) ?? '새 알림')
-  const subject = explicitLabel ? '' : title
+  const knownLabel = eventLabels.get(item.event_type)
+  // An event this build does not know yet still says what it is about when
+  // the server sent a title, instead of a bare "새 알림".
+  const label = explicitLabel || knownLabel || title || '새 소식이 있어요'
   const source = projects.find(project => project.id === item.project_id)?.name
+  const subject = explicitLabel || !knownLabel || title === label || title === source ? '' : title
   const invite = item.event_type === 'project_invited'
   const outcome = item.invitation_status && item.invitation_status !== 'pending' ? inviteOutcomes[item.invitation_status] : undefined
   const token = !outcome && item.invitation_token
-  const detail = invite ? outcome ?? (token ? '초대 검토하기' : '현재 검토할 수 없는 초대예요.') : item.detail?.trim()
+  const rawDetail = invite ? outcome ?? (token ? '초대 내용을 검토해 주세요.' : '현재 검토할 수 없는 초대예요.')
+    : polishDetail(item.detail)
+  const detail = rawDetail && rawDetail !== label && rawDetail !== subject ? rawDetail : undefined
   let target = invite && token ? '#invite/' + encodeURIComponent(token) : undefined
   if (item.project_id && item.event_type !== 'project_invited' && item.event_type !== 'project_member_removed') {
     const root = '#project/' + item.project_id
@@ -119,4 +140,34 @@ export async function trackRead(id: string, pending: Set<string>, write: () => P
     pending.delete(id)
     settled(id, failed)
   }
+}
+// Display-filter categories for the notification settings. Hiding a category
+// only filters this list on this device; the unread badge and the server's
+// records are untouched, and the panel says so.
+export const notificationCategories = [
+  { id: 'notice', label: '공지' },
+  { id: 'work', label: '할 일' },
+  { id: 'review', label: '검토·수정 요청' },
+  { id: 'coordination', label: '도움·인계' },
+  { id: 'submission', label: '제출' },
+  { id: 'project', label: '프로젝트·초대' },
+  { id: 'other', label: '기타' },
+] as const
+
+export type NotificationCategory = typeof notificationCategories[number]['id']
+
+export function notificationCategory(eventType: string): NotificationCategory {
+  if (eventType.startsWith('notice_')) return 'notice'
+  if (eventType.startsWith('review_') || eventType.startsWith('revision_')) return 'review'
+  if (/^(help_|transfer_|coordination_|contribution_)/.test(eventType)) return 'coordination'
+  if (eventType.startsWith('submission_')) return 'submission'
+  if (eventType.startsWith('project_') || eventType.startsWith('invitation_')) return 'project'
+  if (eventType.startsWith('work_') || eventType.startsWith('dependency_')) return 'work'
+  return 'other'
+}
+
+export function visibleNotifications<T extends { event_type: string }>(items: T[], hidden: string[]) {
+  if (!hidden.length) return items
+  const muted = new Set(hidden)
+  return items.filter(item => !muted.has(notificationCategory(item.event_type)))
 }

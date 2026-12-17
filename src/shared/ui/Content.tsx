@@ -4,8 +4,8 @@ export function Heading({ title, children }: { title: string; children?: ReactNo
   return <div className="heading"><h2>{title}</h2>{children}</div>
 }
 
-export function Empty({ children }: { children: ReactNode }) {
-  return <p className="empty">{children}</p>
+export function Empty({ children, action }: { children: ReactNode; action?: ReactNode }) {
+  return <div className="empty"><span>{children}</span>{action && <span className="empty-action">{action}</span>}</div>
 }
 
 export function PageHeading({ title, description, headingRef, children }: {

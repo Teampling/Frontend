@@ -13,6 +13,20 @@ export function teamTime(value: string) {
   return kstTime.format(new Date(value))
 }
 
+const weekdays = ['일', '월', '화', '수', '목', '금', '토']
+
+// One date shape everywhere: "12월 25일 (금)" or "12월 25일 (금) 19:00" (한국 시간).
+// The year is shown only when it differs from the current Seoul year.
+export function formatKoreanDate(value: string, options: { time?: boolean } = {}) {
+  const day = teamDay(value)
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return value
+  const [year, month, date] = day.split('-').map(Number)
+  const weekday = weekdays[new Date(Date.UTC(year, month - 1, date)).getUTCDay()]
+  const yearPrefix = year === Number(teamDay().slice(0, 4)) ? '' : `${year}년 `
+  const base = `${yearPrefix}${month}월 ${date}일 (${weekday})`
+  return options.time && value.includes('T') ? `${base} ${teamTime(value)}` : base
+}
+
 export function timedEnd(task: Pick<Task, 'all_day' | 'end_date'>) {
   const end = task.end_date
   return !task.all_day && end?.includes('T') && Number.isFinite(Date.parse(end)) ? end : undefined

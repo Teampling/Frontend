@@ -223,7 +223,7 @@ export function planIssues(plan: Plan, members: string[]) {
     const prefix = `항목 ${index + 1}: `
     if (!validText(condition.label, 200)) issues.push(prefix + '이름을 입력하세요.')
     if (Boolean(condition.work_id) !== Boolean(condition.event_id) || (condition.event_id && !['file', 'link'].includes(condition.kind))) issues.push(prefix + '연결할 작업 결과를 확인하세요.')
-    if (condition.kind !== 'file' && (condition.filename !== null || condition.format !== null || condition.max_bytes !== null)) issues.push(prefix + '파일 검사에만 규격을 지정할 수 있습니다.')
+    if (condition.kind !== 'file' && (condition.filename !== null || condition.format !== null || condition.max_bytes !== null)) issues.push(prefix + '파일 검사에만 규격을 지정할 수 있어요.')
     if (condition.filename !== null && (!validText(condition.filename, 180) || /[\\/\p{C}]/u.test(condition.filename))) issues.push(prefix + '경로 없이 정확한 파일 이름만 입력하세요.')
     if (condition.format !== null && !formats.includes(condition.format)) issues.push(prefix + '앱에서 검사할 수 있는 파일 형식을 선택하세요.')
     if (condition.kind === 'file' && condition.filename !== null) {
@@ -262,12 +262,12 @@ export function propose(source: string) {
     const isPlace = placeLabel.test(clause) || Boolean(destination)
     const personal = individual.test(clause)
     if (/^(?:예시|참고|샘플|예)\s*[:：]/.test(clause)) {
-      notices.push({ source: clause, note: '예시 또는 참고 내용은 조건으로 옮기지 않았습니다.' })
+      notices.push({ source: clause, note: '예시 또는 참고 내용은 조건으로 옮기지 않았어요.' })
       continue
     }
     if (personal) {
       other.push({ kind: 'individual', label: clause.slice(0, 200), source: clause,
-        note: isDeadline || isPlace ? '개인 제출 안내입니다. 팀 마감이나 제출처로 옮기지 않았습니다.' : '각 팀원이 자기 제출 내용을 직접 확인합니다.' })
+        note: isDeadline || isPlace ? '개인 제출 안내예요. 팀 마감이나 제출처로 옮기지 않았어요.' : '각 팀원이 자기 제출 내용을 직접 확인해요.' })
       continue
     }
     if (isDeadline) dates.push({ source: clause, value: deadlineIn(clause) })
@@ -282,7 +282,7 @@ export function propose(source: string) {
     const suffixes = [...new Set([...matches.map(match => match[1].toLowerCase()), ...names.map(match => match[2].toLowerCase())])]
     limits.push(...clauseLimits)
     if (suffixes.length > 1 && (alternative.test(clause) || /\b[a-z\d]+\s*\/\s*[a-z\d]+\b/i.test(clause))) {
-      other.push({ kind: 'team', label: `${suffixes.map(suffix => suffix.toUpperCase()).join(' / ')} 제출 형식 확인`, source: clause, note: '형식이 선택지인지 원문을 확인하세요. 필수 파일 형식은 지정하지 않았습니다.' })
+      other.push({ kind: 'team', label: `${suffixes.map(suffix => suffix.toUpperCase()).join(' / ')} 제출 형식 확인`, source: clause, note: '형식이 선택지인지 원문을 확인하세요. 필수 파일 형식은 지정하지 않았어요.' })
     } else if (suffixes.length) {
       for (const suffix of suffixes) {
         const exact = [...new Set(names.filter(match => match[2].toLowerCase() === suffix).map(match => match[1].trim()))]
@@ -293,11 +293,11 @@ export function propose(source: string) {
         }
       }
     } else if (fileMention.test(clause)) {
-      other.push({ kind: 'team', label: '팀 제출 파일 확인', source: clause, note: '파일 형식이 확실하지 않아 직접 확인으로 제안합니다.' })
+      other.push({ kind: 'team', label: '팀 제출 파일 확인', source: clause, note: '파일 형식이 확실하지 않아 직접 확인으로 제안해요.' })
     }
     if (linkMention.test(clause)) other.push({ kind: 'link', label: '팀 제출 링크 접근 확인', source: clause })
     if (!isDeadline && !isPlace && !suffixes.length && !fileMention.test(clause) && !linkMention.test(clause) && !clauseLimits.length && !/^(?:팀별|팀\s*단위|조별)\s*제출$/.test(clause)) {
-      notices.push({ source: clause, note: '자동으로 옮기지 않은 내용입니다. 조건이 필요한지 원문을 확인하세요.' })
+      notices.push({ source: clause, note: '자동으로 옮기지 않은 내용이에요. 조건이 필요한지 원문을 확인하세요.' })
     }
   }
   const consumedLimits = new Set<SizeLimit>()
@@ -324,12 +324,12 @@ export function propose(source: string) {
         source, note: limit?.bytes ? `크기 출처: ${limit.source}` : undefined,
       })
     } else {
-      add(newCondition('team', label), { source, note: `${suffix.toUpperCase()}는 앱 첨부 검사 대상이 아닙니다. 형식과 크기는 직접 확인하세요.` })
+      add(newCondition('team', label), { source, note: `${suffix.toUpperCase()}는 앱 첨부 검사 대상이 아니에요. 형식과 크기는 직접 확인하세요.` })
     }
   }
   for (const item of other) add(newCondition(item.kind, item.label), item)
   for (const limit of limits) {
-    if (!consumedLimits.has(limit)) notices.push({ source: limit.source, note: '용량을 적용할 파일이나 제한이 명확하지 않거나 앱에서 검사할 수 없습니다. 원문에서 직접 확인하세요.' })
+    if (!consumedLimits.has(limit)) notices.push({ source: limit.source, note: '용량을 적용할 파일이나 제한이 명확하지 않거나 앱에서 검사할 수 없어요. 원문에서 직접 확인하세요.' })
   }
   const pick = (items: typeof dates, note: string) => {
     const values = new Set(items.map(item => item.value))
@@ -338,7 +338,7 @@ export function propose(source: string) {
     else notices.push({ source: '', note })
     return { value: '', source: '' }
   }
-  const deadline = pick(dates, '과제 마감을 확정할 수 없습니다. 연도와 시각(한국 시간)을 직접 입력하세요.')
-  const destination = pick(places, '제출처를 확정할 수 없습니다. 실제 제출하는 곳을 직접 입력하세요.')
+  const deadline = pick(dates, '과제 마감을 확정할 수 없어요. 연도와 시각(한국 시간)을 직접 입력하세요.')
+  const destination = pick(places, '제출처를 확정할 수 없어요. 실제 제출하는 곳을 직접 입력하세요.')
   return { deadline: deadline.value, deadlineSource: deadline.source, destination: destination.value, destinationSource: destination.source, conditions, evidence, notices }
 }

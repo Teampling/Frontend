@@ -15,8 +15,7 @@ import { TaskCalendar } from './TaskCalendar'
 import { TaskCard } from './TaskCard'
 import { taskLabel } from './taskReview'
 import { TaskEditor } from './TaskEditor'
-import { taskCollectionCss } from './taskMobileStyles'
-import { matchesTaskRelation, orderMyTasks, type TaskRelation } from './taskList'
+import { matchesTaskRelation, sortTasks, type TaskRelation, type TaskSort } from './taskList'
 import './taskCollection.css'
 
 type Props = {
@@ -25,9 +24,10 @@ type Props = {
 const listColumns = ['할 일', '마감', '담당자', '상태']
 const views = { board: '보드', list: '목록', cal: '달력' } as const
 type View = keyof typeof views
-const relations = { all: '내 관련 할 일 전체', assigned: '내가 맡은 일', delegated: '부탁한 일', unassigned: '담당 지정 필요', review: '내가 확인할 일' } as const
-type Filters = { query: string; status: string; relation: Exclude<TaskRelation, 'authored'>; member: string }
-const clear: Filters = { query: '', status: '', relation: 'all', member: '' }
+const relations = { all: '내 관련 할 일 전체', assigned: '내가 맡은 일', delegated: '내가 부탁한 일', unassigned: '담당 지정 필요', review: '내가 검토할 일' } as const
+const sorts = { due: '마감 빠른 순', 'due-desc': '마감 늦은 순', title: '제목순', status: '상태순' } as const
+type Filters = { query: string; status: string; relation: Exclude<TaskRelation, 'authored'>; member: string; sort?: TaskSort }
+const clear: Filters = { query: '', status: '', relation: 'all', member: '', sort: 'due' }
 
 export function TaskView(props: Props) {
   const memberId = useAuth().member?.id
@@ -54,15 +54,17 @@ function TaskCollection({ entries, project, reload, onTaskLink, memberFilter, sc
   const lock = useRef(false)
   const { query, relation } = filters
   const searching = Boolean(query.trim())
-  const displayedView = searching ? 'list' : view
-  const status = searching ? '' : filters.status
+  const displayedView = view
+  const status = filters.status
+  const sort = filters.sort ?? 'due'
   const member = memberFilter || filters.member
   const defaultInbox = !project && relation === 'assigned' && !query && !status && !member
-  const filtered = Boolean(searching || relation !== 'all' || status || member)
-  const visible = orderMyTasks(entries.filter(({ task, project: owner }) =>
+  const filtered = Boolean(searching || relation !== 'all' || status || member || sort !== 'due')
+  const visible = sortTasks(entries.filter(({ task, project: owner }) =>
     (project || matchesTaskRelation(task, relation, memberId)) && (!member || task.assignee_ids?.includes(member)) &&
     (!status || status === laneOf(task)) && (!searching || query.trim().split(/\s+/).every(term =>
-      /^#\d+$/.test(term) ? taskLabel(task, '') === term : searchMatches(term, task.title, owner.name, assigneeNames(owner, task))))))
+      /^#\d+$/.test(term) ? taskLabel(task, '') === term
+        : searchMatches(term, task.title, task.detail ?? '', owner.name, assigneeNames(owner, task))))), sort)
   const groups = lanes.map(name => ({ name, items: visible.filter(({ task }) => laneOf(task) === name) }))
   const active = status || lane || lanes[0]
   const teamWork = projects?.length === 1 ? projectUrl(projects[0], 'work') : '#projects'
@@ -72,7 +74,7 @@ function TaskCollection({ entries, project, reload, onTaskLink, memberFilter, sc
     setLane(null)
     setFeedback('')
   }
-  // A search is a temporary list, not a change to the saved board or calendar.
+  // Searching filters the current view in place; it never switches views or drops filters.
   function changeQuery(value: string) {
     setFilters({ ...filters, query: value })
     setLimits(prev => ({ ...prev, 검색: 15 }))
@@ -108,7 +110,7 @@ function TaskCollection({ entries, project, reload, onTaskLink, memberFilter, sc
         setLane(destination)
         setLimits(prev => ({ ...prev, [destination]: Math.max(prev[destination] ?? 8, visible.length) }))
       }
-      setFeedback(`‘${task.title}’ 진행 단계 → ${statusLabel(next)}${task.review_status === 'requested' ? ' · 확인 요청 유지' : ''}`)
+      setFeedback(`‘${task.title}’ 진행 단계 → ${statusLabel(next)}${task.review_status === 'requested' ? ' · 검토 요청 유지' : ''}`)
       requestAnimationFrame(() => document.getElementById(taskLinkId(owner, task))?.focus({ preventScroll: true }))
     } catch (error) {
       setFeedback(saved ? '저장했지만 화면을 새로 불러오지 못했어요.' : error instanceof Error ? error.message : '상태를 변경하지 못했어요.')
@@ -155,30 +157,27 @@ function TaskCollection({ entries, project, reload, onTaskLink, memberFilter, sc
     close()
     try { await reload() } catch { setFeedback('할 일을 저장했지만 화면을 새로 불러오지 못했어요.') }
   }} />
-  return <section className="st-tasks" aria-label="할 일">
-    <style>{taskCollectionCss}</style>
+  return <section className="st-tasks" aria-label="할 일" data-searching={searching || undefined}>
     {!project && <p className="st-scope">참여 중인 프로젝트에서 내가 만들었거나 맡은 일, 확인할 일이 나와요.</p>}
-    {!project && memberId && projects && <PersonalInbox projects={projects} onOpen={onTaskLink} />}
+    {!project && memberId && projects && <PersonalInbox projects={projects} showPending onOpen={onTaskLink} />}
     {!project && !!projects?.length && <details className="tp-personal-records">
       <summary>내가 한 일</summary>
       <ul>{projects.map(item => <li key={item.id}><a href={coordinationUrl(item.id, 'portfolio')} onClick={onTaskLink}>{item.name}</a></li>)}</ul>
     </details>}
     <div className="st-tools">
       <div className="st-views" role="group" aria-label="할 일 보기">
-        {(Object.keys(views) as View[]).map(key => <button key={key} aria-pressed={displayedView === key} onClick={() => {
-          if (searching) changeQuery('')
-          setView(key)
-        }}>
+        {(Object.keys(views) as View[]).map(key => <button key={key} aria-pressed={displayedView === key} onClick={() => setView(key)}>
           <Icon name={key} size={16} />{views[key]}</button>)}
       </div>
-      <button aria-label="할 일 검색" aria-expanded={panel === 'search'} onClick={() => setPanel(panel === 'search' ? '' : 'search')}><Icon name="search" size={17} /></button>
+      <button aria-label="할 일 검색" aria-expanded={panel === 'search'} onClick={() => setPanel(panel === 'search' ? '' : 'search')}><Icon name="search" size={17} /><span>검색</span></button>
       <button aria-label={defaultInbox ? '필터: 내가 맡은 일' : '필터'} className={defaultInbox ? 'st-inbox-filter' : undefined}
         aria-expanded={panel === 'filter'} onClick={() => setPanel(panel === 'filter' ? '' : 'filter')}>
         <Icon name="filter" size={17} /><span>{defaultInbox ? '내가 맡은 일' : '필터'}</span>
       </button>
       {project && <button className="st-primary" ref={addButton} aria-label="할 일 추가" onClick={() => setCreating(true)}><Icon name="plus" size={18} /><span>할 일 추가</span></button>}
     </div>
-    {panel === 'search' && <SearchField label="할 일 검색" placeholder="제목·#번호·프로젝트·담당자" inputRef={search} value={query} onChange={changeQuery} />}
+    {panel === 'search' && <><SearchField label="할 일 검색" placeholder="제목·내용·#번호·프로젝트·담당자" inputRef={search} value={query} onChange={changeQuery} />
+      <p className="st-search-help">제목, 내용, 프로젝트, 담당자 이름으로 찾아요. 번호로 찾으려면 #12처럼 입력해요. 검색해도 보던 화면과 필터는 그대로예요.</p></>}
     {panel === 'filter' && <div className="st-line st-filters">
       {project ? <select aria-label="담당자 필터" value={member} onChange={e => {
         const id = e.target.value
@@ -188,17 +187,21 @@ function TaskCollection({ entries, project, reload, onTaskLink, memberFilter, sc
         <select aria-label="관계 필터" value={relation} onChange={e => apply({ relation: e.target.value as Filters['relation'] })}>
           {Object.entries(relations).map(([key, text]) => <option key={key} value={key}>{text}</option>)}
         </select>}
-      {!searching && <select aria-label="상태 필터" value={status} onChange={e => apply({ status: e.target.value })}>
+      <select aria-label="상태 필터" value={status} onChange={e => apply({ status: e.target.value })}>
         <option value="">모든 상태</option>{lanes.map(name => <option key={name} value={name}>{laneLabel(name)}</option>)}
-      </select>}
-      {!searching && filtered && visible.length > 0 && <button onClick={reset}>필터 해제</button>}
+      </select>
+      <label className="st-sort">정렬<select aria-label="정렬" value={sort} onChange={e => apply({ sort: e.target.value as TaskSort })}>
+        {Object.entries(sorts).map(([key, text]) => <option key={key} value={key}>{text}</option>)}
+      </select></label>
+      {filtered && <button onClick={reset}>필터 해제</button>}
     </div>}
     {filtered && !defaultInbox && <div className="st-chips">
-      {searching && panel !== 'search' && visible.length > 0 && <button onClick={() => changeQuery('')}>검색: {query} ×</button>}
-      {visible.length > 0 && relation !== 'all' && <button onClick={() => apply({ relation: 'all' })}>{relations[relation]} ×</button>}
-      {visible.length > 0 && project && member && <button onClick={() => memberFilter ? location.hash = projectUrl(project, 'work') : apply({ member: '' })}>담당: {memberLabel(project, member)} ×</button>}
-      {visible.length > 0 && status && <button onClick={() => apply({ status: '' })}>{laneLabel(status as Lane)} ×</button>}
-      <small aria-live="polite">{searching ? '모든 상태 검색 결과' : '필터 결과'} {visible.length}건 · 전체 {entries.length}건</small>
+      {searching && <button onClick={() => changeQuery('')}>검색: {query} ×</button>}
+      {relation !== 'all' && <button onClick={() => apply({ relation: 'all' })}>{relations[relation]} ×</button>}
+      {project && member && <button onClick={() => memberFilter ? location.hash = projectUrl(project, 'work') : apply({ member: '' })}>담당: {memberLabel(project, member)} ×</button>}
+      {status && <button onClick={() => apply({ status: '' })}>{laneLabel(status as Lane)} ×</button>}
+      {sort !== 'due' && <button onClick={() => apply({ sort: 'due' })}>{sorts[sort]} ×</button>}
+      <small aria-live="polite">{searching ? '검색 결과' : '필터 결과'} {visible.length}건 · 전체 {entries.length}건</small>
     </div>}
     {feedback && <p role="status">{feedback}</p>}
     {project && coordination && <TaskDependencyList data={coordination} project={project} taskIds={visible.map(({ task }) => task.id)} onOpen={onTaskLink} />}
@@ -211,7 +214,7 @@ function TaskCollection({ entries, project, reload, onTaskLink, memberFilter, sc
         : project ? <>아직 등록한 할 일이 없어요. 위의 ‘할 일 추가’로 시작하세요.</>
         : <>나와 관련된 할 일이 없어요. <a href={teamWork}>팀 할 일 보기</a></>}
     </div>}
-    {!visible.length ? null : displayedView === 'list' ? page(visible, searching ? '검색' : '할 일', 15) : view === 'cal' ? <TaskCalendar scope={scope} entries={visible} renderTask={item} /> : <>
+    {!visible.length ? null : displayedView === 'list' ? page(visible, searching ? '검색' : '할 일', 15) : view === 'cal' ? <TaskCalendar scope={scope} entries={visible} renderTask={item} searching={searching} /> : <>
       <div className="st-tabs" role="group" aria-label="상태별 할 일">{groups.map(({ name, items }) =>
         <button key={name} aria-pressed={active === name} onClick={() => { if (status) apply({ status: '' }); setLane(name) }}>{laneLabel(name)}<span>{items.length}</span></button>)}</div>
       <div className="st-board" aria-label="칸반 보드">

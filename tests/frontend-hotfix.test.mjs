@@ -33,7 +33,7 @@ const { outputFiles } = await build({
       contents: path === 'test-hooks'
         ? 'export const { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo } = globalThis.hotfixHooks'
         : path === 'test-storage'
-        ? 'import { useState } from "test-hooks"; export const useListState = (_, fallback) => useState(fallback)'
+        ? 'import { useState } from "test-hooks"; export const useListState = (_, fallback) => useState(fallback); export const useStored = (_, fallback) => useState(fallback)'
         : path === 'test-messaging'
         ? 'export const { listRooms, countNotifications, listNotifications } = globalThis.hotfixMessaging; export const readNotifications = () => Promise.resolve()'
         : 'export const useAuth = () => ({ member: { id: "me" }, accessToken: "test" }); export const AuthProvider = () => null',
@@ -193,7 +193,7 @@ test('project actions reflect leader and membership permissions', () => {
   const team = { ...project, member_records: [me, otherMember] }
   assert.match(render(ProjectMembers, { project: team }), /팀원 제외/)
   assert.doesNotMatch(render(ProjectMembers, { project: team }), /프로젝트 나가기/)
-  assert.match(render(ProjectSettings, { project: team }), /disabled="">삭제 전 확인/)
+  assert.match(render(ProjectSettings, { project: team }), /disabled="" aria-describedby="delete-hint"[^>]*>삭제 전 확인/)
   const asMember = { ...team, leader_id: otherMember.id }
   assert.match(render(ProjectMembers, { project: asMember }), /프로젝트 나가기/)
   assert.doesNotMatch(render(ProjectMembers, { project: asMember }), /팀원 제외/)
@@ -223,7 +223,7 @@ test('empty review lane shows one message while other lanes retain their empty c
 
 test('project deadlines compare calendar days in Seoul, including a UTC midnight crossing', () => {
   const summary = { due: '2026-12-31', next_due: '2026-12-17T15:00:00Z' }
-  assert.equal(module.exports.projectDeadlineLabel(summary), '다음 마감 2026-12-18')
+  assert.equal(module.exports.projectDeadlineLabel(summary), '할 일 마감 12월 18일 (금) · 내일 마감')
 })
 
 test('home and project cards both label the earliest task or project deadline as the next deadline', () => {
@@ -231,10 +231,10 @@ test('home and project cards both label the earliest task or project deadline as
     [ProjectRows, { projects: [project], limit: 1 }],
     [HomeDashboard, { projects: [project], mine: [], notices: [], memberId: 'me', today: '2026-12-14' }],
   ]) {
-    assert.match(render(Component, props), /다음 마감 2026-12-18/)
-    assert.match(render(Component, { ...props, projects: [{ ...project, next_due: null }] }), /다음 마감 2026-12-30/)
-    assert.match(render(Component, { ...props, projects: [{ ...project, due: '2026-12-17' }] }), /다음 마감 2026-12-17/)
-    assert.match(render(Component, { ...props, projects: [{ ...project, due: '', next_due: null }] }), /다음 마감 없음/)
+    assert.match(render(Component, props), /할 일 마감 12월 18일 \(금\)/)
+    assert.match(render(Component, { ...props, projects: [{ ...project, next_due: null }] }), /프로젝트 종료 12월 30일/)
+    assert.match(render(Component, { ...props, projects: [{ ...project, due: '2026-12-17' }] }), /프로젝트 종료 12월 17일/)
+    assert.match(render(Component, { ...props, projects: [{ ...project, due: '', next_due: null }] }), /마감 없음/)
   }
 })
 
@@ -276,7 +276,7 @@ test('a socket retired by a route change cannot invoke the new route callback be
   slots.length = 0
   const sockets = []
   const original = { window: globalThis.window, WebSocket: globalThis.WebSocket }
-  globalThis.window = { clearTimeout() {} }
+  globalThis.window = Object.assign(new EventTarget(), { clearTimeout() {}, setTimeout: () => 0 })
   globalThis.WebSocket = class {
     constructor() { sockets.push(this) }
     close() {}
@@ -423,7 +423,7 @@ test('home surfaces off-filter reviews and expands every deadline group beyond s
     for (let i = 0; i < 13; i++) mine.push(entry(`${due}-${i}`, due, { assignee_ids: ['me'] }))
   }
   const markup = render(HomeDashboard, { projects: [project], memberId: 'me', today: '2026-12-14', notices: [], mine })
-  assert.match(markup, /오늘 내가 확인할 일 1개/)
+  assert.match(markup, /오늘 내가 검토할 일 1개/)
   assert.match(markup, /href="#project\/project\/work\/waiting"/)
   assert.equal((markup.match(/6 \/ 13/g) ?? []).length, 3)
 })

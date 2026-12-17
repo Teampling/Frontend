@@ -38,3 +38,5 @@
 .resource-file-labels [data-review="requested"],
 .resource-file-labels [data-review="changes"],
 .resource-file-labels [data-pin="needs-check"] { background: #fff4eb; border-color: #ecd0ba; color: #913209; }
+
+.project-files .muted button { min-height: 44px; }

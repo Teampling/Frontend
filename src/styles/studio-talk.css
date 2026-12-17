@@ -56,3 +56,35 @@
   .conversation .composer textarea { height: 3.9rem; }
   .history-search { overflow-y: auto; }
 }
+/* Outgoing bubbles keep their place until the server echo settles them. */
+.message.outgoing .message-content { display: grid; justify-items: end; gap: .15rem; }
+.message.outgoing.is-sending p { opacity: .65; }
+.message.outgoing.is-failed p, .message.outgoing.is-unknown p { border: 1px solid var(--brick); }
+.outgoing-status { color: var(--muted); font-size: .8125rem; }
+.outgoing-status.is-failed { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .35rem; color: var(--brick); text-align: end; }
+.outgoing-status button { min-height: 2.75rem; padding-inline: .6rem; }
+.chat-connection { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .6rem; }
+.chat-connection button { min-height: 2.75rem; }
+.direct-hint { margin-block: .35rem 0; font-size: .8125rem; }
+.history-result mark { background: var(--sand); color: var(--sand-ink); border-radius: .2rem; padding-inline: .1rem; }
+
+/* The per-message task action appears on hover/focus instead of on every
+   bubble; touch devices, which cannot hover, always see it. */
+@media (hover: hover) {
+  .message .message-task { opacity: 0; }
+  .message:is(:hover, :focus-within) .message-task { opacity: 1; }
+}
+
+/* Notification toggle carries a visible label, and the panel stacks its
+   connection line and settings above the scrolling list. */
+.notification-toggle { inline-size: auto; display: inline-flex; align-items: center; gap: .35rem; padding-inline: .6rem; }
+.notification-toggle-label { font-size: .875rem; font-weight: 600; }
+.notification-control .notification-panel { display: flex; flex-direction: column; }
+.notification-panel .notification-list { flex: 1; min-height: 0; }
+.notification-connection { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .6rem; margin: 0; font-size: .8125rem; }
+.notification-connection button { min-height: 2.75rem; }
+.notification-settings { border-block: 1px solid var(--line); padding-block: .35rem; }
+.notification-settings summary { cursor: pointer; min-height: 2.75rem; padding-block: .7rem; font-weight: 600; }
+.notification-settings p { margin: 0 0 .35rem; font-size: .8125rem; }
+.notification-settings label { display: flex; align-items: center; gap: .5rem; min-height: 2.75rem; cursor: pointer; }
+.notification-settings input { inline-size: 1.15rem; block-size: 1.15rem; flex: none; }

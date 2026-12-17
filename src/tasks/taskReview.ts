@@ -141,7 +141,7 @@ export function taskLabel(task: Task & { work_number?: number }, fallback: strin
 export function reviewLabel(task: Task) {
   switch (task.review_status) {
     case 'requested': return '검토 대기'
-    case 'changes': return '보완 요청'
+    case 'changes': return '수정 요청'
     case 'approved': return '검토 완료'
   }
 }

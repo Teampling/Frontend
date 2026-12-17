@@ -56,7 +56,8 @@ const plan = { title: '수정', detail: '원본', start: '2026-12-12', due: '202
 test('editor names the audience, preloads the chat draft and keeps due unset until chosen', async () => {
   const { TaskEditor } = await load('src/tasks/TaskEditor.tsx', [auth])
   const html = render(TaskEditor, { project, initial })
-  for (const text of ['디자인', '오탈자 확인', '원본', '나에게 배정', 'other@example.test', '내일', '초안']) assert.ok(html.includes(text), text)
+  for (const text of ['디자인', '오탈자 확인', '원본', '나에게 배정', '동명이인 2', '내일', '초안', '담당자를 지정하지 않았어요']) assert.ok(html.includes(text), text)
+  assert.doesNotMatch(html, /other@example\.test/)
   assert.match(html, /name="due"[^>]*value=""/)
 })
 test('saving from chat sends date-only KST bounds and source only on create; plan changes never resend state or legacy timestamps', async t => {
@@ -80,7 +81,7 @@ test('calendar offers a week agenda and labels open, late and completed work sep
   t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-12T15:10:00Z') })
   const { TaskCalendar } = await load('src/tasks/TaskCalendar.tsx')
   const html = render(TaskCalendar, { scope: 'test', entries: [entry({}), entry({ status: '완료' })], renderTask: () => null })
-  assert.match(html, /이번 주/)
+  assert.match(html, /주간/)
   assert.match(html, /완료 포함/)
   assert.match(html, /12월 11일, 미완료 1건, 지연 1건, 완료 1건/)
   assert.match(html, /aria-current="date"[^>]*12월 13일/)
@@ -209,9 +210,10 @@ test('comments, change history and checklist expose their own content and preser
   Object.assign(events[2], { reviewer_id: 'me' })
   const comments = render(ActivityFeed, { project, events })
   assert.match(comments, /이벤트3/)
-  assert.doesNotMatch(comments, /이벤트0|교정\.pdf|확인 요청/)
+  assert.doesNotMatch(comments, /이벤트0|교정\.pdf|검토 요청/)
   const history = render(ChangeHistory, { project, task, events })
-  for (const text of ['교정.pdf', 'other@example.test', '확인 요청', 'me@example.test', 'v3', 'href="https://example.org/"']) assert.ok(history.includes(text), text)
+  for (const text of ['교정.pdf', '동명이인 2', '검토 요청', '동명이인 1', 'v3', 'href="https://example.org/"']) assert.ok(history.includes(text), text)
+  assert.doesNotMatch(history, /example\.test/)
   assert.doesNotMatch(history, /이벤트3|private/)
   const checklist = { project, task, items: [{ id: 'a', text: '오탈자 대조', done: true }] }
   const viewer = render(Checklist, { ...checklist, editable: false })

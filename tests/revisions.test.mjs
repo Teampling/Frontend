@@ -5,7 +5,7 @@ import { build } from 'esbuild'
 const { outputFiles } = await build({
   entryPoints: ['src/revisions/revisionEvents.ts'], bundle: true, write: false, format: 'esm',
 })
-const { compareEvents, safeRevisionUrl, hasOpenRevisions, statuses, responseEvents } = await import(
+const { compareEvents, safeRevisionUrl, hasOpenRevisions, statuses, responseEvents, eventLabel } = await import(
   'data:text/javascript;base64,' + Buffer.from(outputFiles[0].text).toString('base64')
 )
 
@@ -42,4 +42,17 @@ test('revision updates send the displayed revision and scope the issue to its wo
   assert.equal(init.method, 'PATCH')
   assert.deepEqual(JSON.parse(init.body), payload)
   assert.equal(saved.status, 'responded')
+})
+
+test('event labels spell out the version, hide raw URLs and use Seoul time', () => {
+  const event = {
+    id: 'e', kind: 'result', actor_id: 'owner', version: 3, body: '', filename: null,
+    url: 'https://files.example.test/very/long/path?token=secret',
+    created_at: '2026-12-25T10:00:00Z',
+  }
+  const label = eventLabel(event)
+  assert.match(label, /3번째 버전/)
+  assert.match(label, /files\.example\.test/)
+  assert.doesNotMatch(label, /secret|v3/)
+  assert.match(label, /12월 25일 \(금\) 오후 7:00/)
 })

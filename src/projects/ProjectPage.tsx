@@ -21,9 +21,18 @@ import { TaskView } from '../tasks/TaskView'
 import { ProjectMembers } from './ProjectMembers'
 import { ProjectSettings } from './ProjectSettings'
 
-const projectTabs = [['overview', '개요'], ['work', '할 일'], ['notices', '공지'], ['resources', '자료'], ['submission', '제출 점검'], ['coordination', '팀 작업'], ['rooms', '채팅'], ['members', '팀원']] as const
+const projectTabs = [
+  ['overview', '개요', '프로젝트 요약과 가까운 마감'],
+  ['work', '할 일', '팀 할 일 목록과 담당자'],
+  ['notices', '공지', '팀 공지'],
+  ['resources', '자료', '할 일에 첨부된 파일'],
+  ['submission', '제출 점검', '제출 전에 파일과 조건 확인'],
+  ['coordination', '팀 작업', '먼저 끝낼 일과 도움·인계 요청'],
+  ['rooms', '채팅', '단체 채팅과 1:1 대화'],
+  ['members', '팀원', '팀원과 초대 관리'],
+] as const
 
-function ProjectOverview({ project, onOpen }: { project: Project; onOpen: RouteLinkClick }) {
+function ProjectOverview({ project, onOpen, tasksReady, noticesReady }: { project: Project; onOpen: RouteLinkClick; tasksReady: boolean; noticesReady: boolean }) {
   const { attention, upcoming } = prioritizeDeadlines(project.tasks, task => task, new Date(teamDay() + 'T12:00:00'))
   const groups = [
     { key: 'attention', label: '기한이 지났거나 오늘 마감', rows: previewAttention(attention, 3) },
@@ -43,15 +52,19 @@ function ProjectOverview({ project, onOpen }: { project: Project; onOpen: RouteL
                   <strong className="text-preview">{task.title}</strong>
                   <small className="text-preview">{assigneeNames(project, task)} · {taskStatusLabel(task)}</small>
                 </span>
-                <time dateTime={task.due} title={task.due}>{deadline.label}</time>
+                <time dateTime={task.due}>{deadline.fullLabel}</time>
                 <span className="deadline-arrow" aria-hidden="true" />
               </a>
             </li>)}
           </ol>
-        </div>) : <Empty>마감일이 있는 미완료 할 일이 없어요.</Empty>}
+        </div>) : tasksReady
+          ? <Empty action={<a href={projectUrl(project, 'work')}>할 일 추가하기</a>}>마감일이 있는 미완료 할 일이 없어요.</Empty>
+          : <p role="status">할 일 마감을 확인하는 중이에요.</p>}
     </section>
     <section className="project-section"><Heading title="공지"><a href={projectUrl(project, 'notices')}>전체 보기</a></Heading>
-      {project.notices.length ? [...project.notices].sort((a, b) => Number(b.pinned) - Number(a.pinned)).slice(0, 2).map(notice => <a className="summary-row" key={notice.id} id={'notice-link-' + project.id + '/' + notice.id} href={projectUrl(project, 'notices/' + notice.id)} onClick={onOpen}><strong className="text-preview">{notice.title}</strong><small className="text-preview">{notice.detail}</small></a>) : <Empty>등록된 공지가 없어요.</Empty>}
+      {project.notices.length ? [...project.notices].sort((a, b) => Number(b.pinned) - Number(a.pinned)).slice(0, 2).map(notice => <a className="summary-row" key={notice.id} id={'notice-link-' + project.id + '/' + notice.id} href={projectUrl(project, 'notices/' + notice.id)} onClick={onOpen}><strong className="text-preview">{notice.title}</strong><small className="text-preview">{notice.detail}</small></a>)
+        : noticesReady ? <Empty action={<a href={projectUrl(project, 'notices')}>공지 작성하기</a>}>등록된 공지가 없어요.</Empty>
+        : <p role="status">공지를 확인하는 중이에요.</p>}
     </section>
     <section className="project-section"><Heading title="팀원"><a href={projectUrl(project, 'members')}>팀원 보기</a></Heading><p className="member-preview">{projectMembers(project).map(member => member.username).join(' · ')}</p></section>
   </div>
@@ -60,7 +73,7 @@ function ProjectOverview({ project, onOpen }: { project: Project; onOpen: RouteL
 type Resource = { data?: unknown; loading: boolean; error: string; refresh: () => Promise<void> }
 
 function Issue({ source, label }: { source: Resource; label: string }) {
-  if (source.error) return <p className="status-feedback is-error" role="alert">{label} · {source.error} <button onClick={() => void source.refresh().catch(() => {})}>다시 시도</button></p>
+  if (source.error) return <p className="status-feedback is-error" role="alert">{label} · {source.error} <button onClick={() => void source.refresh().catch(() => {})}>{label} 다시 불러오기</button></p>
   return source.loading && !source.data ? <p role="status">{label} 불러오는 중…</p> : null
 }
 
@@ -91,14 +104,17 @@ export function ProjectPage({ project, tab, detail, subdetail, photo, onOpen, re
   return <>
     <ProjectCover project={project} refresh={refreshProjects} compact={compact} />
     <nav className="project-links" aria-label="프로젝트 메뉴">
-      {projectTabs.map(([key, label]) => <a key={key} href={projectUrl(project, key)} aria-current={tab === key ? 'page' : undefined}>{label}</a>)}
+      {projectTabs.map(([key, label, description]) => <a key={key} href={projectUrl(project, key)} title={description}
+        aria-label={`${label} · ${description}`} aria-current={tab === key ? 'page' : undefined}>{label}</a>)}
+      {isLeader && <a href={projectUrl(project, 'settings')} title="프로젝트 정보, 팀장 위임과 삭제"
+        aria-label="설정 · 프로젝트 정보, 팀장 위임과 삭제" aria-current={tab === 'settings' ? 'page' : undefined}>설정</a>}
     </nav>
     <div key={project.id + '/' + tab} className="project-space" data-tab={tab}>
       <Issue source={members} label="팀원" /><Issue source={tasks} label="할 일" /><Issue source={notices} label="공지" />
       {tab === 'overview' && <>
         {project.description && <p className="project-intro"><SmartText text={project.description} /></p>}
         {tasks.data != null && <ProgressShare project={project} />}
-        <ProjectOverview project={project} onOpen={onOpen} />
+        <ProjectOverview project={project} onOpen={onOpen} tasksReady={tasks.data != null} noticesReady={notices.data != null} />
       </>}
       {tab === 'work' && tasks.data != null && <div className={inspect && fromWork ? 'inspect-work' : undefined}>
         {(!inspect || fromWork) && <nav aria-label="할 일 목록">
@@ -112,8 +128,9 @@ export function ProjectPage({ project, tab, detail, subdetail, photo, onOpen, re
       {tab === 'coordination' && ready && <CoordinationPage project={project} memberId={ready.id} reload={reload} section={detail} focusId={subdetail} />}
       {(tab === 'submission' || tab === 'coordination') && !ready && !members.error && !tasks.error &&
         <p role="status">프로젝트를 확인하고 있어요.</p>}
-      {tab === 'settings' && !isLeader && <Empty>프로젝트 설정은 팀장만 열 수 있어요. <a href={projectUrl(project, 'members')}>팀원 보기</a></Empty>}
-      {tab !== 'settings' && !projectTabs.some(([key]) => key === tab) && <Empty>프로젝트 메뉴를 찾을 수 없어요. <a href={projectUrl(project)}>프로젝트 개요</a></Empty>}
+      {tab === 'settings' && !isLeader && <Empty action={<a href={projectUrl(project, 'members')}>팀원 보기</a>}>프로젝트 설정은 팀장만 열 수 있어요.</Empty>}
+      {tab !== 'settings' && !projectTabs.some(([key]) => key === tab) &&
+        <Empty action={<a href={projectUrl(project)}>프로젝트 개요 보기</a>}>프로젝트 메뉴를 찾을 수 없어요.</Empty>}
       {tab === 'notices' && notices.data != null && <NoticeView key={detail ?? 'notice-list'} onOpen={onOpen} project={project} selected={detail} returnTo={returnTo} reload={reload} />}
       {tab === 'rooms' && <ChatView key={detail ?? 'room-list'} onRoomLink={onOpen} photo={photo} project={project} roomId={detail} returnTo={returnTo} reload={reload} />}
       {tab === 'members' && members.data != null && <ProjectMembers project={project} photo={photo} removeProjectFromList={removeProjectFromList}

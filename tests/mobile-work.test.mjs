@@ -84,6 +84,7 @@ test('the task label uses the real work number or the category', async () => {
   }
   assert.equal(reviewLabel({ review_status: 'approved' }), '검토 완료')
   assert.equal(reviewLabel({ review_status: 'requested' }), '검토 대기')
+  assert.equal(reviewLabel({ review_status: 'changes' }), '수정 요청')
 })
 
 test('the current review shows its version, connected artifact and reasons, with reviewer-only decisions', async () => {
@@ -106,4 +107,11 @@ test('the current review shows its version, connected artifact and reasons, with
   assert.doesNotMatch(reviewer, /private/)
   const observer = renderToStaticMarkup(createElement(TaskReviewPanel, { ...props, decide: false }))
   assert.doesNotMatch(observer, /<button[^>]*>(?:이 파일 승인|이 결과 승인|수정 요청하기)/)
+})
+
+test('dates use one Korean shape with weekday and Seoul time', async () => {
+  const { formatKoreanDate } = await load('src/tasks/taskDates.ts')
+  assert.equal(formatKoreanDate('2026-12-25'), '12월 25일 (금)')
+  assert.equal(formatKoreanDate('2026-12-25T10:00:00Z', { time: true }), '12월 25일 (금) 19:00')
+  assert.match(formatKoreanDate('2027-01-05'), /1월 5일 \(화\)/)
 })

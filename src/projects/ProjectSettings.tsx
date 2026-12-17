@@ -51,18 +51,18 @@ export function ProjectSettings({ project, reload, removeProjectFromList }: {
         setInfoFeedback('')
         void info.run(async () => {
           await editProject(project.id, { name, detail, start_date, end_date, banner: field('banner') })
-          setInfoFeedback('프로젝트 정보를 저장했습니다.')
+          setInfoFeedback('프로젝트 정보를 저장했어요.')
           await reload()
         })
       }}>
-        <label>프로젝트명<input name="name" required pattern=".*\S.*" defaultValue={project.name} /></label>
-        <label>소개<textarea name="description" defaultValue={project.description} /></label>
+        <label>프로젝트명 (필수)<input name="name" required pattern=".*\S.*" title="공백 외의 내용을 입력해 주세요." defaultValue={project.name} /></label>
+        <label>소개 (선택)<textarea name="description" defaultValue={project.description} /></label>
         <DateRangeFields required initialStart={project.start_date} initialDue={project.due} />
         <BannerPicker project={project} />
-        <button className="primary" disabled={busy}>정보 저장</button>
+        <button className="primary" disabled={busy}>{info.pending ? '저장 중' : '정보 저장'}</button>
       </form>
-      <p className="status-feedback" role="status">{infoFeedback}</p>
-      <p className="status-feedback is-error" role="status">{info.error}</p>
+      {infoFeedback && <p className="status-feedback" role="status">{infoFeedback}</p>}
+      {info.error && <p className="status-feedback is-error" role="alert">{info.error}</p>}
     </section>
     <section className="project-section">
       <a className="team-cta" href={projectUrl(project, 'members/invite')}>팀원 초대</a>
@@ -70,21 +70,23 @@ export function ProjectSettings({ project, reload, removeProjectFromList }: {
     </section>
     <section className="project-section">
       <Heading title="팀장 위임" />
-      <p className="muted">위임이 완료되면 새 팀장이 프로젝트 정보 수정과 팀원 초대를 관리합니다.</p>
+      <p className="muted">위임이 끝나면 새 팀장이 프로젝트 정보 수정과 팀원 초대를 관리해요.</p>
       {candidates.length ? <form className="edit-form" onSubmit={event => {
         event.preventDefault()
         if (candidate) setConfirmTransfer(true)
       }}>
-        <label>새 팀장<select value={candidateId} disabled={busy} onChange={event => {
+        <label>새 팀장 (필수)<select value={candidateId} disabled={busy} aria-describedby={!candidate ? 'transfer-hint' : undefined} onChange={event => {
           setCandidateId(event.target.value)
           setConfirmTransfer(false)
         }}>
           <option value="">팀원 선택</option>
           {candidates.map(item => <option key={item.id} value={item.id}>{item.username}</option>)}
         </select></label>
-        {confirmTransfer && candidate && <p className="status-feedback is-warning" role="status">{candidate.username}님에게 팀장 권한을 위임할까요? 위임 후에는 프로젝트 설정을 열 수 없습니다.</p>}
+        {!candidate && <small className="field-hint" id="transfer-hint">새 팀장을 먼저 골라 주세요.</small>}
+        {confirmTransfer && candidate && <p className="status-feedback is-warning" role="status">{candidate.username}님에게 팀장 권한을 위임할까요? 위임한 뒤에는 프로젝트 설정을 열 수 없어요.</p>}
         <div className="actions">
-          <button ref={reviewButton} type="submit" className="primary" disabled={!candidate || busy} aria-expanded={confirmTransfer}>위임 검토</button>
+          <button ref={reviewButton} type="submit" className="primary" disabled={!candidate || busy} aria-expanded={confirmTransfer}
+            aria-describedby={!candidate ? 'transfer-hint' : undefined}>위임 내용 확인</button>
           {confirmTransfer && candidate && <>
             <button ref={cancelButton} type="button" disabled={busy} onClick={() => {
               setConfirmTransfer(false)
@@ -95,11 +97,11 @@ export function ProjectSettings({ project, reload, removeProjectFromList }: {
               setConfirmTransfer(false)
               location.hash = projectUrl(project, 'members')
               await reload()
-            })}>위임 확정</button>
+            })}>{transfer.pending ? '위임 중' : '위임 확정'}</button>
           </>}
         </div>
-        <p className="status-feedback is-error" role="status">{transfer.error}</p>
-      </form> : <p className="muted">위임할 수 있는 다른 팀원이 없습니다.</p>}
+        {transfer.error && <p className="status-feedback is-error" role="alert">{transfer.error}</p>}
+      </form> : <p className="muted">위임할 수 있는 다른 팀원이 없어요.</p>}
     </section>
     <section className="project-section">
       <Heading title="프로젝트 삭제" />
@@ -107,10 +109,12 @@ export function ProjectSettings({ project, reload, removeProjectFromList }: {
       <p>팀장만 남아 있을 때 삭제할 수 있어요. 프로젝트, 할 일, 공지, 자료와 고정이 목록에서 사라지고 대기 중인 초대는 취소돼요.</p>
       <p>삭제하면 이 화면에서 되돌릴 수 없어요. 필요한 자료는 삭제 전에 따로 보관해 주세요.</p>
       {!solo && <p><a href={projectUrl(project, 'members')}>현재 팀원 확인</a></p>}
-      {!reviewing ? <button ref={reviewDeletion} type="button" className="form-delete" disabled={!solo || busy}
-        onClick={() => { setReviewName(project.name); setTypedName('') }}>삭제 전 확인</button> :
+      {!reviewing ? <><button ref={reviewDeletion} type="button" className="form-delete" disabled={!solo || busy}
+        aria-describedby={!solo ? 'delete-hint' : undefined}
+        onClick={() => { setReviewName(project.name); setTypedName('') }}>삭제 전 확인</button>
+        {!solo && <small className="field-hint" id="delete-hint">팀장만 남아 있을 때 삭제할 수 있어요. 다른 팀원을 먼저 내보내거나 팀장을 위임해 주세요.</small>}</> :
         <div className="team-danger">
-          <label>계속하려면 프로젝트명 <strong>{project.name}</strong>을 정확히 입력하세요.
+          <label>계속하려면 프로젝트명 <strong>{project.name}</strong>을 정확히 입력해 주세요.
             <input autoFocus autoComplete="off" value={typedName} disabled={busy} onChange={event => setTypedName(event.target.value)} />
           </label>
           <div className="actions">
@@ -119,7 +123,9 @@ export function ProjectSettings({ project, reload, removeProjectFromList }: {
               requestAnimationFrame(() => reviewDeletion.current?.focus())
             }}>삭제 취소</button>
             <button type="button" className="form-delete" disabled={busy || !typedName || typedName !== project.name}
-              onClick={() => void deletion.run(() => exitProject(project.id, deleteProject, removeProjectFromList))}>삭제 확정</button>
+              aria-describedby={typedName !== project.name ? 'delete-name-hint' : undefined}
+              onClick={() => void deletion.run(() => exitProject(project.id, deleteProject, removeProjectFromList))}>{deletion.pending ? '삭제 중' : '삭제 확정'}</button>
+            {typedName !== project.name && <small className="field-hint" id="delete-name-hint">프로젝트명을 정확히 입력하면 삭제할 수 있어요.</small>}
           </div>
         </div>}
       {deletion.error && <p className="status-feedback is-error" role="alert">{deletion.error}</p>}

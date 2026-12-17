@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import type { WorkEvent } from '../api/work'
 import type { Issue, IssueUpdate, NewIssue } from './api'
 import { eventLabel } from './revisionEvents'
@@ -43,6 +43,13 @@ export function NewIssueForm({ events, head, owners, requester, pending, draft, 
   const text = reason.trim()
   const ready = !pending && text && (!tracking || (source && owner && text.length <= 2000))
   const comment = tracking && !required
+  const reasonId = useId()
+  const blockedReason = pending ? '보내는 중이에요.'
+    : !text ? '수정할 내용을 입력해 주세요.'
+    : tracking && text.length > 2000 ? '위치별 수정 요청은 2,000자까지 보낼 수 있어요.'
+    : tracking && !source ? '검토 대상을 선택해 주세요.'
+    : tracking && !owner ? '담당자를 선택해 주세요.'
+    : ''
   useEffect(() => { input.current?.focus() }, [])
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -61,34 +68,37 @@ export function NewIssueForm({ events, head, owners, requester, pending, draft, 
       <label>수정할 내용<textarea ref={input} rows={3} maxLength={tracking ? 2000 : 4000} required
         value={reason} onChange={e => edit({ reason: e.target.value })} placeholder="무엇을 어떻게 고치면 좋을까요?" /></label>
       {owners.length > 0 || tracking ? <button type="button" className="rv-secondary" aria-expanded={tracking}
-        onClick={() => edit({ tracking: !tracking })}>{tracking ? '페이지·위치 빼기' : '페이지·위치 추가'}</button>
-        : <small>담당자가 없어 위치별 항목은 추가할 수 없어요. 요청자에게 수정할 내용을 보내세요.</small>}
+        onClick={() => edit({ tracking: !tracking })}>{tracking ? '일반 수정 요청으로 보내기' : '위치별 수정 요청으로 보내기 (페이지·위치·담당자 지정)'}</button>
+        : <small>담당자가 없어 위치별 수정 요청은 보낼 수 없어요. 검토 요청자에게 수정할 내용을 보내 주세요.</small>}
       {tracking && <>
         <label>구분<select value={required ? 'required' : 'optional'} onChange={e => edit({ required: e.target.value === 'required' })}>
-          <option value="required">필수 수정 · 해결 전 승인 불가</option>
-          <option value="optional">의견 · 승인 가능</option>
+          <option value="required">필수 수정 요청 · 해결 전 승인 불가</option>
+          <option value="optional">선택 수정 요청 · 승인 가능</option>
         </select></label>
         <label>검토 대상<select name="event" required value={source?.id ?? ''} onChange={e => edit({ sourceId: e.target.value })}>
           <option value="" disabled>검토 대상 선택</option>
           {events.map((event, index) => <option key={event.id} value={event.id}>{index ? `이전 ${index}` : '현재'} · {eventLabel(event)}</option>)}
         </select></label>
-        {!source && <small>이전 검토 대상을 사용할 수 없어요. 확인한 결과를 직접 선택하세요.</small>}
+        {!source && <small>이전 검토 대상을 사용할 수 없어요. 검토한 결과를 직접 선택해 주세요.</small>}
         {source?.content_type === 'application/pdf' && <label>페이지
           <input name="page" type="number" min={1} max={100000} step={1} value={page} required onChange={e => edit({ page: e.target.value })} />
         </label>}
         <label>위치<input name="region" maxLength={160} value={region} onChange={e => edit({ region: e.target.value })}
           placeholder="예: 오른쪽 상단 (비우면 전체)" /></label>
-        {(owners.length !== 1 || !owner) && <label>수정 담당자<select required value={owner?.id ?? ''} onChange={e => edit({ ownerId: e.target.value })}>
+        {(owners.length !== 1 || !owner) && <label>담당자<select required value={owner?.id ?? ''} onChange={e => edit({ ownerId: e.target.value })}>
           <option value="" disabled>담당자 선택</option>
           {owners.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
         </select></label>}
-        {text.length > 2000 && <p role="alert">위치별 요청은 2,000자까지 보낼 수 있어요.</p>}
+        {text.length > 2000 && <p role="alert">위치별 수정 요청은 2,000자까지 보낼 수 있어요.</p>}
       </>}
-      <p role="status">{tracking ? owner ? owner.label + '님에게' : '담당자를 선택하세요' : requester + '님에게'} · {comment
-        ? '의견만 남기고 검토를 계속해요.' : '수정 요청을 보내면 검토가 끝나고 다시 작업할 수 있어요.'}</p>
+      <p role="status">{tracking ? owner ? owner.label + '님에게' : '담당자를 선택해 주세요' : requester + '님에게'} · {comment
+        ? '선택 수정 요청만 남기고 검토를 계속해요.' : '수정 요청을 보내면 검토가 끝나고 다시 작업할 수 있어요.'}</p>
       <div className="rv-actions">
         <button type="button" className="rv-secondary" onClick={close}>닫기</button>
-        <button type="submit" disabled={!ready}>{comment ? '의견 보내기' : '수정 요청 보내기'}</button>
+        <button type="submit" disabled={!ready} aria-describedby={blockedReason ? reasonId : undefined}>
+          {comment ? '선택 수정 요청 보내기' : '수정 요청 보내기'}</button>
+        {blockedReason && <small id={reasonId} role="status">{blockedReason}</small>}
+        <small>{reason.length} / {tracking ? 2000 : 4000}자</small>
       </div>
     </fieldset>
   </form>
@@ -102,8 +112,8 @@ export function ResponseForm({ issue, events, pending, canAddMaterial, inline = 
   const first = events[0]
   const source = sourceId ? events.find(event => event.id === sourceId) : inline ? first : undefined
   if (!opened && (!inline || !first && !sourceId)) return first ? <button type="button" disabled={pending}
-    onClick={() => { select(first.id); setOpened(true) }}>수정 결과 연결</button>
-    : canAddMaterial && <p className="rv-hint">새 파일을 팀에 올리거나 결과를 등록한 다음 여기에 연결하세요.</p>
+    onClick={() => { select(first.id); setOpened(true) }}>고친 내용 연결하기</button>
+    : canAddMaterial && <p className="rv-hint">새 파일을 팀에 올리거나 결과를 등록한 다음 여기에 연결해 주세요.</p>
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!source || pending) return
@@ -118,13 +128,13 @@ export function ResponseForm({ issue, events, pending, canAddMaterial, inline = 
     <fieldset disabled={pending} onChange={event => {
       if (inline && !sourceId && source && !(event.target instanceof HTMLSelectElement)) select(source.id)
     }}>
-      {source ? <><EventField events={events} selected={source} select={select} label="수정 버전" />
+      {source ? <><EventField events={events} selected={source} select={select} label="고친 버전" />
         <PageField source={source} page={issue.response_page ?? issue.page} /></> : <p role="alert">선택한 결과를 찾을 수 없어요.
         {first && <button type="button" onClick={() => select(first.id)}>최신 결과 선택</button>}</p>}
       <label>변경 위치 및 내용<textarea name="location" rows={3} maxLength={400} required
-        placeholder="예: 오른쪽 상단 범례에 단위를 추가했습니다." /></label>
+        placeholder="예: 오른쪽 상단 범례에 단위를 추가했어요." /></label>
       <div className="rv-actions">
-        <button type="submit" disabled={!source}>수정 결과 제출</button>
+        <button type="submit" disabled={!source}>고친 내용 제출하기</button>
         {!inline && <button type="button" className="rv-secondary" onClick={() => setOpened(false)}>취소</button>}
       </div>
     </fieldset>

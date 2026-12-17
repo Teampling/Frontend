@@ -86,3 +86,10 @@ li.team-line { border-top: 1px solid #ededf0; }
   .team-person > .team-identity { flex-basis: 6rem; }
   .studio-settings .form-date-range, .team-directory .form-date-range { grid-template-columns: minmax(0, 1fr); }
 }
+
+.team-card .team-description { margin-inline: 1.2rem; color: #656870; font-size: .88rem; line-height: 1.5; }
+.team-directory-tools { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem 1.25rem; }
+.team-directory-tools .list-search { flex: 1 1 16rem; }
+.team-sort { display: grid; gap: .25rem; margin-block: 1rem 1.5rem; color: var(--muted); font-size: .875rem; font-weight: 600; }
+.team-invites .field-hint { flex-basis: 100%; }
+.team-search label { flex: none; font-weight: 650; }

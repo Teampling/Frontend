@@ -3,7 +3,8 @@ import { apiBlob, apiErrorMessage, apiRequest } from '../api/client'
 import { useResource } from '../app/useResource'
 import type { Project } from '../data'
 import { projectUrl } from '../shared/navigation'
-import { Heading } from '../shared/ui/Content'
+import { formatDateTimeLabel } from '../shared/dates'
+import { Empty, Heading } from '../shared/ui/Content'
 import { submissionApi, type Status } from '../submission/api'
 import { observeVisibleRefresh } from '../submission/freshness'
 import { TaskThumbnail } from '../tasks/TaskThumbnail'
@@ -19,7 +20,7 @@ type Filter = 'all' | 'submission' | 'requested' | 'approved' | 'changes'
 type Pin = 'ready' | 'needs-check'
 
 const filters: Record<Filter, string> = {
-  all: '전체', submission: '제출할 파일', requested: '확인 중', approved: '승인본', changes: '수정 요청',
+  all: '전체', submission: '제출할 파일', requested: '검토 중', approved: '승인됨', changes: '수정 요청',
 }
 const normalize = (value: string) => value.normalize().toLowerCase()
 const pinKey = (workId: string, eventId: string) => `${workId}/${eventId}`
@@ -73,8 +74,8 @@ export function FileRow({ projectId, file, pin }: { projectId: string; file: Art
   const [busy, setBusy] = useState(false)
   const ordinal = file.upload_ordinal == null ? '' : `${file.upload_ordinal}번째 업로드`
   const review = {
-    unreviewed: file.latest ? '확인 전' : '현재 검토 대상 아님', requested: '확인 중',
-    approved: '승인본', changes: '수정 요청', invalidated: '승인 만료',
+    unreviewed: file.latest ? '검토 전' : '이전 파일', requested: '검토 중',
+    approved: '승인됨', changes: '수정 요청', invalidated: '다시 검토 필요',
   }[reviewFor(file)]
   const downloadLabel = `${file.filename}${ordinal ? ` (${ordinal})` : ''} 다운로드`
   async function download() {
@@ -95,13 +96,12 @@ export function FileRow({ projectId, file, pin }: { projectId: string; file: Art
     <div><strong>{file.filename}</strong>
       <div className="resource-file-labels">
         {ordinal && <span>{ordinal}</span>}
-        <span>{file.latest ? '최신 첨부' : '이전 첨부'}</span>
         <span data-review={reviewFor(file)}>{review}</span>
-        {pin && <span data-pin={pin}>{pin === 'ready' ? '제출할 파일' : '제출 연결 · 다시 확인 필요'}</span>}
+        {pin && <span data-pin={pin}>{pin === 'ready' ? '제출할 파일' : '제출 파일 다시 확인 필요'}</span>}
       </div>
-      <small>{file.version != null && `결과 설명 v${file.version} · `}
-        {Math.ceil(file.size_bytes / 1024).toLocaleString('ko-KR')} KB · <time dateTime={file.created_at}>{new Date(file.created_at).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })}</time>
-      </small>{error && <span role="alert">{error}</span>}</div>
+      <small>{file.version != null && `결과 설명 ${file.version}번째 수정본 · `}
+        {Math.ceil(file.size_bytes / 1024).toLocaleString('ko-KR')} KB · <time dateTime={file.created_at}>{formatDateTimeLabel(file.created_at)}</time>
+      </small>{error && <span role="alert">{error} <button type="button" onClick={() => void download()}>다운로드 다시 시도</button></span>}</div>
     <button type="button" disabled={busy} aria-label={busy ? `${file.filename} 받는 중` : downloadLabel} onClick={() => void download()}>{busy ? '받는 중' : '다운로드'}</button>
   </div>
 }
@@ -129,6 +129,9 @@ export function ProjectFiles({ project }: { project: Project }) {
   const taskTitles = new Map(project.tasks.map(task => [task.id, task.title]))
   const groups = fileGroups(data ?? [], query, { filter, pins, taskTitles })
   const submissionPending = filter === 'submission' && planLoading && !plan
+  const shownCount = groups.reduce((count, group) => count + group.length, 0)
+  const filtered = Boolean(query.trim() || filter !== 'all')
+  function resetFilters() { setQuery(''); setFilter('all') }
   return <section className="project-files"><Heading title="할 일에 첨부된 자료">
     <a href={projectUrl(project, 'submission')}>제출 점검 →</a>
   </Heading>
@@ -138,12 +141,15 @@ export function ProjectFiles({ project }: { project: Project }) {
         {Object.entries(filters).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </select></label>
     </div>
+    {!loading && !error && data && <p className="muted" role="status">파일 {shownCount}개{filtered && <> · <button type="button" onClick={resetFilters}>검색·필터 초기화</button></>}</p>}
     {loading && !data && <p role="status">파일을 확인하고 있어요.</p>}
-    {error && <p role="alert">{error} <button type="button" onClick={() => void refresh().catch(() => {})}>다시 시도</button></p>}
+    {error && <p role="alert">{error} <button type="button" onClick={() => void refresh().catch(() => {})}>파일 목록 다시 불러오기</button></p>}
     {submissionPending && <p role="status">제출 연결을 확인하고 있어요.</p>}
-    {planError && <p role="status">제출 연결을 확인하지 못했어요. <button type="button" onClick={() => void refreshPlan().catch(() => {})}>다시 시도</button></p>}
+    {planError && <p role="alert">제출 연결을 확인하지 못했어요. <button type="button" onClick={() => void refreshPlan().catch(() => {})}>제출 연결 다시 확인</button></p>}
     {!loading && !error && !submissionPending && !(filter === 'submission' && planError) && !groups.length &&
-      <p>{query.trim() || filter !== 'all' ? '일치하는 파일이 없어요.' : '할 일에 파일을 첨부하면 여기서도 볼 수 있어요.'}</p>}
+      (filtered
+        ? <Empty action={<button type="button" onClick={resetFilters}>검색·필터 초기화</button>}>일치하는 파일이 없어요.</Empty>
+        : <Empty action={<a href={projectUrl(project, 'work')}>할 일에서 파일 첨부하기</a>}>할 일에 파일을 첨부하면 여기서도 볼 수 있어요.</Empty>)}
     {groups.map(([first, ...rest]) => {
       const title = first.work_title ?? taskTitles.get(first.work_id)
       return <article key={first.work_id}>

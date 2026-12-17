@@ -26,12 +26,14 @@ export function memberLabel(project: Project, id: string) {
   const members = projectMembers(project)
   const member = members.find(person => person.id === id)
   if (!member) return '알 수 없는 팀원'
-  if (!members.some(person => person.id !== id && person.username === member.username)) return member.username
-  return `${member.username} (${member.email || id.slice(-6)})`
+  const sameName = members.filter(person => person.username === member.username)
+  if (sameName.length < 2) return member.username
+  // Distinguish namesakes by order, not by exposing an email or id fragment.
+  return `${member.username} (동명이인 ${sameName.findIndex(person => person.id === id) + 1})`
 }
 export const lanes = ['시작 전', '진행 중', '검토 요청', '완료'] as const
 export type Lane = (typeof lanes)[number]
-export const reviewWaiting = '확인 기다리는 중'
+export const reviewWaiting = '검토 대기'
 
 export function laneLabel(lane: Lane) {
   return lane === '검토 요청' ? reviewWaiting : lane
@@ -47,7 +49,7 @@ export function laneOf(task: Task): Lane {
 }
 
 export function taskStatusLabel(task: Task) {
-  return task.status !== '완료' && task.review_status === 'changes' ? '수정 필요' : laneLabel(laneOf(task))
+  return task.status !== '완료' && task.review_status === 'changes' ? '수정 요청' : laneLabel(laneOf(task))
 }
 
 export function canMove(task: Task, memberId?: string, next?: Task['status']) {

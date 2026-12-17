@@ -277,7 +277,7 @@ export function TaskActivity({ project, task, memberId, pending, update, header,
       if (current.activity.review_request_id !== requestId || current.work.review_status !== 'requested' ||
         current.work.reviewer_id !== memberId) throw new Error('검토 요청이 바뀌었어요. 최신 요청을 확인하세요.')
       if (action === 'approve' && (!current.issues || requiredRemaining(current.issues))) {
-        throw new Error('남은 필수 수정을 해결한 후 승인할 수 있어요.')
+        throw new Error('남은 필수 수정 요청을 해결한 후 승인할 수 있어요.')
       }
       if (action === 'changes' && reviewEvents(current.activity.events)[0]?.id !== (issue?.expected_head_id ?? lastMaterial?.id)) {
         throw new Error('검토할 버전이 바뀌었어요. 최신 결과를 확인하세요.')
@@ -293,7 +293,7 @@ export function TaskActivity({ project, task, memberId, pending, update, header,
   async function changeIssue(issue: Issue, change: IssueUpdate) {
     return perform('issues', (current, signal) => {
       if (!current.issues?.some(item => item.id === issue.id && item.revision === change.revision)) {
-        throw new Error('수정 항목이 바뀌었어요. 최신 내용을 확인하세요.')
+        throw new Error('수정 요청이 바뀌었어요. 최신 내용을 확인하세요.')
       }
       return revisions.update(issue.id, change, signal)
     })
@@ -338,7 +338,7 @@ export function TaskActivity({ project, task, memberId, pending, update, header,
         if (action !== 'comment') requireEditable(current)
         if (input.kind === 'request') {
           if (!current.issues || awaitingRequiredResponse(current.issues)) {
-            throw new Error('열린 필수 수정에 새 결과나 파일을 연결한 후 검토를 요청하세요.')
+            throw new Error('열린 필수 수정 요청에 새 결과나 파일을 연결한 후 검토를 요청하세요.')
           }
           const material = expectedMaterial(current.activity.events)
           if (material.result_event_id !== input.expected_material.result_event_id ||
@@ -444,10 +444,10 @@ export function TaskActivity({ project, task, memberId, pending, update, header,
         {reviewers.map(({ id }) => <option key={id} value={id}>{memberLabel(project, id)}</option>)}
       </select></label>
       {issueError ? <div>
-        <p role="alert">필수 수정 목록을 확인하지 못했어요. 목록을 다시 불러온 뒤 검토를 요청하세요.</p>
+        <p role="alert">필수 수정 요청 목록을 확인하지 못했어요. 목록을 다시 불러온 뒤 검토를 요청하세요.</p>
         <button type="button" disabled={pending || saving} onClick={() => void refresh()}>목록 다시 불러오기</button>
-      </div> : openRequired == null ? <small>필수 수정 상태를 확인해야 검토를 요청할 수 있어요.</small> : openRequired > 0 &&
-        <button type="button" onClick={showIssues}>필수 수정 {openRequired}개에 결과 연결하기</button>}
+      </div> : openRequired == null ? <small>필수 수정 요청 상태를 확인해야 검토를 요청할 수 있어요.</small> : openRequired > 0 &&
+        <button type="button" onClick={showIssues}>필수 수정 요청 {openRequired}개에 결과 연결하기</button>}
       {selectedUpload && <small>검토에 포함할 파일 · {uploads.indexOf(selectedUpload.attachment_id) + 1}번째 업로드 · {selectedUpload.filename ?? '업로드된 파일'}</small>}
       {selectedResult && <small>검토에 포함할 결과{selectedResult.version != null && ` · 결과 v${selectedResult.version}`}</small>}
       {targetStale && <div className="tp-request-target-change">
@@ -463,7 +463,8 @@ export function TaskActivity({ project, task, memberId, pending, update, header,
     <label>결과 링크<input ref={linkField} type="url" aria-label="결과 링크" placeholder="https://…"
       disabled={pending || saving} value={drafts[kind].url} onChange={e => editComposer(kind, { url: e.target.value })} /></label>
     <label>{kind === 'request' ? '검토 요청 내용' : '결과 설명'}<textarea maxLength={4000} rows={2}
-      disabled={pending || saving} value={drafts[kind].body} onChange={e => editComposer(kind, { body: e.target.value })} /></label>
+      disabled={pending || saving} value={drafts[kind].body} onChange={e => editComposer(kind, { body: e.target.value })} />
+      <small className="st-count">{drafts[kind].body.length}/4000자</small></label>
     {alert(kind)}
     {operation?.kind === kind && <small role="status">이전 내용을 보내는 중이에요.</small>}
     <button className="st-primary" disabled={blocked || kind === 'request' && (openRequired !== 0 || targetStale)} type="submit">
@@ -533,7 +534,7 @@ export function TaskActivity({ project, task, memberId, pending, update, header,
         </div>
         {panel('overview', <>
           {overview?.(freshTask)}
-          {waiting && <p className="st-info">{memberLabel(project, work.reviewer_id ?? '')}님이 결과를 확인하고 있어요.</p>}
+          {waiting && <p className="st-info">{memberLabel(project, work.reviewer_id ?? '')}님이 결과를 검토하고 있어요.</p>}
           {data && <section aria-label="변경 기록"><h3>변경 기록</h3>
             <ChangeHistory {...{ project, task, currentAttachment }} events={data.events} />
           </section>}
@@ -554,9 +555,7 @@ export function TaskActivity({ project, task, memberId, pending, update, header,
               : waiting ? <p className="tp-muted">검토가 끝나면 새 파일이나 결과를 올릴 수 있어요.</p>
                 : freshTask.status === '완료' && <p className="tp-muted">완료된 할 일에는 새 파일을 올릴 수 없어요.</p>}
           </section>
-          {data && counts.material > 0 && <section aria-label="파일·결과 기록"><h3>파일·결과 기록</h3>
-            <ChangeHistory {...{ project, task, currentAttachment }} events={data.events} materialsOnly />
-          </section>}
+          {data && counts.material > 1 && <p className="tp-muted">이전 파일과 결과는 개요 탭의 변경 기록에서 볼 수 있어요.</p>}
         </>)}
         {panel('review', <>
           <div id={id('decision')} tabIndex={-1}>
@@ -566,9 +565,9 @@ export function TaskActivity({ project, task, memberId, pending, update, header,
               form={{ events: request && data ? revisionSources(data.events, request) : [], owners, head: lastMaterial?.id ?? '' }}
               draft={changeDraft} setDraft={setChangeDraft}
               showIssues={showIssues} reply={reply} onDecision={decideReview} retry={() => void refresh()} />
-              : <h3>{work.review_status === 'approved' ? '검토 승인됨' : '수정과 검토'}</h3>}
+              : <h3>{work.review_status === 'approved' ? '검토 완료' : '수정과 검토'}</h3>}
           </div>
-          {reviewerDeparted && <p className="st-info" role="status">현재 검토자가 팀에 없어요. 담당자나 작성자가 다른 팀원에게 확인을 부탁할 수 있어요.</p>}
+          {reviewerDeparted && <p className="st-info" role="status">현재 검토자가 팀에 없어요. 담당자나 작성자가 다른 팀원에게 검토를 부탁할 수 있어요.</p>}
           {changes && data && <p className="st-info">{previousChange ? <>{memberLabel(project, previousChange.actor_id)}님이 수정을 요청했어요.
             {previousChange.body && <SmartText text={previousChange.body} />}</> : '새 결과 또는 변경 사항을 다시 검토받아야 해요.'}</p>}
           {data && <div className="tp-issue-list" id={id('issues')} tabIndex={-1}>
@@ -592,6 +591,7 @@ export function TaskActivity({ project, task, memberId, pending, update, header,
             <textarea id={id('comment')} maxLength={4000} ref={comment} rows={2} disabled={pending || saving} value={drafts.comment.body}
               aria-label="댓글 내용" onChange={e => draftStore.edit(draftKey, 'comment', { body: e.target.value })}
               placeholder="댓글을 남겨도 검토 상태는 바뀌지 않아요." />
+            <small className="st-count">{drafts.comment.body.length}/4000자</small>
             {alert('comment')}
             {operation?.kind === 'comment' && <small role="status">이전 댓글을 보내는 중이에요.</small>}
             <button className="st-primary" disabled={blocked || !drafts.comment.body.trim()} type="submit">댓글 남기기</button>

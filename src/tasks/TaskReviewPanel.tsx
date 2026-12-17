@@ -53,12 +53,12 @@ export function TaskReviewPanel({ projectId, taskId, snapshot, phase, decide, bl
   }
   return <section className="tp-review" data-decide={decide} aria-label="현재 검토 요청">
     <div className="tp-review-heading">
-      <h3>{decide ? '내가 확인할 결과' : '확인 중인 결과'}</h3>
+      <h3>{decide ? '내가 검토할 결과' : '검토 중인 결과'}</h3>
       {request?.version != null && <small>결과 v{request.version}</small>}
     </div>
-    {request && <div className="tp-role">{decide ? `${requester}님이 확인을 부탁했어요.` : collaborator
-      ? `${reviewer}님이 확인 중이에요. 검토가 끝나면 결과를 바꿀 수 있어요.`
-      : `${requester}님이 요청하고 ${reviewer}님이 확인 중이에요.`}
+    {request && <div className="tp-role">{decide ? `${requester}님이 검토를 부탁했어요.` : collaborator
+      ? `${reviewer}님이 검토 중이에요. 검토가 끝나면 결과를 바꿀 수 있어요.`
+      : `${requester}님이 요청하고 ${reviewer}님이 검토 중이에요.`}
       {!decide && !collaborator && <button type="button" onClick={reply}>의견 남기기</button>}
     </div>}
     {request?.attachment_id && <p className="tp-review-target"><strong>{request.filename || '검토 첨부파일'}</strong>
@@ -80,15 +80,15 @@ export function TaskReviewPanel({ projectId, taskId, snapshot, phase, decide, bl
           return true
         }} />
     </div> : <div className="st-decide tp-review-actions" role="group" aria-label="검토 결정">
-      {remaining == null ? <small role="status" className="tp-blocker">필수 수정 확인 전에는 승인할 수 없어요.</small> : remaining > 0 &&
-        <button type="button" className="tp-blocker" onClick={showIssues}>고칠 곳 {remaining}개 남음 · 확인하기</button>}
+      {remaining == null ? <small role="status" className="tp-blocker">필수 수정 요청을 확인하기 전에는 승인할 수 없어요.</small> : remaining > 0 &&
+        <button type="button" className="tp-blocker" onClick={showIssues}>수정 요청 {remaining}개 남음 · 확인하기</button>}
       <button type="button" ref={changesButton} disabled={unavailable} onClick={() => openChanges()}>{draft ? '수정 요청 초안 열기' : '수정 요청하기'}</button>
       <button type="button" className="st-primary" disabled={unavailable || !approvalReady} onClick={() => {
         if (request && approvalReady && !unavailable) void onDecision('approve', request.id, '')
       }}>{source.attachment ? '이 파일 승인' : '이 결과 승인'}</button>
     </div>)}
     <div className="tp-review-source" aria-busy={phase === 'loading'}>
-      {phase === 'loading' && <p role="status">최종본 확인 중…</p>}
+      {phase === 'loading' && <p role="status">최종본을 불러오는 중이에요…</p>}
       {(phase === 'failed' || (phase === 'ready' && (!request || !source.available))) && <p role="alert">
         {phase === 'failed' ? '최신 검토 요청을 불러오지 못했어요.' : '현재 요청에 연결된 결과를 찾을 수 없어요.'}
         {' '}<button type="button" onClick={retry}>다시 불러오기</button>

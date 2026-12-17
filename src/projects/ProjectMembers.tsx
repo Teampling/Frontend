@@ -28,6 +28,7 @@ export function ProjectMembers({ project, photo, refreshAfterMemberRemoval, remo
       {isLeader && !open && <a className="team-cta" href={inviteUrl}><Icon name="addperson" />팀원 초대</a>}
     </Heading>
     {isLeader && <TeamInvites key={project.id} project={project} open={open} />}
+    {!isLeader && <p className="muted">팀원 초대는 팀장{members.find(item => item.id === project.leader_id) ? ` ${members.find(item => item.id === project.leader_id)!.username}님` : ''}만 보낼 수 있어요.</p>}
     {!members.length && <Empty>표시할 팀원이 없어요.</Empty>}
     {action.error && <p className="status-feedback is-error" role="alert">{action.error}</p>}
     <ul>{members.map(item => <li className="team-line team-person" key={item.id}>
@@ -36,7 +37,7 @@ export function ProjectMembers({ project, photo, refreshAfterMemberRemoval, remo
         <small>{item.id === project.leader_id ? '팀장' : '팀원'}{item.id === member?.id && ' · 나'}</small>
       </div>
       <div className="team-tools">
-        <a href={projectUrl(project, 'work/member-' + item.id)}><Icon name="task" size={16} />담당 업무</a>
+        <a href={projectUrl(project, 'work/member-' + item.id)}><Icon name="task" size={16} />담당 할 일</a>
         {item.id !== member?.id && <button aria-label={item.username + '님과 대화'} disabled={action.pending} onClick={() => {
           const from = location.hash
           void action.run(async () => {
@@ -63,9 +64,9 @@ export function ProjectMembers({ project, photo, refreshAfterMemberRemoval, remo
         </details>}
       </div>
     </li>)}</ul>
-    {isLeader && members.length === 1 && <p>팀장만 남아 있어요. 프로젝트를 삭제하려면 <a href={projectUrl(project, 'settings')}>설정에서 삭제 전 확인</a>을 선택하세요.</p>}
+    {isLeader && members.length === 1 && <p>팀장만 남아 있어요. 프로젝트를 삭제하려면 <a href={projectUrl(project, 'settings')}>설정에서 삭제 전 확인</a>을 선택해 주세요.</p>}
     {canLeave && <button type="button" disabled={action.pending} onClick={() => {
-      if (!window.confirm('나만 이 프로젝트에서 나갑니다. 팀과 자료는 그대로 남고, 다시 참여하려면 초대가 필요해요. 나갈까요?')) return
+      if (!window.confirm('나만 이 프로젝트에서 나가요. 팀과 자료는 그대로 남고, 다시 참여하려면 초대가 필요해요. 나갈까요?')) return
       void action.run(() => exitProject(project.id, leaveProject, removeProjectFromList))
     }}>프로젝트 나가기</button>}
   </section>

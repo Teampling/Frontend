@@ -34,7 +34,8 @@ export function TaskSubmissionSummary({ project, workId, filename, hasFile, read
     {failed ? <><p className="tp-muted">제출 조건을 불러오지 못했어요.</p><button type="button" onClick={() => setAttempt(n => n + 1)}>다시 확인</button></>
       : !status ? <p className="tp-muted">제출 조건 확인 중…</p>
         : !status.plan ? <p className="tp-muted">등록된 제출 조건이 없어요.</p>
-          : attached.length ? <ul>{attached.map(item => <li key={item.id}>{item.label} · {checks.get(item.id) === null ? '통과' : '확인 필요'}</li>)}</ul>
+          : attached.length ? <><p className="tp-muted">연결된 조건 {attached.filter(item => checks.get(item.id) === null).length}/{attached.length}개 통과</p>
+            <ul>{attached.map(item => <li key={item.id}>{item.label} · {checks.get(item.id) === null ? '통과' : '확인 필요'}</li>)}</ul></>
             : <p className="tp-muted">이 할 일에 연결된 조건은 없어요.</p>}
     <a href={projectUrl(project, 'submission')}>제출 점검 열기 →</a>
   </section>

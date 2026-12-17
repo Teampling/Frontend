@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { localId } from '../data'
+import { formatKoreanDate } from '../tasks/taskDates'
 import type { Candidate, Condition, Plan, Status } from './api'
 import { fileSizeSummary, formats, newCondition, planIssues, propose, sizeInBytes, sizeInput, sizeUnits, submissionConditionLimit,
   type ConditionFields, type Kind, type SizeUnit } from './rules'
@@ -8,13 +9,13 @@ export const kinds: Record<Kind, string> = {
   file: '팀 · 파일 검사', link: '팀 · 링크 접근 확인', team: '팀 · 직접 확인', individual: '개인 · 각자 확인',
 }
 export const issueLabels: Record<string, string> = {
-  missing: '연결된 작업 결과가 없습니다.',
-  superseded: '연결한 작업 결과가 최신 버전이 아닙니다.',
-  review: '선택한 결과에 대한 최신 작업 검토 승인이 필요합니다.',
-  format: '첨부파일 형식이 조건과 일치하지 않습니다.',
-  filename: '첨부파일 이름이 조건과 일치하지 않습니다.',
-  size: '첨부파일이 설정한 용량 제한을 넘었습니다.',
-  link: '열 수 있는 HTTP 또는 HTTPS 링크가 필요합니다.',
+  missing: '연결된 작업 결과가 없어요.',
+  superseded: '연결한 작업 결과가 최신 버전이 아니에요.',
+  review: '선택한 결과의 최신 검토 완료가 필요해요.',
+  format: '첨부파일 형식이 조건과 일치하지 않아요.',
+  filename: '첨부파일 이름이 조건과 일치하지 않아요.',
+  size: '첨부파일이 설정한 용량 제한을 넘었어요.',
+  link: '열 수 있는 HTTP 또는 HTTPS 링크가 필요해요.',
 }
 
 const addId = (fields: ConditionFields): Condition => ({ ...fields, id: localId(), work_id: null, event_id: null })
@@ -39,11 +40,14 @@ function ConditionEditor({ condition, candidates, number, source, focusResult, o
     <legend>항목 {number}</legend>
     <div className="submission-grid">
       <label>낼 것 또는 확인할 일
-        <input required maxLength={200} value={condition.label}
+        <input required maxLength={200} value={condition.label} data-condition-label={condition.id}
           onChange={event => onChange({ ...condition, label: event.target.value })} />
+        <small className="submission-count">{condition.label.length}/200자</small>
       </label>
       <label>확인 방법
         <select value={condition.kind} onChange={event => {
+          const clears = condition.event_id || condition.filename || condition.format || condition.max_bytes !== null
+          if (clears && !window.confirm('확인 방법을 바꾸면 연결한 결과와 파일 규격이 지워져요. 바꿀까요?')) return
           setLimit(sizeInput(null, source))
           onChange({ ...condition, ...newCondition(event.target.value as Kind, condition.label), work_id: null, event_id: null })
         }}>
@@ -64,7 +68,7 @@ function ConditionEditor({ condition, candidates, number, source, focusResult, o
         </select>
       </label>
       {selected?.issue && <p className="submission-muted">{issueLabels[selected.issue]}</p>}
-      {!choices.length && <p className="submission-muted">아직 연결할 결과가 없습니다. 조건을 먼저 저장할 수 있습니다.</p>}
+      {!choices.length && <p className="submission-muted">아직 연결할 결과가 없어요. 조건을 먼저 저장할 수 있어요.</p>}
     </details>}
     {condition.kind === 'file' && <details className="submission-extra">
       <summary>파일 규격 (선택){condition.format && ` · ${condition.format.toUpperCase()}`}{condition.max_bytes !== null && !badLimit && ` · ${limit.amount.trim()} ${limit.unit} ${limit.strict ? '미만' : '이하'}`}</summary>
@@ -77,8 +81,9 @@ function ConditionEditor({ condition, candidates, number, source, focusResult, o
           </select>
         </label>
         <label>정확한 파일 이름
-          <input placeholder="예: 3조_최종.pdf" maxLength={180} value={condition.filename ?? ''}
+          <input placeholder="예: 3조_최종.pdf" maxLength={180} value={condition.filename ?? ''} data-condition-filename={condition.id}
             onChange={event => onChange({ ...condition, filename: event.target.value || null })} />
+          <small className="submission-count">{(condition.filename ?? '').length}/180자</small>
         </label>
       </div>
       <div className="submission-size">
@@ -99,7 +104,7 @@ function ConditionEditor({ condition, candidates, number, source, focusResult, o
         </label>
       </div>
       <p className={badLimit ? 'submission-error' : 'submission-muted'} id={`submission-size-${condition.id}`}>
-        {badLimit ? '검사할 수 있는 용량을 입력하세요 (1바이트~10 MiB).' : '수업 안내에 나온 단위를 선택하세요. 1 MB는 1,000,000바이트, 1 MiB는 1,048,576바이트입니다.'}
+        {badLimit ? '검사할 수 있는 용량을 입력해 주세요 (최대 10 MiB).' : '과제 안내에 적힌 단위 그대로 선택해 주세요.'}
       </p>
     </details>}
     <button type="button" className="submission-secondary" onClick={onRemove}>항목 삭제</button>
@@ -107,14 +112,19 @@ function ConditionEditor({ condition, candidates, number, source, focusResult, o
 }
 
 const steps = ['원문 확인', '낼 것과 담당', '마지막 점검'] as const
-export function PlanEditor({ status, plan, setPlan, name, save, cancel, busy, stale, saveBlocked, focusCondition }: {
+type StepIssue = { text: string; step: number; selector: string }
+
+export function PlanEditor({ status, plan, setPlan, name, save, cancel, busy, stale, saveBlocked, focusCondition, draftNote, discardDraft }: {
   status: Status; plan: Plan; setPlan: (plan: Plan) => void; name: (member: string) => string
   save: (event: FormEvent) => void; cancel: () => void; busy: boolean; stale: boolean; saveBlocked: boolean
-  focusCondition: string | null
+  focusCondition: string | null; draftNote?: string; discardDraft?: () => void
 }) {
   const [step, setStep] = useState(focusCondition ? 1 : 0)
   const [draft, setDraft] = useState<{ result: ReturnType<typeof propose>; excluded: Set<string>; applied: Set<string> } | null>(null)
   const [suggestion, setSuggestion] = useState('')
+  const [stepIssues, setStepIssues] = useState<StepIssue[]>([])
+  const [removed, setRemoved] = useState<{ condition: Condition; index: number }>()
+  const [pendingFocus, setPendingFocus] = useState<string>()
   const form = useRef<HTMLFormElement>(null)
   const stepHeading = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
@@ -124,17 +134,63 @@ export function PlanEditor({ status, plan, setPlan, name, save, cancel, busy, st
     row.focus()
   }, [focusCondition])
   const go = (next: number) => {
+    setStepIssues([])
     setStep(next)
     requestAnimationFrame(() => stepHeading.current?.focus())
   }
-  const update = (changes: Partial<Plan>) => setPlan({ ...plan, ...changes, source_verified: false })
+  const update = (changes: Partial<Plan>) => {
+    setStepIssues([])
+    setPlan({ ...plan, ...changes, source_verified: false })
+  }
+  // Map each validation message to the field that fixes it, so an error
+  // click lands on the input instead of leaving the user to hunt for it.
+  function issueTarget(text: string): StepIssue {
+    const item = /^항목 (\d+):/.exec(text)
+    if (item) {
+      const condition = plan.conditions[Number(item[1]) - 1]
+      const selector = text.includes('파일 이름') || text.includes('파일명') || text.includes('확장자')
+        ? `[data-condition-filename="${condition?.id}"]` : `[data-condition-label="${condition?.id}"]`
+      return { text, step: 1, selector }
+    }
+    if (text.includes('원문')) return { text, step: 0, selector: '#submission-source' }
+    if (text.includes('마감')) return { text, step: 1, selector: '#submission-deadline' }
+    if (text.includes('제출처')) return { text, step: 1, selector: '#submission-destination' }
+    if (text.includes('담당자')) return { text, step: 1, selector: '#submission-owner' }
+    return { text, step: 1, selector: '#submission-add-condition' }
+  }
+  function validateStep(current: number): StepIssue[] {
+    const all = planIssues(plan, status.members).map(issueTarget)
+    return current === 0 ? all.filter(issue => issue.step === 0) : all.filter(issue => issue.step === 1)
+  }
+  function next() {
+    const found = validateStep(step)
+    if (found.length) {
+      setStepIssues(found)
+      setPendingFocus(found[0].selector)
+      return
+    }
+    go(step + 1)
+  }
+  function jumpTo(issue: StepIssue) {
+    setStep(issue.step)
+    setPendingFocus(issue.selector)
+  }
+  useEffect(() => {
+    if (!pendingFocus) return
+    const target = form.current?.querySelector<HTMLElement>(pendingFocus)
+    if (target) {
+      target.focus({ preventScroll: true })
+      target.scrollIntoView({ block: 'center', inline: 'nearest' })
+      setPendingFocus(undefined)
+    }
+  }, [pendingFocus, step])
   const replaceCondition = (updated: Condition) => update({
     conditions: plan.conditions.map(condition => condition.id === updated.id ? updated : condition),
   })
-  const issues = step === 2 ? planIssues(plan, status.members) : []
+  const issues = step === 2 ? planIssues(plan, status.members).map(issueTarget) : []
   const result = draft?.result
   const choices = result ? [
-    ...(result.deadline ? [{ key: 'deadline', text: `과제 마감: ${result.deadline.replace('T', ' ')} (한국 시간)`, source: result.deadlineSource, exists: Boolean(plan.deadline) }] : []),
+    ...(result.deadline ? [{ key: 'deadline', text: `과제 마감: ${formatKoreanDate(result.deadline, { time: true })} (한국 시간)`, source: result.deadlineSource, exists: Boolean(plan.deadline) }] : []),
     ...(result.destination ? [{ key: 'destination', text: `제출처: ${result.destination}`, source: result.destinationSource, exists: Boolean(plan.destination.trim()) }] : []),
     ...result.conditions.map((condition, index) => ({ key: `${index}`,
       text: `${condition.label} · ${kinds[condition.kind]}${condition.max_bytes ? ` · ${fileSizeSummary(null, condition.max_bytes, plan.source)}` : ''}`,
@@ -150,25 +206,34 @@ export function PlanEditor({ status, plan, setPlan, name, save, cancel, busy, st
   }}>
     <div className="submission-header">
       <h2>제출 조건 설정</h2>
-      <button type="button" className="submission-secondary" disabled={busy} onClick={cancel}>편집 닫기</button>
+      <div className="submission-actions">
+        {discardDraft && <button type="button" className="submission-secondary" disabled={busy} onClick={() => {
+          if (window.confirm('작성 중인 초안을 버릴까요? 저장된 조건은 그대로예요.')) discardDraft()
+        }}>초안 버리기</button>}
+        <button type="button" className="submission-secondary" disabled={busy} onClick={cancel}>편집 닫기</button>
+      </div>
     </div>
+    {draftNote && <p className="submission-muted" role="status">{draftNote}</p>}
     <ol className="submission-steps" aria-label="제출 조건 설정 단계">{steps.map((label, index) =>
-      <li key={label} aria-current={step === index ? 'step' : undefined}>{label}</li>)}</ol>
+      <li key={label} aria-current={step === index ? 'step' : undefined}>{index < step
+        ? <button type="button" className="submission-step-link" onClick={() => go(index)}>{label}</button> : label}</li>)}</ol>
     <h3 tabIndex={-1} ref={stepHeading}>{step + 1}. {steps[step]}</h3>
-    {stale && <p role="alert">저장된 조건이 변경되었습니다. 편집을 닫고 최신 조건에서 다시 시작하세요.</p>}
+    {stale && <p role="alert">저장된 조건이 바뀌었어요. 편집을 닫고 최신 조건에서 다시 시작해 주세요.</p>}
     <fieldset className="submission-fields" disabled={busy}>
       <legend className="submission-sr">제출 조건과 담당자</legend>
       <div className="submission-step" hidden={step !== 0}>
-        <label>과제 안내 원문
-          <textarea required rows={4} maxLength={20000} value={plan.source}
+        <label>과제 안내 원문 (필수)
+          <textarea id="submission-source" required rows={4} maxLength={20000} value={plan.source}
+            aria-invalid={stepIssues.some(issue => issue.selector === '#submission-source') || undefined}
             onChange={event => { setDraft(null); setSuggestion(''); update({ source: event.target.value }) }} />
+          <small className="submission-count">{plan.source.length}/20000자</small>
         </label>
-        <p className="submission-muted">원문을 붙여 넣으면 초안을 제안합니다. 제안을 쓰지 않고 다음 단계에서 직접 입력해도 됩니다.</p>
+        <p className="submission-muted">원문은 꼭 필요해요. 붙여 넣으면 조건 초안을 제안해요. 제안을 쓰지 않아도 다음 단계에서 조건을 직접 입력할 수 있어요.</p>
         <div className="submission-actions">
           <button className="submission-secondary" type="button" disabled={!plan.source.trim()}
             onClick={() => {
               setDraft({ result: propose(plan.source), excluded: new Set(), applied: draft?.applied ?? new Set() })
-              setSuggestion('제안할 내용을 찾았습니다. 원문과 비교하고 옮길 항목만 선택하세요.')
+              setSuggestion('제안할 내용을 찾았어요. 원문과 비교하고 옮길 항목만 선택해 주세요.')
             }}>원문에서 조건 제안</button>
         </div>
         {suggestion && <p role="status">{suggestion}</p>}
@@ -202,19 +267,20 @@ export function PlanEditor({ status, plan, setPlan, name, save, cancel, busy, st
             })
             const moved = [...indices, ...['deadline', 'destination'].filter(key => keys.has(key))]
             setDraft({ ...draft, applied: new Set([...draft.applied, ...moved]) })
-            setSuggestion(`${moved.length}개 제안을 초안에 옮겼습니다. 다음 단계에서 수정할 수 있습니다.${indices.length < [...keys].filter(key => /^\d+$/.test(key)).length ? ' 최대 30개까지 추가할 수 있습니다.' : ''}`)
+            setSuggestion(`${moved.length}개 제안을 초안에 옮겼어요. 다음 단계에서 수정할 수 있어요.${indices.length < [...keys].filter(key => /^\d+$/.test(key)).length ? ' 최대 30개까지 추가할 수 있어요.' : ''}`)
           }}>제안한 항목 추가</button>
         </div>}
       </div>
       <div className="submission-step" hidden={step !== 1}>
         <div className="submission-grid">
           <label>과제 마감 (한국 시간)
-            <input required type="datetime-local" value={plan.deadline}
+            <input id="submission-deadline" required type="datetime-local" value={plan.deadline}
               onChange={event => update({ deadline: event.target.value })} />
           </label>
           <label>제출처
             <input id="submission-destination" required maxLength={500} placeholder="예: LMS 과제함" value={plan.destination}
               onChange={event => update({ destination: event.target.value })} />
+            <small className="submission-count">{plan.destination.length}/500자</small>
           </label>
           <label>제출 담당자
             <select id="submission-owner" required value={plan.submitter_id} onChange={event => update({
@@ -238,15 +304,25 @@ export function PlanEditor({ status, plan, setPlan, name, save, cancel, busy, st
         </details>
         {plan.conditions.map((condition, index) => <ConditionEditor key={condition.id}
           condition={condition} candidates={status.candidates} number={index + 1} source={plan.source} focusResult={focusCondition === condition.id}
-          onChange={replaceCondition} onRemove={() => update({ conditions: plan.conditions.filter(item => item.id !== condition.id) })} />)}
+          onChange={replaceCondition} onRemove={() => {
+            setRemoved({ condition, index })
+            update({ conditions: plan.conditions.filter(item => item.id !== condition.id) })
+          }} />)}
+        {removed && <p role="status">항목 {removed.index + 1} ‘{removed.condition.label || '이름 없는 항목'}’을 삭제했어요.{' '}
+          <button type="button" className="submission-secondary" onClick={() => {
+            const conditions = [...plan.conditions]
+            conditions.splice(Math.min(removed.index, conditions.length), 0, removed.condition)
+            setRemoved(undefined)
+            update({ conditions })
+          }}>되돌리기</button></p>}
         <div className="submission-actions">
-          <button type="button" className="submission-secondary" disabled={!canAdd}
+          <button type="button" id="submission-add-condition" className="submission-secondary" disabled={!canAdd}
             onClick={() => update({ conditions: [...plan.conditions, addId(newCondition('team'))] })}>직접 항목 추가</button>
-          {!canAdd && <p className="submission-muted">항목은 최대 30개까지 추가할 수 있습니다.</p>}
+          {!canAdd && <p className="submission-muted">항목은 최대 30개까지 추가할 수 있어요.</p>}
         </div>
       </div>
       {step === 2 && <div className="submission-step">
-        <p><strong>{plan.deadline.replace('T', ' ') || '마감 미입력'}</strong> (한국 시간) · {plan.destination.trim() || '제출처 미입력'} · {plan.submitter_id ? name(plan.submitter_id) : '담당자 미선택'}{plan.backup_id && ` · 예비 ${name(plan.backup_id)}`}</p>
+        <p><strong>{plan.deadline ? formatKoreanDate(plan.deadline, { time: true }) : '마감 미입력'}</strong> (한국 시간) · {plan.destination.trim() || '제출처 미입력'} · {plan.submitter_id ? name(plan.submitter_id) : '담당자 미선택'}{plan.backup_id && ` · 예비 ${name(plan.backup_id)}`}</p>
         {plan.conditions.length > 0 && <ul>{plan.conditions.map(item => {
           const candidate = status.candidates.find(candidate => candidate.work_id === item.work_id && candidate.event_id === item.event_id)
           const details = [item.format?.toUpperCase(), item.filename && item.filename !== item.label && `이름 ${item.filename}`,
@@ -255,20 +331,28 @@ export function PlanEditor({ status, plan, setPlan, name, save, cancel, busy, st
           return <li key={item.id}>{[item.label || '이름 없는 항목', kinds[item.kind], ...details].filter(Boolean).join(' · ')}</li>
         })}</ul>}
         {plan.source.trim() && <details><summary>과제 안내 원문과 대조</summary><p className="submission-source">{plan.source}</p></details>}
-        {issues.length > 0 && <div className="submission-error" role="status">
-          <p>이전 단계에서 아래 내용을 확인한 뒤 저장하세요.</p>
-          <ul>{issues.map((issue, index) => <li key={index}>{issue}</li>)}</ul>
+        {issues.length > 0 && <div className="submission-error" role="alert">
+          <p>아래 내용을 고친 뒤 저장해 주세요. 누르면 해당 입력으로 이동해요.</p>
+          <ul>{issues.map((issue, index) => <li key={index}>
+            <button type="button" className="submission-issue-link" onClick={() => jumpTo(issue)}>{issue.text}</button>
+          </li>)}</ul>
         </div>}
         <label className="submission-checkbox">
           <input type="checkbox" checked={plan.source_verified} disabled={issues.length > 0}
             onChange={event => setPlan({ ...plan, source_verified: event.target.checked })} />
-          과제 원문과 마감, 제출처, 낼 것과 담당자를 대조했습니다.
+          과제 원문과 마감, 제출처, 낼 것과 담당자를 대조했어요.
         </label>
-        {saveBlocked && !busy && <p className="submission-muted">최신 제출 상태를 불러온 뒤 저장할 수 있습니다.</p>}
+        {saveBlocked && !busy && <p className="submission-muted">최신 제출 상태를 불러온 뒤 저장할 수 있어요.</p>}
+      </div>}
+      {stepIssues.length > 0 && <div className="submission-error" role="alert">
+        <p>다음 단계로 가기 전에 아래 내용을 확인해 주세요.</p>
+        <ul>{stepIssues.map((issue, index) => <li key={index}>
+          <button type="button" className="submission-issue-link" onClick={() => jumpTo(issue)}>{issue.text}</button>
+        </li>)}</ul>
       </div>}
       <div className="submission-actions">
         {step > 0 && <button type="button" className="submission-secondary" onClick={() => go(step - 1)}>이전</button>}
-        {step < 2 && <button type="button" onClick={() => go(step + 1)}>다음: {steps[step + 1]}</button>}
+        {step < 2 && <button type="button" onClick={next}>다음: {steps[step + 1]}</button>}
         {step === 2 && <button type="submit" disabled={saveBlocked || stale || issues.length > 0 || !plan.source_verified}>조건 저장</button>}
       </div>
     </fieldset>

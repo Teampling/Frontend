@@ -6,18 +6,19 @@ import { Icon } from '../shared/ui/Icon'
 import { assigneeNames, canMove, laneOf, memberLabel, statusLabel, taskLinkId, taskStatusLabel, taskUrl, type TaskEntry } from './model'
 import { TaskThumbnail } from './TaskThumbnail'
 import { reviewLabel, taskLabel } from './taskReview'
-import { taskDeadline, timedEnd, teamTime } from './taskDates'
+import { formatKoreanDate, taskDeadline, timedEnd } from './taskDates'
 
 export function TaskDue({ task, full = false }: { task: Task; full?: boolean }) {
-  if (!task.due) return <span>기한 없음</span>
+  if (!task.due) return <span>마감일 없음</span>
   const info = taskDeadline(task)
   const end = timedEnd(task)
-  const time = end ? teamTime(end) : ''
-  return <time dateTime={end || task.due} title={`${task.due} ${time || '종일'} (서울)`} data-deadline={info?.kind}>
-    {full ? task.due : info?.label ?? task.due.slice(5).replace('-', '.')}
-    {time && ` · ${time}${full ? ' (서울)' : ''}`}
-    {full && !time && task.all_day && ' · 종일 (서울)'}
-    {full && info && ` · ${info.label}`}
+  const date = formatKoreanDate(end || task.due, { time: Boolean(end) })
+  const urgent = info && (info.kind !== 'upcoming' || info.days <= 1)
+  return <time dateTime={end || task.due} data-deadline={info?.kind}>
+    {date}
+    {full && !end && task.all_day && ' · 종일'}
+    {full && ' (한국 시간)'}
+    {info && (full || urgent) && ` · ${info.label}`}
   </time>
 }
 
@@ -25,7 +26,6 @@ export function StatusPicker({ task, memberId, pending, onChange, compact, stage
   task: Task; memberId?: string; pending: boolean; onChange: (status: Status) => void; compact?: boolean; stage?: boolean
 }) {
   return <span className={compact ? 'st-move' : 'st-state'}>
-    {compact && <Icon name="more" size={19} />}
     <select disabled={pending} aria-label={task.title + (stage ? ' 진행 단계' : ' 상태')} value={task.status} onChange={e => onChange(e.target.value as Status)}>
       {statuses.filter(state => state === task.status || canMove(task, memberId, state)).map(state => <option key={state} value={state}>{statusLabel(state)}{state !== task.status && (state === '완료' ? '로 이동' : '으로 이동')}</option>)}
     </select>
@@ -46,7 +46,7 @@ export function TaskCard({ entry, view, personal, memberId, pending, onTaskLink,
   const requested = task.review_status === 'requested'
   const changes = task.status !== '완료' && task.review_status === 'changes'
   const inReview = requested || changes
-  const action = requested ? memberId && task.reviewer_id === memberId ? '확인하러 가기' : '확인 요청 보기' : changes ? '수정 요청 보기' : ''
+  const action = requested ? memberId && task.reviewer_id === memberId ? '검토하러 가기' : '검토 요청 보기' : changes ? '수정 요청 보기' : ''
   const title = <a draggable={false} id={taskLinkId(project, task)} href={link} onClick={onTaskLink}
     aria-current={globalThis.location?.hash === link ? 'page' : undefined}>{task.title}
     {action && <span className="st-review-cta">{action}</span>}
@@ -55,12 +55,14 @@ export function TaskCard({ entry, view, personal, memberId, pending, onTaskLink,
     ? <StatusPicker task={task} memberId={memberId} pending={pending} onChange={onMove} compact={view === 'board'} stage={inReview} />
     : <span>{taskStatusLabel(task)}</span>
   const reviewSummary = inReview && <small className="st-review-next" data-review={task.review_status}>
-    {requested ? '승인 후에만 완료할 수 있어요.' : '수정한 뒤 다시 확인을 요청해야 해요.'}
-    {requested && movable && ' 진행 단계를 바꿔도 확인 요청은 유지돼요.'}
+    {requested ? '승인 후에만 완료할 수 있어요.' : '수정한 뒤 다시 검토를 요청해야 해요.'}
+    {requested && movable && ' 진행 단계를 바꿔도 검토 요청은 유지돼요.'}
   </small>
   const people = <span className="st-assignees" title={names}>
     {ids.slice(0, 3).map(id => <Avatar key={id} name={memberLabel(project, id)} src={project.member_records?.find(m => m.id === id)?.profile_url} />)}
-    <span>{ids.length ? names : task.assignee || '담당 지정 필요'}</span>
+    {ids.length > 3 && <span className="avatar st-more-people" aria-hidden="true">+{ids.length - 3}</span>}
+    <span>{ids.length > 1 ? `${memberLabel(project, ids[0])} 외 ${ids.length - 1}명`
+      : ids.length ? names : task.assignee || '담당 지정 필요'}</span>
   </span>
   const review = task.review_status === 'approved' ? reviewLabel(task) : undefined
   const label = taskLabel(task, '할 일')

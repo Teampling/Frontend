@@ -1,9 +1,6 @@
-export class ApiError extends Error {
-  constructor(message: string, readonly status: number, readonly code?: string) {
-    super(message)
-    this.name = 'ApiError'
-  }
-}
+import { ApiError, apiErrorFromResponse, codeMessages } from './errorMessage'
+
+export { ApiError, apiErrorFromResponse, apiErrorMessage, friendlyApiErrorMessage, polishKoreanMessage, safeKoreanMessage } from './errorMessage'
 
 export type SessionTokens = { access_token: string; refresh_token: string }
 const sessionKey = 'teampling-api-session'
@@ -61,22 +58,15 @@ async function send(path: string, init?: RequestInit, token?: string) {
     return await fetch('/api' + path, { ...init, headers })
   } catch (error) {
     if (init?.signal?.aborted) throw error
-    throw new ApiError('서버에 연결하지 못했습니다. 연결 상태를 확인하고 다시 시도하세요.', 0, 'NETWORK_ERROR')
+    throw new ApiError(codeMessages.NETWORK_ERROR, 0, 'NETWORK_ERROR')
   }
 }
 
 async function decode<T>(response: Response): Promise<T> {
   const body = await response.json().catch(() => null)
-  if (!response.ok) {
-    const detail = Array.isArray(body?.detail)
-      ? body.detail.find((entry: { msg?: unknown }) => typeof entry?.msg === 'string')?.msg : body?.detail
-    throw new ApiError(
-      typeof body?.message === 'string' ? body.message : typeof detail === 'string' ? detail : `요청에 실패했습니다. (${response.status})`,
-      response.status, typeof body?.code === 'string' ? body.code : undefined,
-    )
-  }
+  if (!response.ok) throw apiErrorFromResponse(response.status, body)
   if (response.status === 204) return undefined as T
-  if (body === null) throw new ApiError('서버 응답을 읽을 수 없습니다.', response.status, 'INVALID_RESPONSE')
+  if (body === null) throw new ApiError(codeMessages.INVALID_RESPONSE, response.status, 'INVALID_RESPONSE')
   return (typeof body === 'object' && 'data' in body ? body.data : body) as T
 }
 
@@ -90,8 +80,8 @@ function refreshSession(previous: SessionTokens): Promise<SessionTokens> {
   const promise = (async () => {
     try {
       const next = await decode<unknown>(await send('/members/reissue', jsonRequest('POST', { refresh_token: previous.refresh_token })))
-      if (!isSession(next)) throw new ApiError('인증 응답을 읽을 수 없습니다.', 502)
-      if (session !== previous) throw new ApiError('세션이 변경되었습니다.', 401)
+      if (!isSession(next)) throw new ApiError('로그인 응답을 읽을 수 없어요. 다시 로그인해 주세요.', 502)
+      if (session !== previous) throw new ApiError('로그인 정보가 바뀌었어요. 다시 로그인해 주세요.', 401)
       applySession(next)
       return next
     } catch (error) {
@@ -111,11 +101,11 @@ async function authorizedResponse(path: string, init?: RequestInit) {
   let response = await send(path, init, previous?.access_token)
   if (response.status === 401 && previous && session && generation === sessionGeneration) {
     const renewed = session !== previous ? session : await refreshSession(previous)
-    if (generation !== sessionGeneration) throw new ApiError('세션이 변경되었습니다.', 401)
+    if (generation !== sessionGeneration) throw new ApiError('로그인 정보가 바뀌었어요. 다시 로그인해 주세요.', 401)
     response = await send(path, init, renewed.access_token)
     if (response.status === 401 && session === renewed) replaceSession(null)
   }
-  if (previous && generation !== sessionGeneration && response.status !== 401) throw new ApiError('세션이 변경되었습니다.', 401)
+  if (previous && generation !== sessionGeneration && response.status !== 401) throw new ApiError('로그인 정보가 바뀌었어요. 다시 로그인해 주세요.', 401)
   return response
 }
 
@@ -148,8 +138,4 @@ export function isProjectAccessDenied(error: unknown) {
 
 export function isAccessFailure(error: unknown) {
   return isProjectAccessDenied(error) || (error instanceof ApiError && error.status === 401)
-}
-
-export function apiErrorMessage(error: unknown) {
-  return error instanceof ApiError ? error.message : '요청을 처리하지 못했습니다. 다시 시도하세요.'
 }

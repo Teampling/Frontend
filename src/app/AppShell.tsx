@@ -11,12 +11,12 @@ import { useAuth } from './AuthProvider'
 import { PublicGuide } from './PublicGuide'
 import { WorkspaceProjects } from './workspaceProjects'
 
-export const navigation = [['home', '오늘', 'home'], ['projects', '프로젝트', 'grid'], ['tasks', '모든 할 일', 'task'], ['chat', '채팅', 'chat'], ['account', '내 정보', 'more']] as const
+export const navigation = [['home', '홈', 'home'], ['projects', '프로젝트', 'grid'], ['tasks', '내 할 일', 'task'], ['chat', '채팅', 'chat'], ['account', '내 정보', 'more']] as const
 
 export function groupProjectMatches(projects: Project[], recent: unknown, query: string) {
   const ids = Array.isArray(recent) ? recent : []
   const recentlyVisited = new Set(ids)
-  const ranked = rankProjects(projects.filter(project => searchMatches(query, project.name)), ids)
+  const ranked = rankProjects(projects.filter(project => searchMatches(query, project.name, project.description ?? '')), ids)
   const pinned: Project[] = []
   const visited: Project[] = []
   const other: Project[] = []
@@ -79,12 +79,12 @@ function Jump({ projects, route, memberId }: { projects: Project[]; route: strin
       event.preventDefault()
       event.currentTarget.close()
     }}>
-      <div className="jump-search"><input ref={input} type="search" aria-label="프로젝트 이름" placeholder="프로젝트 이름" value={query} onChange={e => setQuery(e.target.value)} />
+      <div className="jump-search"><input ref={input} type="search" aria-label="프로젝트명 또는 소개" placeholder="프로젝트명 또는 소개로 찾기" value={query} onChange={e => setQuery(e.target.value)} />
         <button type="button" onClick={() => dialog.current?.close()}>닫기</button></div>
       {groups.map(group => <section key={group.label} className="jump-group" aria-label={group.label}>
         <h2>{group.label}</h2>
         <ul>{group.projects.map(project => <li key={project.id}>
-          <a href={projectUrl(project, 'work')} onClick={() => dialog.current?.close()}>{project.name}</a>
+          <a href={projectUrl(project)} onClick={() => dialog.current?.close()}>{project.name}{project.description && <small> · {project.description}</small>}</a>
         </li>)}</ul>
       </section>)}
       {!groups.length && <p role="status">일치하는 프로젝트가 없어요.</p>}
@@ -100,7 +100,7 @@ export function AppShell({ projects, active, route, name, photo, children, onPro
   const main = useRef<HTMLElement>(null)
   const memberId = useAuth().member?.id ?? ''
   function links(mobile = false) {
-    return navigation.filter(([key]) => key !== 'account').map(([key, label, icon]) =>
+    return navigation.filter(([key]) => mobile || key !== 'account').map(([key, label, icon]) =>
       <a key={key} href={key === 'tasks' ? '#tasks/all' : '#' + key} className={active === key ? 'active' : ''} aria-current={active === key ? 'page' : undefined}>
         {mobile && <Icon name={icon} size={21} />}{label}
       </a>)
@@ -113,8 +113,8 @@ export function AppShell({ projects, active, route, name, photo, children, onPro
       <div className="topbar-actions">
         <Jump key={memberId} projects={projects} route={route} memberId={memberId} />
         <NotificationControl route={route} projects={projects} onProjectRemoved={onProjectRemoved} onReconcileProjects={onReconcileProjects} />
-        <a className="topbar-profile" href="#account" aria-label={name + ' 프로필'} title={name}>
-          <Avatar name={name} src={photo} />
+        <a className="topbar-profile" href="#account" aria-label={name + '님 내 정보'} aria-current={active === 'account' ? 'page' : undefined} title={name}>
+          <Avatar name={name} src={photo} /><span className="topbar-profile-name">내 정보</span>
         </a>
       </div>
     </header>

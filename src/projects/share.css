@@ -12,3 +12,5 @@
 .progress-share .share-compose textarea { display: block; box-sizing: border-box; min-width: 0; max-height: none; overflow: hidden; resize: none; font-size: 16px; }
 .share-compose p { margin: 4px 0; line-height: 1.6; }
 .share-compose aside { padding: 12px; background: #fff4eb; border-radius: 8px; }
+
+.share-compose #share-copy-reason { color: #913209; font-size: .88rem; }
