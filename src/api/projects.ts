@@ -5,12 +5,20 @@ import { teamDay } from '../tasks/taskDates'
 
 type ProjectDto = {
   next_due?: string | null
-  favorite?: boolean; banner?: string | null
+  favorite?: boolean; banner?: string | null; cover_id?: string | null
   id: string; leader_id: string; name: string; start_date: string; end_date: string; detail?: string | null
 }
 export type ProjectInput = { banner?: string | null; name: string; detail?: string; start_date?: string; end_date?: string }
 
 const pathFor = (id: string) => '/project/' + encodeURIComponent(id)
+export const coverPath = (id: string) => pathFor(id) + '/cover'
+
+export async function saveCover(id: string, file: File | null) {
+  if (file === null) return apiRequest(coverPath(id), { method: 'DELETE' })
+  const body = new FormData()
+  body.set('file', file)
+  return apiRequest(coverPath(id), { method: 'PUT', body })
+}
 
 function toProject(dto: ProjectDto): Project {
   return {

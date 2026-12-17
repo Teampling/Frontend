@@ -9,7 +9,7 @@ import { awaitingRequiredResponse, requiredRemaining, revisionSources, reviewEve
 import { projectMembers } from '../shared/project'
 import { observeVisibleRefresh } from '../submission/freshness'
 import { ActivityFeed, ChangeHistory, Checklist } from './ActivityFeed'
-import { memberLabel } from './model'
+import { contributor, memberLabel } from './model'
 import { attachmentAccept, attachmentHelp, publishAttachmentDraft, stageAttachment } from './taskAttachments'
 import { createActivityDraftStore, currentChange, expectedMaterial, orderedActivity, reviewSnapshot, reviewUrl, waitingForActiveReviewer, type ComposeKind, type ReviewTarget } from './taskReview'
 import { ReviewFile, TaskReviewPanel } from './TaskReviewPanel'
@@ -22,7 +22,7 @@ type DetailTask = Task & { start_at?: string }
 type Props = {
   project: Project; task: DetailTask; memberId: string; pending: boolean; children?: ReactNode
   header?: (current: DetailTask, waiting: boolean, titleId: string) => ReactNode
-  overview?: (current: DetailTask) => ReactNode
+  overview?: (current: DetailTask, blocked: boolean) => ReactNode
   stage?: (current: DetailTask, busy: boolean, refresh: () => Promise<void>, canComplete: boolean) => ReactNode
   complete?: (current: DetailTask, busy: boolean, refresh: () => Promise<void>) => Promise<boolean> | undefined
   dependencies?: (current: DetailTask) => ReactNode
@@ -39,10 +39,6 @@ subscribeSession(() => { if (!sessionTokens()) draftStore.clear() })
 function sameTarget(a: ReviewTarget | undefined, b: ReviewTarget | undefined) {
   return Boolean(a && b && a.headId === b.headId && a.material.result_event_id === b.material.result_event_id &&
     a.material.attachment_event_id === b.material.attachment_event_id)
-}
-
-function contributor(work: Pick<Work, 'author_id' | 'assignee_ids'>, memberId: string) {
-  return Boolean(memberId && (work.author_id === memberId || work.assignee_ids?.includes(memberId)))
 }
 
 export function currentResult(events: readonly WorkEvent[]) {
@@ -219,7 +215,7 @@ export function TaskActivity({ project, task, memberId, pending, update, header,
       stop()
     }
   }, [p, w, memberId])
-  useEffect(() => { refreshVisible() }, [task.review_status, task.attachment_count, task.comment_count, task.status, task.author_id])
+  useEffect(() => { refreshVisible() }, [task.review_status, task.attachment_count, task.comment_count, task.status, task.author_id, task.assignee_ids?.join()])
   useEffect(() => {
     const settled = hadSend.current && !operation
     hadSend.current = Boolean(operation)
@@ -533,7 +529,7 @@ export function TaskActivity({ project, task, memberId, pending, update, header,
           </button>)}
         </div>
         {panel('overview', <>
-          {overview?.(freshTask)}
+          {overview?.(freshTask, blocked)}
           {waiting && <p className="st-info">{memberLabel(project, work.reviewer_id ?? '')}님이 결과를 검토하고 있어요.</p>}
           {data && <section aria-label="변경 기록"><h3>변경 기록</h3>
             <ChangeHistory {...{ project, task, currentAttachment }} events={data.events} />
@@ -604,8 +600,8 @@ export function TaskActivity({ project, task, memberId, pending, update, header,
         {stage?.(freshTask, blocked, () => refresh(true), canComplete)}
         {data && <section aria-label="체크리스트">
           <h3>체크리스트 <small>{data.checklist.filter(item => item.done).length} / {data.checklist.length}</small></h3>
-          {alert('checklist')}
-          <Checklist {...{ project, task, blocked }} items={data.checklist} editable={submitWork} author={work.author_id === memberId}
+          <Checklist {...{ project, task, blocked }} items={data.checklist} editable={submitWork} key={submitWork ? 'editable' : 'readonly'}
+            error={writeErrors.checklist} clearError={() => writeError('checklist')}
             mutate={operation => perform('checklist', current => {
               requireEditable(current)
               if (JSON.stringify(current.activity.checklist) !== JSON.stringify(data.checklist)) {
@@ -613,7 +609,6 @@ export function TaskActivity({ project, task, memberId, pending, update, header,
               }
               return operation()
             })} />
-          {submitWork && work.author_id !== memberId && <p className="tp-muted">항목 추가와 삭제는 작성자만 할 수 있어요.</p>}
         </section>}
         <TaskSubmissionSummary project={project} workId={w} filename={latestUpload?.filename}
           hasFile={Boolean(latestUpload)} ready={Boolean(data)} showFile={() => reveal('material', id('publish'))} />

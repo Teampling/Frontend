@@ -221,9 +221,13 @@ test('empty review lane shows one message while other lanes retain their empty c
   assert.equal([...html.matchAll(/>할 일이 없어요\.</g)].length, 2)
 })
 
-test('project deadlines compare calendar days in Seoul, including a UTC midnight crossing', () => {
+test('project deadlines compare calendar days across Seoul midnight', t => {
+  const midnight = Date.parse('2026-12-17T15:00:00Z')
+  t.mock.timers.enable({ apis: ['Date'], now: midnight - 1 })
   const summary = { due: '2026-12-31', next_due: '2026-12-17T15:00:00Z' }
   assert.equal(module.exports.projectDeadlineLabel(summary), '할 일 마감 12월 18일 (금) · 내일 마감')
+  t.mock.timers.tick(1)
+  assert.equal(module.exports.projectDeadlineLabel(summary), '할 일 마감 12월 18일 (금) · 오늘 마감')
 })
 
 test('home and project cards both label the earliest task or project deadline as the next deadline', () => {
@@ -396,9 +400,43 @@ test('project reconciliation queues one fresh request when a burst overlaps an o
   assert.equal(requests.length, 2)
 })
 
-test('chat directory hides removed rooms while remaining rooms reload and after failure', async () => {
+function directoryFixture(t) {
+  const originals = new Map(['document', 'window', 'WebSocket', 'location'].map(key => [key, globalThis[key]]))
+  t.after(() => {
+    slots.forEach(state => state?.cleanup?.())
+    for (const [key, previous] of originals) {
+      if (previous === undefined) delete globalThis[key]
+      else globalThis[key] = previous
+    }
+  })
+  globalThis.document = new EventTarget()
+  globalThis.location = new URL('http://localhost/#chat')
+  const polls = new Set()
+  const timers = new Set()
+  globalThis.window = Object.assign(new EventTarget(), {
+    setTimeout(fn) { timers.add(fn); return fn }, clearTimeout: fn => timers.delete(fn),
+    setInterval(fn) { polls.add(fn); return fn }, clearInterval: fn => polls.delete(fn),
+  })
+  globalThis.WebSocket = class { close() {} }
   slots.length = 0
   roomRequests.length = 0
+  return { polls, timers }
+}
+
+test('chat directory hides removed rooms even if a project returns before the next load', async t => {
+  directoryFixture(t)
+  const both = { projects: [project, other] }
+  renderWithEffects(ChatDirectory, both)
+  roomRequests[0].resolve([{ id: 'private', type: 'group', last_message: { content: 'Private preview' } }])
+  roomRequests[1].resolve([])
+  await new Promise(setImmediate)
+  assert.match(renderWithEffects(ChatDirectory, both), /Private preview/)
+  renderWithEffects(ChatDirectory, { projects: [other] })
+  assert.doesNotMatch(renderWithEffects(ChatDirectory, both), /Private preview/)
+})
+
+test('chat directory polls only when visible, aborts removed requests and recovers empty rooms', async t => {
+  const { polls, timers } = directoryFixture(t)
   const initial = { projects: [project, other] }
   const next = { projects: [other] }
   const room = name => ({ id: name, name, type: 'group', unread_count: 0 })
@@ -407,13 +445,38 @@ test('chat directory hides removed rooms while remaining rooms reload and after 
   roomRequests[1].resolve([room('Kept room')])
   await new Promise(setImmediate)
   assert.match(renderWithEffects(ChatDirectory, initial), /Removed room/)
+  assert.equal(polls.size, 1)
+  document.hidden = true
+  polls.forEach(tick => tick())
+  assert.equal(timers.size, 0)
+  document.hidden = false
+  polls.forEach(tick => tick())
+  assert.equal(timers.size, 1)
+  timers.forEach(run => run())
+  timers.clear()
+  assert.equal(roomRequests[2].id, project.id)
   const afterRemoval = renderWithEffects(ChatDirectory, next)
+  assert.equal(polls.size, 1)
+  assert.equal(roomRequests[2].signal.aborted, true)
+  roomRequests[2].resolve([room('Removed room')])
   assert.doesNotMatch(afterRemoval, /Removed room/)
   assert.match(afterRemoval, /Kept room/)
   assert.doesNotMatch(renderWithEffects(ChatDirectory, next), /Removed room/)
-  roomRequests[2].reject(new Error('rooms failed'))
+  roomRequests[3].reject(new Error('rooms failed'))
   await new Promise(setImmediate)
-  assert.doesNotMatch(renderWithEffects(ChatDirectory, next), /Removed room/)
+  const failed = renderWithEffects(ChatDirectory, next)
+  assert.doesNotMatch(failed, /Removed room|Kept room/)
+  assert.match(failed, /role="alert"/)
+  polls.forEach(tick => tick())
+  timers.forEach(run => run())
+  assert.equal(roomRequests[4].id, other.id)
+  roomRequests[4].resolve([])
+  await new Promise(setImmediate)
+  const recovered = renderWithEffects(ChatDirectory, next)
+  assert.doesNotMatch(recovered, /Removed room|Kept room|role="alert"|채팅방 다시 불러오기/)
+  assert.match(recovered, /참여 중인 프로젝트 채팅이 없어요/)
+  renderWithEffects(ChatDirectory, { projects: [] })
+  assert.equal(polls.size, 0)
 })
 
 test('home surfaces off-filter reviews and expands every deadline group beyond six', () => {

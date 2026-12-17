@@ -20,7 +20,7 @@ import { HistorySearch } from './HistorySearch'
 import { chatOrigin, messageTask, sendOnEnter } from './actions'
 import { presenceLabel, reconcileOutgoing, settleOutgoing } from './model'
 import type { OutgoingMessage } from './model'
-import { RoomLink, roomPeer, roomTitle } from './RoomLists'
+import { RoomAvatar, RoomLink, roomPeer, roomTitle } from './RoomLists'
 import { useLiveSocket } from './useLiveSocket'
 import type { LiveConnection } from './useLiveSocket'
 
@@ -85,7 +85,7 @@ export function ChatView({ project, roomId, photo, onRoomLink, returnTo, reload 
   const roomPath = chatOrigin(project, returnTo)
   const backLabel = roomPath === '#chat' ? '전체 채팅' : '채팅방 목록'
   const taskSeed = room && source ? messageTask(project, room, source)?.initial : undefined
-  const title = room && roomTitle(room, memberId)
+  const title = room && roomTitle(room, memberId, project)
   const historyActive = !searching && !taskSeed
   const peers = projectMembers(project).filter(item => item.id !== memberId)
   const viewing = presenceLabel(Object.values(online))
@@ -386,7 +386,7 @@ export function ChatView({ project, roomId, photo, onRoomLink, returnTo, reload 
     </div>
   }
 
-  const matches = rooms.filter(item => searchMatches(query, roomTitle(item, memberId), item.last_message?.content ?? ''))
+  const matches = rooms.filter(item => searchMatches(query, roomTitle(item, memberId, project), item.last_message?.content ?? ''))
   const groupRoom = rooms.find(item => item.type === 'group')
   return <>
     {taskSeed && <TaskEditor project={project} initial={taskSeed} onClose={closeTask} onSaved={async () => {
@@ -437,7 +437,7 @@ export function ChatView({ project, roomId, photo, onRoomLink, returnTo, reload 
         {room ? <>
           <a className="mobile-back" href={roomPath}>← {backLabel}</a>
           <div className="conversation-heading">
-            <Avatar name={roomTitle(room, memberId)} src={roomPeer(room, memberId)?.profile_url ?? undefined} group={room.type === 'group'} />
+            <RoomAvatar {...{ project, room, memberId }} />
             <div><h2 className="text-preview">{title}</h2><small>참여자 {room.members.length}명{viewing && ` · ${viewing}`}</small></div>
             <button type="button" className="message-search-toggle" ref={searchButton} aria-expanded={searching} aria-label="대화 내용 검색" onClick={() => setSearching(!searching)}>검색</button>
             {room.type === 'direct' && <button type="button" disabled={acting} onClick={() => {

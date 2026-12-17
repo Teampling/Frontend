@@ -52,8 +52,12 @@ export function taskStatusLabel(task: Task) {
   return task.status !== '완료' && task.review_status === 'changes' ? '수정 요청' : laneLabel(laneOf(task))
 }
 
+export function contributor(task: Pick<Task, 'author_id' | 'assignee_ids'>, memberId?: string) {
+  return Boolean(memberId && (task.author_id === memberId || task.assignee_ids?.includes(memberId)))
+}
+
 export function canMove(task: Task, memberId?: string, next?: Task['status']) {
-  return Boolean(memberId && (task.author_id === memberId || task.assignee_ids?.includes(memberId))) &&
+  return contributor(task, memberId) &&
     (next !== '완료' || (task.review_status !== 'requested' && task.review_status !== 'changes'))
 }
 

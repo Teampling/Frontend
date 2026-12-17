@@ -1,7 +1,7 @@
 import { exitProject } from './exitProject'
 import { useLayoutEffect, useRef, useState } from 'react'
-import { BannerPicker } from './BannerPicker'
-import { deleteProject, editProject, transferLeadership } from '../api/projects'
+import { BannerPicker, type CoverChoice } from './BannerPicker'
+import { deleteProject, editProject, saveCover, transferLeadership } from '../api/projects'
 import { useApiAction } from '../api/useApiAction'
 import { useAuth } from '../app/AuthProvider'
 import type { Project } from '../data'
@@ -16,6 +16,7 @@ export function ProjectSettings({ project, reload, removeProjectFromList }: {
 }) {
   const { member } = useAuth()
   const info = useApiAction()
+  const [cover, setCover] = useState<CoverChoice>()
   const transfer = useApiAction()
   const deletion = useApiAction()
   const [reviewName, setReviewName] = useState<string>()
@@ -51,14 +52,25 @@ export function ProjectSettings({ project, reload, removeProjectFromList }: {
         setInfoFeedback('')
         void info.run(async () => {
           await editProject(project.id, { name, detail, start_date, end_date, banner: field('banner') })
+          if (cover !== undefined) {
+            try { await saveCover(project.id, cover) }
+            catch (error) {
+              setInfoFeedback('프로젝트 정보는 저장했지만 표지를 바꾸지 못했어요. 사진을 확인하고 다시 저장해 주세요.')
+              await reload()
+              throw error
+            }
+          }
           setInfoFeedback('프로젝트 정보를 저장했어요.')
-          await reload()
+          // Keep the preview until the project list has the new cover ID. Otherwise
+          // switching back to a banner briefly requests the just-deleted image.
+          try { await reload() }
+          finally { setCover(undefined) }
         })
       }}>
         <label>프로젝트명 (필수)<input name="name" required pattern=".*\S.*" title="공백 외의 내용을 입력해 주세요." defaultValue={project.name} /></label>
         <label>소개 (선택)<textarea name="description" defaultValue={project.description} /></label>
         <DateRangeFields required initialStart={project.start_date} initialDue={project.due} />
-        <BannerPicker project={project} />
+        <BannerPicker project={project} choice={cover} onSelect={setCover} disabled={busy} />
         <button className="primary" disabled={busy}>{info.pending ? '저장 중' : '정보 저장'}</button>
       </form>
       {infoFeedback && <p className="status-feedback" role="status">{infoFeedback}</p>}

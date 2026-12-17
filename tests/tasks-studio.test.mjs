@@ -154,21 +154,86 @@ async function detail(changes, overrides) {
   const { TaskDetail } = await load('src/tasks/TaskDetail.tsx', [auth])
   return render(TaskDetail, { project: { ...project, ...overrides, tasks: [{ ...task, ...changes }] }, taskId: task.id, returnTo: '#tasks/all' })
 }
-test('assignee has state but not planning controls; creator and project contact appear on read-only work', async () => {
+test('assignee has planning and state controls without losing contact or handover actions', async () => {
   const html = await detail({ detail: '파일 https://example.org/' })
   assert.match(html, /href="https:\/\/example.org\/"/)
   assert.match(html, /<select[^>]*aria-label="오탈자 확인 진행 단계"/)
   assert.match(html, /내 할 일/)
-  assert.doesNotMatch(html, /<button[^>]*>할 일 수정/ )
-  assert.match(html, /할 일 수정과 담당자 배정은 작성자만/ )
+  assert.match(html, /<button[^>]*>할 일 수정/)
+  assert.match(html, /담당자 배정은 작성자만/)
+  assert.match(html, /민.*님과 채팅/)
   const viewer = await detail({ assignee_ids: [] })
   assert.match(viewer, /민.*님과 채팅/)
   assert.match(viewer, new RegExp(`href="#project/[^/]+/coordination/help/${task.id}"`))
   assert.match(viewer, /작성자와 담당자/)
-  assert.doesNotMatch(viewer, /오탈자 확인 상태|할 일 인계받기/)
+  assert.doesNotMatch(viewer, /오탈자 확인 상태|할 일 인계받기|<button[^>]*>할 일 수정/)
   assert.match(await detail({ author_id: 'gone' }), /할 일 인계받기/)
   assert.doesNotMatch(await detail({ author_id: 'gone' }, { leader_id: 'other' }), /할 일 인계받기/)
   assert.match(await detail({ author_id: 'me' }), /할 일 수정/)
+})
+test('legacy task snapshots need explicit per-group confirmation without dropping the draft', async t => {
+  const legacy = { ...plan, start: '2026-12-09', ids: ['other'] }
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage')
+  Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, value: { getItem: () => JSON.stringify(legacy) } })
+  t.after(() => {
+    if (previous) Object.defineProperty(globalThis, 'sessionStorage', previous)
+    else delete globalThis.sessionStorage
+  })
+  const { TaskEditor } = await load('src/tasks/TaskEditor.tsx', [auth])
+  const current = { ...task, title: '새 제목', detail: '새 내용', start_date: plan.start, due: plan.due, all_day: true }
+  const html = render(TaskEditor, { project, task: current })
+  assert.match(html, /value="수정"/)
+  assert.match(html, /최신 제목 사용/)
+  assert.match(html, /최신 내용 사용/)
+  assert.match(html, /최신 일정 사용/)
+  assert.doesNotMatch(html, /최신 담당자 사용/)
+  assert.match(html, /type="submit" disabled/)
+  const owner = render(TaskEditor, { project, task: { ...current, author_id: 'me' } })
+  assert.match(owner, /최신 담당자 사용/)
+})
+test('converged assignment and untouched empty detail produce no PATCH, including reordered IDs', async t => {
+  const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ data: {} }))
+  const current = { ...task, start_date: plan.start, due: plan.due, author_id: 'me', detail: undefined, assignee_ids: ['me', 'other'] }
+  await work.savePlan('p', { ...plan, title: current.title, detail: '', ids: ['other', 'me'] }, current, undefined, 'me')
+  assert.deepEqual(fetch.mock.calls.map(call => JSON.parse(call.arguments[1].body)), [])
+})
+test('assignment and timed schedule baselines survive remount, mode changes and explicit resolution', async () => {
+  const { taskPlan, applyEdits, changePlan, planConflicts, resolveEdit } = await load('src/tasks/taskDraft.ts')
+  const timed = { ...task, start_date: plan.start, due: plan.due, all_day: false,
+    start_at: '2026-12-12T10:12:34+09:00', end_date: '2026-12-13T11:15:42+09:00' }
+  const base = taskPlan(timed)
+  const edits = JSON.parse(JSON.stringify(changePlan(base, {}, { dueTime: '15:10', ids: ['me', 'other'] })))
+  const remote = taskPlan({ ...timed, all_day: true, assignee_ids: ['other'], title: '서버 제목' })
+  const restored = applyEdits(remote, edits)
+  assert.equal(restored.title, '서버 제목')
+  assert.equal(restored.allDay, false)
+  assert.equal(restored.dueTime, '15:10')
+  assert.deepEqual(planConflicts(remote, edits), ['ids', 'schedule'])
+  const chosen = resolveEdit(remote, resolveEdit(remote, edits, 'ids', false), 'schedule', true)
+  assert.deepEqual(planConflicts(remote, chosen), [])
+  assert.deepEqual(applyEdits(remote, chosen).ids, ['other'])
+  assert.deepEqual(planConflicts({ ...remote, due: '2026-12-25' }, chosen), ['schedule'])
+  assert.deepEqual(planConflicts(taskPlan({ ...timed, assignee_ids: ['other', 'me'], end_date: '2026-12-13T15:10:00+09:00' }), edits), [])
+  assert.deepEqual(planConflicts(taskPlan({ ...timed, end_date: '2026-12-13T11:15:59+09:00' }), edits), ['schedule'])
+})
+test('editing keeps assignment and deletion author-only even for stale assignment drafts', async t => {
+  const { TaskEditor } = await load('src/tasks/TaskEditor.tsx', [auth])
+  const editor = changes => render(TaskEditor, { project, task: { ...task, ...changes }, onDeleted() {} })
+  const worker = editor({})
+  assert.match(worker, /할 일 수정/)
+  assert.doesNotMatch(worker, /할 일 삭제|담당자 선택|선택 해제|나에게 배정/)
+  const author = editor({ author_id: 'me' })
+  assert.match(author, /할 일 삭제/)
+  assert.match(author, /담당자 선택/)
+  assert.doesNotMatch(editor({ assignee_ids: [] }), /<form/)
+  const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ data: {} }))
+  const current = { ...task, start_date: plan.start, due: plan.due }
+  const stale = { ...plan, ids: ['other'] }
+  await work.savePlan('p', stale, current, undefined, 'me')
+  await work.savePlan('p', stale, { ...current, author_id: 'me' }, undefined, 'me')
+  assert.deepEqual(fetch.mock.calls.map(call => JSON.parse(call.arguments[1].body)), [
+    { title: '수정' }, { title: '수정', assignee_ids: ['other'] },
+  ])
 })
 test('only the requested reviewer decides, only collaborators submit results, all members can comment', async () => {
   const waiting = { review_status: 'requested', reviewer_id: 'me', assignee_ids: [] }
@@ -219,10 +284,12 @@ test('comments, change history and checklist expose their own content and preser
   const viewer = render(Checklist, { ...checklist, editable: false })
   assert.match(viewer, /오탈자 대조/)
   assert.match(viewer, /disabled=""/)
-  assert.doesNotMatch(viewer, /항목 추가/)
-  const assignee = render(Checklist, { ...checklist, editable: true, author: false })
-  assert.doesNotMatch(assignee, /항목 추가|disabled=""/)
-  assert.match(render(Checklist, { ...checklist, editable: true, author: true }), /항목 추가/)
+  assert.doesNotMatch(viewer, /항목 추가|오탈자 대조 수정|오탈자 대조 삭제/)
+  const editable = render(Checklist, { ...checklist, editable: true })
+  for (const action of ['항목 추가', '오탈자 대조 수정', '오탈자 대조 삭제']) assert.ok(editable.includes(action), action)
+  assert.doesNotMatch(editable, /type="checkbox"[^>]*disabled/)
+  const full = Array.from({ length: 100 }, (_, id) => ({ id: String(id), text: '대조', done: false }))
+  assert.doesNotMatch(render(Checklist, { ...checklist, items: full, editable: true }), /항목 추가/)
 })
 test('upload is available to contributors and never anonymous bystanders; approval is not a completion promise', async () => {
   const html = await detail({})

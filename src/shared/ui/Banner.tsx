@@ -1,3 +1,6 @@
+import { useEffect, useState } from 'react'
+import { apiBlob } from '../../api/client'
+import { coverPath } from '../../api/projects'
 import type { Project } from '../../data'
 
 export const themes = ['loop', 'wave', 'bloom', 'orbit', 'fold', 'grid'] as const
@@ -6,7 +9,29 @@ export function themeFor(project: Pick<Project, 'id' | 'banner'>) {
   return themes.find(t => t === project.banner) ?? themes[key % themes.length]
 }
 
-export function Banner({ project }: { project: Pick<Project, 'id' | 'banner'> }) {
+type Artwork = Pick<Project, 'id' | 'banner' | 'cover_id'>
+
+function CoverImage({ projectId }: { projectId: string }) {
+  const [src, setSrc] = useState<string>()
+  useEffect(() => {
+    const controller = new AbortController()
+    let url: string | undefined
+    void apiBlob(coverPath(projectId), controller.signal).then(blob => {
+      if (!controller.signal.aborted && /^image\/(jpeg|png|webp)$/i.test(blob.type)) {
+        url = URL.createObjectURL(blob)
+        setSrc(url)
+      }
+    }, () => { /* Keep the project's artwork if membership or the cover changed. */ })
+    return () => { controller.abort(); if (url) URL.revokeObjectURL(url) }
+  }, [projectId])
+  return src ? <img alt="" className="project-cover-photo" src={src} onError={() => setSrc(undefined)} /> : null
+}
+
+export function ProjectImage({ project }: { project: Artwork }) {
+  return project.cover_id ? <CoverImage key={`${project.id}:${project.cover_id}`} projectId={project.id} /> : null
+}
+
+export function Banner({ project }: { project: Artwork }) {
   const theme = themeFor(project)
   return <span className="studio-banner" aria-hidden="true" data-banner={theme}>
     {theme !== 'loop' && <svg viewBox="0 0 420 140" preserveAspectRatio="xMidYMid slice" fill="none">
@@ -23,5 +48,6 @@ export function Banner({ project }: { project: Pick<Project, 'id' | 'banner'> })
       {theme === 'grid' && Array.from({length: 13}, (_, i) => <rect key={i} x={130+i*6} y={-38+i*6} width={225-i*12} height={225-i*12}
         transform={`rotate(${i*4} 242 74)`} stroke="#9bdad5" strokeWidth="3" />)}
     </svg>}
+    <ProjectImage project={project} />
   </span>
 }

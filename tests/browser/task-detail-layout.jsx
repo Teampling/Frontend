@@ -18,7 +18,7 @@ const useTab = async index => { tab(index).click(); await until(() => tab(index)
 const panel = () => $('[role=tabpanel]:not([hidden])')
 const fill = (el, value) => {
   const select = el instanceof HTMLSelectElement
-  Object.getOwnPropertyDescriptor(select ? HTMLSelectElement.prototype : HTMLTextAreaElement.prototype, 'value').set.call(el, value)
+  Object.getOwnPropertyDescriptor(select ? HTMLSelectElement.prototype : el instanceof HTMLInputElement ? HTMLInputElement.prototype : HTMLTextAreaElement.prototype, 'value').set.call(el, value)
   el.dispatchEvent(new Event(select ? 'change' : 'input', { bubbles: true }))
 }
 const writes = [], errors = []
@@ -86,8 +86,13 @@ window.fetch = async (url, init) => {
     }
     events.push(event(payload.kind, payload)); return response(events.at(-1))
   }
-  if (method === 'PATCH' && path === '/work/w') { work.state = payload.state; return response(work) }
-  if (method === 'PUT' && path === '/work/w/checklist') { checklist = payload.items; return response(checklist) }
+  if (method === 'PATCH' && path === '/work/w') { Object.assign(work, payload); return response(work) }
+  if (method === 'PUT' && path === '/work/w/checklist') {
+    check(JSON.stringify(payload.expected_items) === JSON.stringify(checklist), 'checklist snapshot not pinned')
+    check(payload.items.every(item => !('id' in item)), 'client supplied item ids')
+    checklist = payload.items.map((item, index) => ({ id: checklist[index]?.text === item.text ? checklist[index].id : `row-${writes.length}-${index}`, ...item }))
+    return response(checklist)
+  }
   errors.push(`Unmapped: ${method} ${path}`)
   return Response.json({}, { status: 500 })
 }
@@ -112,6 +117,172 @@ function view(role, mountKey = role) {
 const bannerButton = () => $('.tp-next-action button')
 const ready = async label => until(() => bannerButton()?.textContent === label && !bannerButton().disabled && bannerButton(), 'Missing primary: ' + label)
 const reload = () => window.dispatchEvent(new Event('teampling:activity'))
+
+async function verifyAssignmentConflict() {
+  const form = $('.st-editor'), count = writes.length
+  const before = { ...work }
+  click('나에게 배정', form)
+  await until(() => !button('나에게 배정', form), 'author edit not applied')
+  Object.assign(work, { assignee_ids: ['worker', 'reviewer'], all_day: false, end_date: '2026-12-18T01:22:37Z' })
+  click('저장', form)
+  await until(() => button('최신 담당자 사용', form), 'assignment overlap not detected')
+  check(writes.length === count && !button('나에게 배정', form) && $('[name=dueTime]', form)?.value === '10:22',
+    'assignment conflict lost selection or did not refresh the schedule')
+  click('최신 담당자 사용', form)
+  await until(() => button('나에게 배정', form) && !button('저장', form).disabled, 'assignment not restored')
+  click('저장', form)
+  await until(() => !form.isConnected && $('.tp-quick-facts')?.innerText.includes('10:22'), 'no-op save did not finish')
+  check(writes.length === count && work.end_date === '2026-12-18T01:22:37Z', 'unchanged form sent a PATCH')
+  Object.assign(work, before)
+}
+
+async function reopenTitleDraft() {
+  const count = writes.length
+  click('할 일 수정', panel())
+  const first = await until(() => $('.st-editor'), 'missing initial editor')
+  check($('[name=detail]', first).value === work.detail && $('[name=due]', first).value === '2026-12-16', 'wrong draft baseline')
+  const title = '담당자의 제목 초안'
+  fill($('[name=title]', first), title)
+  click('닫기', first)
+  await ready('파일·결과 올리기')
+  const detail = '작성자가 바꾼 내용', end = '2026-12-20T23:59:59+09:00'
+  Object.assign(work, { detail, end_date: end })
+  reload()
+  await until(() => $('.tp-detail-meta')?.innerText.includes(detail) && !button('할 일 수정')?.disabled, 'author changes not visible')
+  click('할 일 수정', panel())
+  const next = await until(() => $('.st-editor'), 'draft did not reopen')
+  check($('[name=title]', next).value === title, 'local title lost')
+  const fresh = $('[name=detail]', next).value === detail && $('[name=due]', next).value === '2026-12-20'
+  click('저장', next)
+  await until(() => $('.tp-task-heading h2')?.innerText === title, 'title not saved')
+  check(writes.length === count + 1 && JSON.stringify(writes.at(-1).payload) === JSON.stringify({ title }) &&
+    work.detail === detail && work.end_date === end, 'title draft overwrote author changes: ' + JSON.stringify(writes.at(-1)))
+  check(fresh, 'restored fields were stale')
+
+  click('할 일 수정', panel())
+  const conflict = await until(() => $('.st-editor'), 'cannot reopen for overlap')
+  fill($('[name=title]', conflict), '보존할 제목')
+  fill($('[name=detail]', conflict), '다른 항목의 초안')
+  // No activity signal: only the save preflight can see this edit.
+  work.title = '작성자의 최신 제목'
+  click('저장', conflict)
+  await until(() => $('[role=alert]', conflict)?.innerText.includes('제목') || writes.length > count + 1, 'missing overlap warning')
+  check(writes.length === count + 1 && $('[name=title]', conflict).value === '보존할 제목' &&
+    $('[name=detail]', conflict).value === '다른 항목의 초안', 'overlapping edit was submitted or lost')
+  check(conflict.innerText.includes(work.title), 'new title not available for comparison')
+  check(document.activeElement === $('[role=alert]', conflict), 'save did not bring the conflict into focus')
+  click('최신 제목 사용', conflict)
+  await until(() => $('[name=title]', conflict).value === work.title, 'could not accept latest title')
+  click('저장', conflict)
+  await until(() => $('.tp-detail-meta')?.innerText.includes('다른 항목의 초안'), 'remaining edit lost')
+  check(writes.length === count + 2 && JSON.stringify(writes.at(-1).payload) === '{"detail":"다른 항목의 초안"}', 'conflict resolution resent title')
+}
+
+async function editPlanAsAssignee() {
+  view('worker')
+  await until(() => button('지우님과 채팅'), 'assignee lost the contact action')
+  await ready('파일·결과 올리기')
+  await reopenTitleDraft()
+  click('할 일 수정', panel())
+  const form = await until(() => $('.st-editor'), 'assignee could not edit')
+  check(!$('.st-danger,.st-options,.st-people button', form) && !form.innerText.includes('담당자 선택'), 'assignee can delete or reassign')
+  fill($('[name=title]', form), '수정 발표 자료 검토')
+  fill($('[name=detail]', form), '담당자가 수정한 내용')
+  fill($('[name=due]', form), '2026-12-18')
+  $('.tp-all-day', form).closest('details').open = true
+  $('.tp-all-day input', form).click()
+  await until(() => visible($('[name=startTime]', form)), 'time controls missing')
+  fill($('[name=start]', form), '2026-12-17')
+  fill($('[name=startTime]', form), '09:20')
+  fill($('[name=dueTime]', form), '17:50')
+  check(document.documentElement.scrollWidth <= width, 'assignee editor overflow')
+  click('저장', form)
+  await until(() => $('.tp-task-heading h2')?.innerText === '수정 발표 자료 검토' && $('.tp-detail-meta').innerText.includes('담당자가 수정한 내용'), 'assignee save did not refresh detail')
+  const patch = writes.at(-1)
+  check(patch.method === 'PATCH' && patch.path === '/work/w' && !('state' in patch.payload) && !('assignee_ids' in patch.payload) &&
+    patch.payload.all_day === false && patch.payload.start_date === '2026-12-17T09:20:00+09:00' && patch.payload.end_date === '2026-12-18T17:50:00+09:00', 'unexpected plan patch')
+  const stage = $('.st-state select')
+  fill(stage, '할 일')
+  await until(() => work.state === 'planned' && !stage.disabled && stage.value === '할 일', 'assignee could not move stage')
+  check(JSON.stringify(writes.at(-1).payload) === '{"state":"planned"}', 'stage change resent plan')
+  fill(stage, '진행 중')
+  await until(() => work.state === 'doing' && !stage.disabled && stage.value === '진행 중', 'stage did not restore')
+  click('할 일 수정', panel())
+  await until(() => $('.st-editor'), 'editor did not reopen')
+  fill($('.st-editor [name=title]'), '권한이 사라진 초안')
+  const count = writes.length
+  work.assignee_ids = []
+  click('저장', $('.st-editor'))
+  await until(() => $('[role=alert]')?.innerText.includes('권한'), 'stale role was not rejected')
+  check(writes.length === count, 'lost assignment still submitted changes')
+  click('닫기')
+  await until(() => $('.st-checklist') && !button('할 일 수정'), 'revoked assignee can edit')
+  check(!$('.st-state select') && !$('.st-checklist button') && $('.st-checklist input').disabled, 'revoked assignee retained controls')
+  work.assignee_ids = ['worker']
+  reload()
+  await until(() => button('할 일 수정') && !button('할 일 수정').disabled, 'new assignment did not restore editing')
+}
+
+async function editChecklistAsAssignee() {
+  const list = $('.st-checklist')
+  const add = $('input[aria-label="새 항목"]', list)
+  check(visible(add), 'assignee cannot add items')
+  fill(add, '발표 검수')
+  await until(() => !button('항목 추가', list)?.disabled, 'add remained disabled')
+  click('항목 추가', list)
+  await until(() => list.innerText.includes('발표 검수') && !add.disabled, 'new checklist row not shown')
+  check(checklist.length === 2 && checklist[0].done && !checklist[1].done, 'add changed existing flags')
+  const editFirst = async () => {
+    const edit = $('button[aria-label="설문 표 단위 표시 수정"]', list)
+    check(visible(edit) && !edit.disabled, 'assignee cannot edit checklist text')
+    edit.click()
+    return until(() => $('input[aria-label="항목 내용 수정"]', list), 'inline editor missing')
+  }
+  const input = await editFirst()
+  check(input.value === checklist[0].text && document.activeElement === input, 'checklist editor not prefilled or focused')
+  fill(input, '   ')
+  await until(() => button('저장', list).disabled, 'blank label allowed')
+  fill(input, '  설문 표 확인  ')
+  await until(() => !button('저장', list).disabled, 'checklist save blocked')
+  check(document.documentElement.scrollWidth <= width && list.scrollWidth <= list.clientWidth, 'checklist editor overflow')
+  click('저장', list)
+  await until(() => list.innerText.includes('설문 표 확인') && !add.disabled, 'renamed label not shown')
+  check(checklist[0].text === '설문 표 확인' && checklist[0].done && !checklist[1].done, 'rename lost completion flags')
+  const toggle = $('input[type=checkbox]', list)
+  toggle.click()
+  await until(() => !toggle.checked && !add.disabled, 'assignee cannot toggle')
+  check(checklist.every(item => !item.done), 'toggle changed other flags')
+  const remove = $('button[aria-label="발표 검수 삭제"]', list)
+  const confirm = window.confirm
+  let asked = false
+  try {
+    window.confirm = message => { asked = message.includes('발표 검수'); return true }
+    remove.click()
+    await until(() => !remove.isConnected && !add.disabled, 'assignee cannot remove')
+  } finally { window.confirm = confirm }
+  check(asked && checklist.length === 1 && checklist[0].text === '설문 표 확인', 'deletion not confirmed or wrong item removed')
+  $('button[aria-label="설문 표 확인 수정"]', list).click()
+  const stale = await until(() => $('input[aria-label="항목 내용 수정"]', list), 'cannot reopen row')
+  fill(stale, '다른 사람의 작업 덮어쓰기')
+  await until(() => !button('저장', list).disabled, 'stale test setup failed')
+  const count = writes.length
+  checklist[0].done = true
+  click('저장', list)
+  await until(() => list.parentElement.innerText.includes('체크리스트가 바뀌었어요'), 'concurrent checklist edit was not detected')
+  check(writes.length === count && checklist[0].text === '설문 표 확인', 'stale edit overwrote newer data')
+  check(list.parentElement.querySelectorAll('[role=alert]').length === 1, 'duplicate stale editor alerts')
+  click('닫기', list)
+  await until(() => !add.disabled && !list.parentElement.querySelector('[role=alert]'), 'stale edit could not be dismissed')
+  fill(add, '권한 변경 이후 추가')
+  await until(() => !button('항목 추가', list).disabled, 'add did not recover')
+  work.assignee_ids = []
+  click('항목 추가', list)
+  await until(() => $('.st-checklist [role=alert]')?.innerText.includes('권한') && !button('할 일 수정'), 'missing role-change feedback')
+  click('닫기', $('.st-checklist'))
+  await until(() => !$('.st-checklist button') && $('.st-checklist input')?.disabled, 'revoked role retained editing tools')
+  check(writes.length === count, 'checklist mutation sent after permission was revoked')
+  work.assignee_ids = ['worker']
+}
 
 async function verify() {
   check(innerWidth === width, `Expected iframe width ${width}, got ${innerWidth}`)
@@ -154,8 +325,15 @@ async function verify() {
   await until(() => $('input[type=checkbox]', rail).checked && rail.innerText.includes('1 / 1'), 'checklist update did not reach summary')
   click('할 일 수정', panel())
   await until(() => $('.st-editor'), 'author could not edit')
+  check($('.st-danger') && $('.st-options'), 'author lost delete or assignment controls')
   click('닫기', $('.st-editor'))
   await until(() => document.activeElement?.textContent === '할 일 정보', 'editor close did not focus visible overview')
+  await ready('파일·결과 올리기')
+  click('할 일 수정', panel())
+  await until(() => $('.st-editor'), 'author could not reopen')
+  await verifyAssignmentConflict()
+  await editPlanAsAssignee()
+  await editChecklistAsAssignee()
   const prior = event('attachment', { attachment_id: 'old', filename: '이전 발표 자료.png', content_type: 'image/png' })
   events.push(prior)
   for (const required of [true, false]) issues.push({ id: required ? 'required' : 'optional', required, status: 'open', revision: 1,
@@ -163,11 +341,13 @@ async function verify() {
   work.review_status = 'changes'
   view('worker')
   await ready('수정 파일 올리고 연결')
-  const track = ['desktop/mobile layout and keyboard tabs', 'upload staging, checklist, and comment drafts']
+  const track = ['desktop/mobile layout and keyboard tabs', 'upload staging, checklist, and comment drafts',
+    'restored title-only PATCH, assignment and title conflicts, selective recovery and no-op save',
+    'assignee plan, timed dates, stages and revoked permissions', 'checklist add, edit, toggle, delete and stale guard']
   click('수정 파일 올리고 연결')
   const card = await until(() => $('[data-workflow=true]') && visible($('[data-workflow=true]')) && $('[data-workflow=true]'), 'primary did not open required card')
   check(card.contains(document.activeElement) && !card.querySelector('textarea'), 'card was not focused or has no new file but offers linking')
-  check($('[aria-label="참고 의견"]').textContent.includes('승인이나 제출을 막지 않아요'), 'optional advice is not distinguished')
+  check($('[aria-label="선택 수정 요청"]').textContent.includes('승인이나 제출을 막지 않아요'), 'optional advice is not distinguished')
   if (location.search.includes('capture=')) { document.title = 'CAPTURE'; return }
   chooseFile('수정 발표 자료.png')
   await until(() => button('이 파일을 팀에 올리기', card), 'inline staged file missing')
@@ -177,7 +357,7 @@ async function verify() {
   fill(correction, '설문 표에 백분율 단위를 추가했어요.')
   await useTab(3); await useTab(2)
   check(correction.value.includes('백분율'), 'correction draft lost across tabs')
-  click('수정 결과 제출', card)
+  click('고친 내용 제출하기', card)
   await until(() => issues[0].status === 'responded' && button('다시 검토 요청', card), 'same card did not offer re-review')
   await until(() => document.activeElement === button('다시 검토 요청', card), 'saving the correction did not focus step 3 in the same card').catch(error => {
     throw Error(error.message + ' (focus: ' + document.activeElement.tagName + ' ' + document.activeElement.id + ')')
@@ -207,10 +387,11 @@ async function verify() {
   await until(() => work.review_status === 'requested', 're-review was not sent')
   await until(() => document.activeElement.id.endsWith('-decision'), 're-review save did not focus the review status')
   track.push('single correction card: explicit upload → link material → request re-review')
+  await until(() => !$('.st-checklist button') && $('.st-checklist input')?.disabled, 'checklist writable during active review')
   view('reviewer')
   await ready('승인 · 수정 요청')
   click('승인 · 수정 요청')
-  await until(() => button('고칠 곳 1개 남음 · 확인하기'), 'review guard missing')
+  await until(() => button('수정 요청 1개 남음 · 확인하기'), 'review guard missing')
   check(button('이 파일 승인')?.disabled, 'approval was available before resolving the correction')
   click('해결 처리')
   tab(3).focus(); await useTab(3)
@@ -226,6 +407,7 @@ async function verify() {
   click('완료로 바꾸기')
   await until(() => work.state === 'done' && !bannerButton() && $('.tp-task-state')?.textContent === '완료', 'completion did not hide next action')
   await until(() => document.activeElement === $('.tp-task-heading h2'), 'completion did not focus the task title')
+  check(!$('.st-checklist button') && $('.st-checklist input').disabled, 'checklist writable on completed work')
   view('guest')
   await until(() => $('.tp-task-heading h2')?.textContent === work.title && $('[aria-label="진행 단계"]').innerText.includes('작성자와 담당자만'), 'guest role is not reflected')
   check(!button('할 일 수정') && $('.tp-detail-meta').innerText.includes('담당자 배정은 작성자만'), 'edit permission unclear')
