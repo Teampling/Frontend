@@ -4,7 +4,7 @@ import { type Project } from '../data'
 import { projectUrl } from '../shared/navigation'
 import { submissionApi, type Plan, type Status } from './api'
 import { fileSizeSummary, freshConfirmation, kstValue, planIssues, sameSubmissionAction, submissionInstant } from './rules'
-import { candidateName, issueLabels, kinds, PlanEditor } from './PlanEditor'
+import { candidateName, checkGuide, issueLabels, kinds, PlanEditor } from './PlanEditor'
 import { observeVisibleRefresh } from './freshness'
 import { useListState } from '../shared/storage'
 import { formatKoreanDate } from '../tasks/taskDates'
@@ -211,10 +211,14 @@ function SubmissionView({ project, memberId, reload }: Props) {
     }
   }
   const hasDraft = Boolean(savedDraft && status && savedDraft.revision === status.revision && !editor)
+  const pendingIds = new Set(status?.checks.filter(check => check.issue).map(check => check.id))
   const reportLabel = checking ? '제출 기록 확인 중…' : stale ? '최신 기록 확인 필요' : status?.report?.current
     ? '담당자가 수동으로 기록함' : status?.report ? '이전 결과의 수동 기록만 있음' : '아직 제출 기록 없음'
   return <section className="submission-page" aria-labelledby="submission-heading">
-    <h1 id="submission-heading">제출 점검</h1>
+    <div>
+      <h1 id="submission-heading">제출 점검</h1>
+      <p>과제 공지와 팀의 결과물을 비교해 빠진 게 없는지 확인해요. <strong>학교로 자동 제출되지 않아요.</strong></p>
+    </div>
     {error && <p className="submission-error" role="alert">{error}</p>}
     {readError && <p className="submission-error" role="alert">{readError}</p>}
     <div className="submission-message" role="status" aria-live="polite">{checking && !plan ? '제출 상태 확인 중…' : busy && !checking ? '처리 중이에요…' : message}</div>
@@ -223,8 +227,8 @@ function SubmissionView({ project, memberId, reload }: Props) {
         <p className="submission-conclusion">{checking ? '최신 제출 상태를 확인하고 있어요.'
           : stale ? '최신 상태를 불러오지 못했어요. 아래 내용은 마지막으로 확인한 상태예요.'
             : status.ready && status.report?.current ? '제출 준비가 끝났고, 수동 제출 기록도 남겼어요. 제출처 접수 여부는 제출처에서 확인해 주세요.'
-              : status.ready ? '제출 준비가 끝났어요. 실제로 제출한 뒤 수동 제출 기록을 남겨 주세요.'
-                : `아직 준비가 끝나지 않았어요. 조건 ${status.checks.filter(check => !check.issue).length}/${status.checks.length}개를 통과했어요.`}</p>
+              : status.ready ? '제출 준비가 끝났어요. 제출 담당자는 직접 제출한 뒤 기록을 남겨 주세요.'
+                : `아직 준비가 끝나지 않았어요. ${pendingIds.size ? '아래에서 ‘확인 필요’ 항목을 먼저 살펴보세요.' : '제출 담당자와 예비 담당자를 확인해 주세요.'}`}</p>
         <dl className="submission-details submission-duty">
           <div><dt>과제 마감</dt><dd><strong><time dateTime={plan.deadline}>{formatKoreanDate(plan.deadline, { time: true })}</time></strong>
             <span className="submission-countdown">한국 시간 · {timeRemaining(plan.deadline)}</span></dd></div>
@@ -246,7 +250,14 @@ function SubmissionView({ project, memberId, reload }: Props) {
           onClick={() => reportHeading.current?.focus()}>{status.report ? '수동 제출 기록 보기' : '수동 제출 기록으로 이동'}</button>}
         <details><summary>확인한 과제 원문 보기</summary><p className="submission-source">{plan.source}</p></details>
       </section>}
-      {!plan && <p>{status.can_edit ? '과제 안내를 붙여 넣고 제출 조건을 설정하세요.' : '팀장이 아직 제출 조건을 저장하지 않았어요.'}</p>}
+      {!plan && !editor && <div>
+        <h2>{status.can_edit ? '먼저 과제 공지를 준비하세요' : '팀장이 제출 조건을 설정하면 점검을 시작할 수 있어요'}</h2>
+        <ol className="submission-guide">
+          <li><strong>팀장</strong>은 공지를 붙여 넣고 마감, 제출처, 담당자와 확인할 항목을 저장해요.</li>
+          <li><strong>팀원</strong>은 할 일에 결과를 올리고 검토를 받아요. 팀장이 최신 결과를 연결하면 각자 맡은 항목을 확인해요.</li>
+          <li><strong>제출 담당자</strong>는 학교 과제함 등 지정된 곳에 직접 제출한 뒤 여기에 기록을 남겨요.</li>
+        </ol>
+      </div>}
       {hasDraft && <p role="status">작성 중인 제출 조건 초안이 있어요. 편집을 열면 이어서 쓸 수 있어요.</p>}
       {status.can_edit && !editor && <button type="button" disabled={blocked} onClick={() => openEditor()}>
         {hasDraft ? '초안 이어서 편집' : plan ? '제출 조건 편집' : '제출 조건 설정'}
@@ -260,7 +271,8 @@ function SubmissionView({ project, memberId, reload }: Props) {
       {plan && <>
         <section className="submission-panel" aria-labelledby="submission-checks-heading">
           <h2 id="submission-checks-heading">조건별 확인</h2>
-          <ul className="submission-checks">{plan.conditions.map(condition => {
+          <ul className="submission-checks">{plan.conditions.slice().sort((a, b) =>
+            Number(pendingIds.has(b.id)) - Number(pendingIds.has(a.id))).map(condition => {
             const check = status.checks.find(item => item.id === condition.id)
             if (!check) return null
             const candidate = status.candidates.find(item => item.event_id === condition.event_id && item.work_id === condition.work_id)
@@ -275,6 +287,7 @@ function SubmissionView({ project, memberId, reload }: Props) {
               <div>
                 <h3>{condition.label}</h3>
                 <p>{kinds[condition.kind]} · {check.issue ? '확인 필요' : '확인 완료'}</p>
+                {check.issue && <p className="submission-hint">{checkGuide[condition.kind]}</p>}
                 {candidate && <p>{candidateName(candidate)}</p>}
                 {specs && <p>{specs}</p>}
                 {size && <p>{size}</p>}
@@ -293,8 +306,6 @@ function SubmissionView({ project, memberId, reload }: Props) {
                   <a href={candidate.url} target="_blank" rel="noopener noreferrer">작업 결과 링크 열기 (새 탭)</a>
                   {check.issue === 'confirmation' && ' · 링크를 연 뒤 접근 여부를 확인하세요.'}
                 </p>}
-                {condition.kind === 'link' && check.issue === 'confirmation' && !check.can_confirm &&
-                  <p>링크를 올린 팀원 외에 다른 팀원이 접근을 확인해야 해요.</p>}
               </div>
               {check.can_confirm && <button type="button" className="submission-secondary" disabled={blocked}
                 onClick={() => void run(async signal => {

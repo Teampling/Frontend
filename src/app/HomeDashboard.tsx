@@ -113,7 +113,7 @@ export function HomeDashboard({ projects, mine, workLoading, onOpen, notices, no
   </section>
   return <div className="desk">
     <PersonalInbox key={memberId} projects={projects} showPending onOpen={onOpen} />
-    <div className="desk-title"><h2>내 일정</h2><span>{day.slice(0, 4)}년 {Number(day.slice(5, 7))}월</span>
+    <div className="desk-title"><h2>내 일정</h2><span aria-live="polite">{day.slice(0, 4)}년 {Number(day.slice(5, 7))}월</span>
       <button aria-label="이전 주" onClick={() => setDay(shiftDay(day, -7))}><Icon name="left" /></button>
       <button aria-label="다음 주" onClick={() => setDay(shiftDay(day, 7))}><Icon name="right" /></button>
       {day !== today && <button onClick={() => setDay(today)}>오늘</button>}
@@ -123,7 +123,7 @@ export function HomeDashboard({ projects, mine, workLoading, onOpen, notices, no
     <div className="week-strip" aria-label="주간 마감 일정">{days.map((label, i) => {
       const key = shiftDay(first, i)
       const due = pending.filter(({ task }) => task.due === key)
-      return <button key={key} aria-pressed={key === day} aria-current={key === today ? 'date' : undefined}
+      return <button key={key} data-weekday={i === 0 ? 'sun' : i === 6 ? 'sat' : undefined} aria-pressed={key === day} aria-current={key === today ? 'date' : undefined}
         aria-label={`${dateLabel(key)} ${label}요일 미완료 ${due.length}건`} onClick={() => setDay(key)}>
         <strong>{Number(key.slice(-2))}</strong>{label}{key === today && <b>오늘</b>}
         <span>{due.slice(0,4).map(({ task, project }) => <i key={task.id} className="project-dot" data-banner={themeFor(project)} />)}
@@ -133,11 +133,13 @@ export function HomeDashboard({ projects, mine, workLoading, onOpen, notices, no
     {reviews.length === 1 && <a className="review-inbox" onClick={onOpen} id="review-pending"
       href={taskUrl(reviews[0].project, reviews[0].task)}><strong>{reviewLabel}</strong>
       <span>{reviews[0].task.title} · {reviewWaiting}</span><TaskDue task={reviews[0].task} /><Icon name="right" /></a>}
-    {reviews.length > 1 && <details className="review-inbox-list" open={reviewOpen} onToggle={e => setReviewOpen(e.currentTarget.open)}>
-      <summary>{reviewLabel}</summary>
-      {reviews.map(({ task, project }) => <a className="review-inbox" key={task.id} id={taskLinkId(project, task)}
+    {reviews.length > 1 && <section className="review-inbox-list" aria-label="내가 검토할 일">
+      <h3>{reviewLabel}</h3>
+      {reviews.slice(0, reviewOpen ? reviews.length : 3).map(({ task, project }) => <a className="review-inbox" key={task.id} id={taskLinkId(project, task)}
         href={taskUrl(project, task)} onClick={onOpen}><span>{project.name} · {task.title} · {reviewWaiting}</span><TaskDue task={task} /></a>)}
-    </details>}
+      {reviews.length > 3 && <button type="button" className="desk-more" aria-expanded={reviewOpen}
+        onClick={() => setReviewOpen(!reviewOpen)}>{reviewOpen ? '세 건만 보기' : `검토할 일 ${reviews.length - 3}개 더 보기`}</button>}
+    </section>}
     <div className="desk-columns"><section>
       <div className="desk-heading"><h2>{day === today ? '오늘 마감' : `${dateLabel(day)} 마감`}</h2>{day === today && <small>{dateLabel(day)}</small>}
         <label className="desk-filter">보기 기준

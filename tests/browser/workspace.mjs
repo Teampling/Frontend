@@ -1,7 +1,7 @@
 // Run with Node 22 from the repository root; CHROME_BIN can override the executable.
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
-import { mkdir, mkdtemp, rm, stat } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, stat } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -22,7 +22,9 @@ const { outputFiles } = await build({
     build.onLoad({ filter: /.*/, namespace: 'fixture' }, () => ({ contents: 'export const useAuth = () => window.fixtureMember' }))
   } }],
 })
+const mark = await readFile('public/mark.svg')
 const server = createServer(({ url }, res) => {
+  if (url === '/mark.svg') { res.writeHead(200, { 'Content-Type': 'image/svg+xml' }).end(mark); return }
   if (url === '/fixture.js' || url === '/fixture.css') {
     res.setHeader('Content-Type', url.endsWith('.js') ? 'application/javascript' : 'text/css')
     res.end(outputFiles.find(file => file.path.endsWith(url)).contents)

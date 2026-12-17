@@ -120,8 +120,15 @@ export function AppShell({ projects, active, route, name, photo, children, onPro
     </header>
     <main ref={main} tabIndex={-1}>
       <WorkspaceProjects.Provider value={projects}>{children}</WorkspaceProjects.Provider>
-      {active === 'account' && <PublicGuide showExample={false} />}
     </main>
+    <footer className="workspace-footer">
+      <span>팀플링</span>
+      <PublicGuide showExample={false} />
+      <button type="button" onClick={() => {
+        main.current?.focus({ preventScroll: true })
+        window.scrollTo({ top: 0, behavior: 'instant' })
+      }}>맨 위로</button>
+    </footer>
     <nav className="mobile-nav" aria-label="모바일 주 메뉴">{links(true)}</nav>
   </div>
 }

@@ -142,7 +142,7 @@ export function AuthPage() {
           </fieldset>
         </form>}
       </FormPanel>}
-      <PublicGuide />
+      <footer aria-label="도움말"><PublicGuide /></footer>
     </main>
   </div>
 }
