@@ -1,5 +1,6 @@
 .tp-coord {
-  --coord-line: #ddd8d3;
+  --coord-line: #cfc8c0;
+  --coord-control-line: #8a8178;
   --coord-accent: #9b370b;
   color: #26231f;
   background: #fff;
@@ -18,11 +19,11 @@
 .tp-coord-header { justify-content: space-between; }
 .tp-coord-nav { border-bottom: 1px solid var(--coord-line); margin: .75rem 0 1.25rem; }
 .tp-coord button, .tp-coord input:not([type="checkbox"]), .tp-coord textarea, .tp-coord select {
-  min-height: 44px; border: 1px solid var(--coord-line); border-radius: 4px; background: #fff;
+  min-height: 44px; border: 1px solid var(--coord-control-line); border-radius: 4px; background: #fff;
   color: inherit; font: inherit; padding: .45rem .65rem;
 }
 .tp-coord button { cursor: pointer; white-space: normal; }
-.tp-coord button:disabled { opacity: .55; cursor: default; }
+.tp-coord button:disabled { opacity: 1; color: #6b6560; background: #f3f0ec; border-color: #cfc8c0; cursor: default; }
 .tp-coord button:focus-visible, .tp-coord :is(input, select, textarea):focus-visible {
   outline: 2px solid var(--coord-accent); outline-offset: 2px;
 }
@@ -51,26 +52,38 @@
 .tp-coord-text { white-space: pre-wrap; }
 .tp-coord a, .tp-inbox-summary a { color: inherit; text-decoration: underline; text-underline-offset: .18em; }
 .tp-coord :is(summary, a):focus-visible, .tp-inbox-summary a:focus-visible { outline: 2px solid #9b370b; outline-offset: 3px; }
-.tp-request-note > summary { cursor: pointer; min-height: 36px; display: list-item; padding-block: .45rem; }
+.tp-request-note > summary { cursor: pointer; min-height: 44px; display: list-item; padding-block: .65rem; }
 .tp-request-fields { display: grid; gap: .75rem; }
 .tp-inbox-summary {
-  min-width: 0; margin-block: .5rem .85rem; padding: .75rem .9rem; border: 1px solid #ddd8d3;
+  min-width: 0; margin-block: .5rem .85rem; padding: .75rem .9rem; border: 1px solid #cfc8c0;
   border-radius: .65rem; background: #fff; overflow-wrap: anywhere;
 }
 .tp-inbox-summary h2 { margin: 0 0 .35rem; font-size: 1rem; }
 .tp-inbox-summary ul { margin: 0; padding: 0; list-style: none; }
-.tp-inbox-summary > ul > li + li { border-top: 1px solid #ddd8d3; }
+.tp-inbox-summary > ul > li + li { border-top: 1px solid #cfc8c0; }
 .tp-inbox-summary > ul > li > a { min-height: 44px; display: grid; align-content: center; gap: .15rem; padding-block: .35rem; }
 .tp-inbox-summary > ul > li > small { display: block; padding-bottom: .35rem; }
 .tp-inbox-summary .tp-prerequisites + .tp-prerequisites { margin-top: .5rem; }
 .tp-personal-records { margin-block: .45rem .75rem; }
-.tp-personal-records > summary, .tp-coord-section > details > summary { cursor: pointer; padding-block: .4rem; }
+.tp-personal-records > summary, .tp-coord-section > details > summary { cursor: pointer; min-height: 44px; padding-block: .65rem; }
 .tp-coord-list > li, #coordination-compose { scroll-margin-block-start: 5rem; }
 .tp-coord-picks label { display: flex; gap: .65rem; align-items: flex-start; min-height: 44px; padding: .3rem; cursor: pointer; }
 .tp-coord-picks input { flex: 0 0 18px; width: 18px; height: 18px; padding: 0; accent-color: var(--coord-accent); }
 .tp-coord-attention { color: var(--coord-accent); font-weight: 600; }
 .tp-coord-empty, .tp-coord-feedback { background: #faf6f1; padding: .65rem .8rem; }
-.tp-coord-feedback { margin-bottom: .75rem !important; }
+.tp-coord-feedback { margin-bottom: .75rem !important; position: sticky; top: .5rem; z-index: 3; }
+.tp-coord-intro, .tp-coord-view-desc { color: #5c554e; margin-top: .3rem; }
+.tp-coord-view-desc { margin: -.75rem 0 1rem; }
+.tp-coord-nav button { display: inline-flex; align-items: center; gap: .45rem; }
+.tp-coord-badge { min-width: 1.5rem; padding: .05rem .4rem; border-radius: 999px; background: #f3e7dd; color: #7c2d08;
+  font-size: .85rem; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; }
+.tp-coord-count { color: #6b6560; font-size: .8rem; font-weight: 400; justify-self: end; }
+.tp-coord-skeleton { display: grid; gap: .75rem; max-width: 58rem; }
+.tp-coord-skeleton span { display: block; height: 3.5rem; border-radius: 6px; background: #f3f0ec; }
+@media (prefers-reduced-motion: no-preference) {
+  .tp-coord-skeleton span { animation: tp-coord-pulse 1.2s ease-in-out infinite alternate; }
+  @keyframes tp-coord-pulse { from { opacity: .55; } to { opacity: 1; } }
+}
 .tp-coord-print { display: none; }
 @media print {
   body:has(> .tp-coord-print) > :not(.tp-coord-print) { display: none !important; }

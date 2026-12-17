@@ -4,15 +4,21 @@ import type { TaskEntry } from './model'
 import { shiftDay } from '../shared/dates'
 import { teamDay } from './taskDates'
 import { orderMyTasks } from './taskList'
+import { useState } from 'react'
 
 const weekdays = ['일', '월', '화', '수', '목', '금', '토']
 const weekday = (key: string) => new Date(key + 'T00:00:00Z').getUTCDay()
 const pretty = (key: string) => `${Number(key.slice(5, 7))}월 ${Number(key.slice(8))}일`
 
-export function TaskCalendar({ entries, scope, renderTask }: { entries: TaskEntry[]; scope: string; renderTask: (entry: TaskEntry) => ReactNode }) {
+export function TaskCalendar({ entries, scope, renderTask, searching }: {
+  entries: TaskEntry[]; scope: string; renderTask: (entry: TaskEntry) => ReactNode; searching?: boolean
+}) {
   const today = teamDay()
-  const [pinned, setSelected] = useListState(scope + '-calendar-date', '')
-  const selected = pinned || today
+  const [pinned, storePinned] = useListState(scope + '-calendar-date', '')
+  // A date saved on an earlier visit must not strand the calendar in the past.
+  const [picked, setPicked] = useState(false)
+  const selected = pinned && (picked || pinned >= today) ? pinned : today
+  const setSelected = (date: string) => { setPicked(true); storePinned(date) }
   const [week, setWeek] = useListState(scope + '-week', typeof matchMedia === 'function' && matchMedia('(max-width: 680px)').matches)
   const [includeDone, setIncludeDone] = useListState(scope + '-done', true)
   const [year, month] = selected.split('-').map(Number)
@@ -33,10 +39,11 @@ export function TaskCalendar({ entries, scope, renderTask }: { entries: TaskEntr
   }
   return <section className="st-calendar" aria-label="할 일 마감 달력">
     <div className="st-line">
-      <button aria-pressed={week} onClick={() => { setWeek(true); setSelected('') }}>이번 주</button>
+      <button aria-pressed={week} onClick={() => setWeek(true)}>주간</button>
       <button aria-pressed={!week} onClick={() => setWeek(false)}>월간</button>
       <label><input type="checkbox" checked={includeDone} onChange={e => setIncludeDone(e.target.checked)} />완료 포함</label>
     </div>
+    {searching && <p className="st-search-help">검색 결과가 있는 날짜만 아래에 보여줘요.</p>}
     <div className="st-line">
       <h3 aria-live="polite">{week ? `${pretty(sunday)} – ${pretty(agenda[6])}` : `${year}년 ${month}월`}</h3>
       <button aria-label={week ? '이전 주' : '이전 달'} onClick={() => step(-1)}>‹</button>
@@ -59,13 +66,13 @@ export function TaskCalendar({ entries, scope, renderTask }: { entries: TaskEntr
         </button>
       })}
     </div>}
-    {agenda.map(date => {
+    {byDate.has('') && <details open={searching || undefined}><summary>마감일 없는 할 일 {byDate.get('')?.length}건</summary>{byDate.get('')?.map(renderTask)}</details>}
+    {(searching ? [...byDate.keys()].filter(Boolean).sort() : agenda).map(date => {
       const rows = byDate.get(date) ?? []
       return <section key={date}>
         <h3>{date === today ? '오늘 · ' : ''}{pretty(date)} ({weekdays[weekday(date)]}) <small>{rows.length ? `${rows.length}건` : '마감 없음'}</small></h3>
         {rows.map(renderTask)}
       </section>
     })}
-    {byDate.has('') && <details><summary>마감일 없는 할 일</summary>{byDate.get('')?.map(renderTask)}</details>}
   </section>
 }

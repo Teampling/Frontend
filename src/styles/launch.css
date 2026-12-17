@@ -43,3 +43,8 @@
   .st-detail .st-back { min-height:44px; display:inline-flex; align-items:center; }
   .project-space:has(.st-detail) { padding-top:4px; }
 }
+
+.desk-filter { display: inline-flex; align-items: center; gap: .45rem; font-size: .875rem; font-weight: 650; }
+.week-legend { margin-block: .35rem; font-size: .82rem; }
+.week-strip .week-more { font-size: .75rem; font-weight: 750; }
+.auth-step { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; font-weight: 650; }

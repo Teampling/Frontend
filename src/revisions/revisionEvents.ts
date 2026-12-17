@@ -1,4 +1,5 @@
 import type { WorkEvent } from '../api/work'
+import { formatDateTimeLabel } from '../shared/deadlines'
 import { compareEvents, reviewUrl } from '../tasks/taskReview'
 
 export const statuses = { open: 'open', responded: 'responded', resolved: 'resolved' } as const
@@ -25,10 +26,11 @@ export function responseEvents(events: WorkEvent[], previous: WorkEvent, owner: 
 
 export function eventLabel(event: WorkEvent) {
   const label = event.kind === 'request' ? '검토 요청' : event.kind === 'attachment' ? '첨부파일' : '결과'
-  const summary = event.filename || event.body.trim().slice(0, 45) || event.url
-  return [label + (event.version ? ' v' + event.version : ''), summary, new Date(event.created_at).toLocaleString('ko-KR', {
-    timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit',
-  })].filter(Boolean).join(' · ')
+  const host = event.url ? safeRevisionUrl(event.url) : undefined
+  const summary = event.filename || event.body.trim().slice(0, 45) ||
+    (host ? (() => { try { return new URL(host).hostname } catch { return undefined } })() : undefined)
+  return [label + (event.version ? ` · ${event.version}번째 버전` : ''), summary,
+    formatDateTimeLabel(event.created_at)].filter(Boolean).join(' · ')
 }
 
 type RevisionState = { status: IssueStatus; required?: boolean }

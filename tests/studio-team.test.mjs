@@ -51,7 +51,8 @@ test('only the team lead can open invite controls; member links target assigned 
   assert.match(html, /<details.*팀원 제외/s)
   const asPeer = await pages(peer)
   const peerPage = asPeer('ProjectMembers', '#project/team/members/invite')
-  assert.doesNotMatch(peerPage, /가입한 이메일|팀원 초대|초대 대기|팀원 제외/)
+  assert.doesNotMatch(peerPage, /가입한 이메일|초대 대기|팀원 제외/)
+  assert.match(peerPage, /팀원 초대는 팀장.*만 보낼 수 있어요/)
   assert.match(peerPage, /프로젝트 나가기/)
   assert.equal(asPeer('ProjectSettings', '#project/team/settings'), '')
 })
@@ -64,7 +65,7 @@ test('new project opens the named form and six accessible artwork options; list 
   const list = render('ProjectList', '#projects', { projects: [{ ...project, favorite: false, id: 'other', name: '다른 팀' }, project] })
   assert.ok(list.indexOf('연구팀') < list.indexOf('다른 팀'))
   assert.match(list, /팀장/)
-  assert.match(list, /다음 마감[^<]*2026-12-16/)
+  assert.match(list, /할 일 마감 12월 16일 \(수\)/)
   assert.match(list, /aria-pressed="true"/)
 })
 

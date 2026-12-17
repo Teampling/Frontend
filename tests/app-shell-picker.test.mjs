@@ -37,8 +37,10 @@ test('picker lists each team once and uses the signed-in member’s recent order
     const html = renderToStaticMarkup(createElement(AppShell, { projects, route: 'home', name: 'Member' }))
     const dialog = html.match(/<dialog\b.*?<\/dialog>/s)[0]
     assert.match(dialog, /고정 프로젝트.*최근 프로젝트.*다른 프로젝트/s)
-    assert.deepEqual([...dialog.matchAll(/href="#project\/([^/]+)\/work"/g)].map(match => match[1]),
+    assert.deepEqual([...dialog.matchAll(/href="#project\/([^/]+)\/overview"/g)].map(match => match[1]),
       ['pinned-recent', 'pinned', 'newest', 'older', 'other'])
+    assert.match(html, /내 정보/)
+    assert.doesNotMatch(html, /프로필/)
   } finally {
     globalThis.localStorage = previous
   }
@@ -50,4 +52,6 @@ test('search filters within ranked groups and omits empty groups', () => {
   assert.deepEqual(groupProjectMatches(projects, recent, 'missing'), [])
   assert.deepEqual(groupProjectMatches(projects, null, 'newest').map(group => group.projects.map(project => project.id)),
     [['newest']])
+  const described = [{ id: 'a', name: 'Alpha', description: '포스터 제작' }, { id: 'b', name: 'Beta', description: '영상 편집' }]
+  assert.deepEqual(groupProjectMatches(described, [], '포스터').flatMap(group => group.projects.map(project => project.id)), ['a'])
 })

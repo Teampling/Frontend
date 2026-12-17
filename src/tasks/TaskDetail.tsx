@@ -16,7 +16,7 @@ import { canMove, findTaskConversation, memberLabel, statusLabel } from './model
 import { TaskActivity } from './TaskActivity'
 import { taskLabel } from './taskReview'
 import { TaskEditor } from './TaskEditor'
-import { taskDeadline, timedEnd, teamDay, teamTime } from './taskDates'
+import { formatKoreanDate, taskDeadline, timedEnd } from './taskDates'
 import './taskDetail.css'
 
 type Props = { project: Project; taskId: string; returnTo?: string; reload: () => Promise<void> }
@@ -118,15 +118,16 @@ function Details({ memberId, project, task, reload, back }: Pick<Props, 'project
     return <header className="tp-task-heading">
       <div className="tp-task-eyebrow"><small>{taskLabel(current, '할 일')}</small>
         <span className="tp-task-state" data-current-review={waiting || undefined}>
-          {current.status === '완료' ? '완료' : waiting ? '확인 기다리는 중' : current.review_status === 'changes' ? '수정 필요'
-            : current.review_status === 'approved' ? '검토 승인됨' : statusLabel(current.status)}
+          {current.status === '완료' ? '완료' : waiting ? '검토 대기' : current.review_status === 'changes' ? '수정 요청'
+            : current.review_status === 'approved' ? '검토 완료' : statusLabel(current.status)}
         </span>
       </div>
       <h2 id={titleId} tabIndex={-1}>{current.title}</h2>
       <p className="tp-quick-facts"><span>담당 · {assignees}</span><span aria-hidden="true"> · </span>
         {current.due ? <time dateTime={timedEnd(current) ?? current.due} data-deadline={deadline?.kind}>
-          {deadline?.days === 1 ? '내일까지' : deadline?.label ?? current.due}
-        </time> : '마감 미정'}</p>
+          {formatKoreanDate(timedEnd(current) ?? current.due, { time: Boolean(timedEnd(current)) })}
+          {deadline && ` · ${deadline.label}`}
+        </time> : '마감일 없음'}</p>
       {feedback && <p role="alert">{feedback}</p>}
     </header>
   }
@@ -140,8 +141,8 @@ function Details({ memberId, project, task, reload, back }: Pick<Props, 'project
       <h3 ref={metadata} tabIndex={-1}>할 일 정보</h3>
       {current.detail && <p className="st-description"><SmartText text={current.detail} /></p>}
       <dl className="st-facts">
-        {current.due && <><dt>정확한 마감</dt><dd><time dateTime={end ?? current.due}>{current.due} · {end ? teamTime(end) : '종일'} (서울)</time></dd></>}
-        {current.start_date && <><dt>시작일</dt><dd>{teamDay(current.start_date)}</dd></>}
+        {current.due && <><dt>정확한 마감</dt><dd><time dateTime={end ?? current.due}>{formatKoreanDate(end ?? current.due, { time: Boolean(end) })}{end ? '' : ' · 종일'} (한국 시간)</time></dd></>}
+        {current.start_date && <><dt>시작일</dt><dd>{formatKoreanDate(current.start_date)}</dd></>}
         <dt>작성자</dt><dd>{orphan ? '탈퇴한 팀원' : current.author_id ? memberLabel(project, current.author_id) : '알 수 없음'}</dd>
       </dl>
       <div className="st-line">
@@ -175,8 +176,8 @@ function Details({ memberId, project, task, reload, back }: Pick<Props, 'project
 function TaskCoordination({ project, taskId, memberId, completed }: { project: Project; taskId: string; memberId: string; completed: boolean }) {
   const { data, unavailable } = useTaskDependencies(project.id, memberId)
   return <aside className="tp-coordination" aria-label="도움 요청과 할 일 순서">
-    <h3>선행 작업</h3>
-    {data && !(dependencyGraph(data).before.get(taskId)?.length) && <small>연결된 선행 작업이 없어요.</small>}
+    <h3>먼저 끝낼 일</h3>
+    {data && !(dependencyGraph(data).before.get(taskId)?.length) && <small>먼저 끝낼 일로 연결된 할 일이 없어요.</small>}
     {!completed && <a href={coordinationUrl(project.id, 'help', taskId)}>팀원에게 도움 요청 <span aria-hidden="true">→</span></a>}
     {data && <TaskDependencies {...{ data, project, taskId, completed }} />}
     {unavailable && <small>연결된 할 일을 확인하지 못했어요.</small>}

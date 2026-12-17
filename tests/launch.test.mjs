@@ -21,7 +21,7 @@ test('share text is an opt-in preview without private details, IDs, emails or li
     { title: '완료본', status: '완료', due: '2026-12-14' },
   ] }
   const safe = progressText(project, new Date('2026-12-14T12:00:00+09:00'), false)
-  assert.match(safe, /검토 대기 1건/)
+  assert.match(safe, /검토 중 1건/)
   assert.match(safe, /기한 지남 1건/)
   assert.doesNotMatch(safe, /시각디자인|초안|영상/)
   const titles = progressText(project, new Date('2026-12-14T12:00:00+09:00'), true)
@@ -57,4 +57,18 @@ test('share text assigns timed and all-day tasks to one deadline group', async (
   ] }
   const text = progressText(project, new Date(due + 'T12:00:00+09:00'), true)
   assert.match(text, /기한 지남 1건\n · 이미 마감\n오늘 마감 2건\n · 마감 예정\n · 하루 마감\n/)
+})
+
+test('document head describes the service and explains the no-script state', async () => {
+  const { readFileSync } = await import('node:fs')
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8')
+  assert.match(html, /name="description"/)
+  assert.match(html, /property="og:title" content="팀플링"/)
+  assert.match(html, /<noscript>.*자바스크립트/)
+  const auth = readFileSync(new URL('../src/app/AuthPage.tsx', import.meta.url), 'utf8')
+  assert.match(auth, /숫자 6자리.*5분 동안 유효/)
+  assert.match(auth, /8자 이상/)
+  assert.match(auth, /이름 \(선택\)/)
+  assert.match(auth, /2단계 중 2단계 · 인증 코드와 새 비밀번호 입력/)
+  assert.match(auth, /document\.title/)
 })

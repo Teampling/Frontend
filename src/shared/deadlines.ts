@@ -2,6 +2,8 @@ export type DeadlineInfo = {
   days: number
   kind: 'overdue' | 'today' | 'upcoming'
   label: string
+  dateLabel: string
+  fullLabel: string
 }
 
 const dayMs = 86_400_000
@@ -20,9 +22,11 @@ export function deadlineInfo(due: string | null | undefined, now = new Date()): 
   if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return null
   const today = calendarDay(now.getFullYear(), now.getMonth() + 1, now.getDate())
   const days = (date.getTime() - today.getTime()) / dayMs
-  if (days < 0) return { days, kind: 'overdue', label: `${-days}일 지남` }
-  if (days === 0) return { days, kind: 'today', label: '오늘 마감' }
-  return { days, kind: 'upcoming', label: days === 1 ? '내일 마감' : `${days}일 뒤` }
+  const dateLabel = formatDayLabel(due)
+  const info = days < 0 ? { days, kind: 'overdue' as const, label: `${-days}일 지남` }
+    : days === 0 ? { days, kind: 'today' as const, label: '오늘 마감' }
+    : { days, kind: 'upcoming' as const, label: days === 1 ? '내일 마감' : `${days}일 뒤` }
+  return { ...info, dateLabel, fullLabel: `${dateLabel} · ${info.label}` }
 }
 
 type DeadlineTask = { due?: string | null; status: string }
@@ -47,4 +51,28 @@ export function previewAttention<T>(attention: readonly DatedItem<T>[], limit: n
   const today = attention.find(({ deadline }) => deadline.kind === 'today')
   if (today) rows[rows.length - 1] = today
   return rows
+}
+
+// Keep these labels in sync with the other shared date module; both are imported directly by tests.
+const weekdays = ['일', '월', '화', '수', '목', '금', '토']
+
+// Calendar dates are read in UTC so the label never shifts with the viewer's timezone.
+export function formatDayLabel(day: string, withYear = false) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return day
+  const date = new Date(day + 'T00:00:00Z')
+  if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== day) return day
+  const label = `${date.getUTCMonth() + 1}월 ${date.getUTCDate()}일 (${weekdays[date.getUTCDay()]})`
+  return withYear ? `${date.getUTCFullYear()}년 ${label}` : label
+}
+
+// Timestamps are shown on the team's clock (Asia/Seoul), matching notice and file times.
+export function formatDateTimeLabel(value: string) {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return value
+  const parts = new Intl.DateTimeFormat('ko-KR', {
+    timeZone: 'Asia/Seoul', year: 'numeric', month: 'numeric', day: 'numeric',
+    weekday: 'short', hour: 'numeric', minute: '2-digit', hour12: true,
+  }).formatToParts(date)
+  const part = (type: string) => parts.find(item => item.type === type)?.value ?? ''
+  return `${part('month')}월 ${part('day')}일 (${part('weekday')}) ${part('dayPeriod')} ${part('hour')}:${part('minute')}`
 }

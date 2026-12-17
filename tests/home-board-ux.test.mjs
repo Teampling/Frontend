@@ -10,7 +10,9 @@ const { outputFiles } = await build({
     export { TaskView } from './src/tasks/TaskView'
     export { TaskEditor } from './src/tasks/TaskEditor'
     export { AppShell } from './src/app/AppShell'
-    export { HomeDashboard } from './src/app/HomeDashboard'
+    export { HomeDashboard, NewTask } from './src/app/HomeDashboard'
+    export { ProfilePage } from './src/profile/ProfilePage'
+    export { ProjectList } from './src/projects/ProjectList'
     export { TeamInvites } from './src/projects/TeamInvites'
     export { ProjectSettings } from './src/projects/ProjectSettings'
     export { PublicGuide } from './src/app/PublicGuide'
@@ -38,13 +40,16 @@ function collection({ query = '', status = '', view = 'board', entries, lane = '
   return render(ui.TaskView, { project, entries })
 }
 
-test('search spans every lane, even with a saved status; exact #number and title search compose', () => {
+test('search keeps the current view and filters; exact #number and title search compose', () => {
   const entries = [entry(5, { review_status: 'requested' }), entry(50, { status: '완료' })]
-  const html = collection({ query: '인쇄', status: '시작 전', entries })
+  const html = collection({ query: '인쇄', entries })
   assert.match(html, /검색 결과 2건/)
-  assert.match(html, /role="table"/)
-  assert.doesNotMatch(html, /칸반 보드|할 일이 없어요|상태별 할 일/)
-  for (const view of ['board', 'cal', 'list']) {
+  assert.match(html, /칸반 보드/)
+  assert.match(html, /검색: 인쇄 ×/)
+  const filtered = collection({ query: '인쇄', status: '시작 전', entries })
+  assert.match(filtered, /검색 결과 0건/)
+  assert.match(filtered, /검색어와 일치하는 할 일이 없어요/)
+  for (const view of ['board', 'list']) {
     const result = collection({ query: '#5 인쇄', entries, view })
     assert.match(result, /검색 결과 1건/)
     assert.match(result, /href="#project\/p\/work\/t5"/)
@@ -54,32 +59,34 @@ test('search spans every lane, even with a saved status; exact #number and title
   assert.match(restored, /data-board-status="완료" data-active="true"/)
 })
 
-test('unmatched search replaces the entire board with one result and one clear action', () => {
+test('unmatched search shows the count, an empty state and clear actions', () => {
   const html = collection({ query: '#17', entries: [entry(5)] })
   assert.match(html, /검색 결과 0건/)
-  assert.doesNotMatch(html, /칸반 보드|상태별 할 일|role="table"/)
+  assert.match(html, /검색어와 일치하는 할 일이 없어요/)
+  assert.doesNotMatch(html, /role="table"/)
   assert.equal((html.match(/class="st-empty"/g) ?? []).length, 1)
-  assert.equal((html.match(/<button[^>]*>[^<]*(?:×|해제|초기화)/g) ?? []).length, 1)
+  assert.match(html, /검색: #17 ×/)
+  assert.match(html, /검색 해제/)
 })
 test('review stays prominent while authorized non-final stage moves work in board, list, calendar and search', () => {
   for (const { view, query } of [{ view: 'board' }, { view: 'list' }, { view: 'cal' }, { view: 'board', query: '#5' }]) {
     for (const [review_status, summary, next] of [
-      ['requested', /확인 기다리는 중/, /승인 후에만 완료/],
-      ['changes', /수정 필요/, /다시 확인을 요청/],
+      ['requested', /검토 대기/, /승인 후에만 완료/],
+      ['changes', /수정 요청/, /다시 검토를 요청/],
     ]) {
       const props = { view, query }
-      const html = collection({ ...props, entries: [entry(5, { review_status, reviewer_id: 'me' })] })
+      const html = collection({ ...props, entries: [entry(5, { review_status, reviewer_id: 'me', due: new Date().toLocaleDateString('en-CA') })] })
       const row = html.match(/<article[^>]*>.*?<\/article>/s)?.[0] ?? ''
       assert.match(row, summary)
       assert.match(row, next)
       assert.match(row, /href="#project\/p\/work\/t5"/)
-      if (review_status === 'requested') assert.match(row, /확인하러 가기/)
-      assert.doesNotMatch(row, /검토 대기|완료로 이동/)
+      if (review_status === 'requested') assert.match(row, /검토하러 가기/)
+      assert.doesNotMatch(row, /완료로 이동/)
       const stages = row.match(/<select[^>]*aria-label="포스터 인쇄 진행 단계"[^>]*>(.*?)<\/select>/s)?.[1] ?? ''
       assert.match(stages, /<option value="할 일">시작 전으로 이동<\/option>/)
       assert.match(stages, /<option value="진행 중" selected="">진행 중<\/option>/)
       assert.doesNotMatch(stages, /value="완료"/)
-      const reviewerOnly = collection({ ...props, entries: [entry(5, { assignee_ids: ['other'], review_status, reviewer_id: 'me' })] })
+      const reviewerOnly = collection({ ...props, entries: [entry(5, { assignee_ids: ['other'], review_status, reviewer_id: 'me', due: new Date().toLocaleDateString('en-CA') })] })
       assert.doesNotMatch(reviewerOnly, /aria-label="포스터 인쇄 진행 단계"/)
     }
   }
@@ -87,7 +94,7 @@ test('review stays prominent while authorized non-final stage moves work in boar
 
 test('new task puts the start and timezone in one disclosure and keeps due date visible', () => {
   const html = render(ui.TaskEditor, { project })
-  assert.equal((html.match(/서울 기준/g) ?? []).length, 1)
+  assert.equal((html.match(/한국 시간 기준/g) ?? []).length, 1)
   assert.match(html, /<details[^>]*><summary>시작일.*?name="start".*?<\/details>/s)
   assert.ok(html.indexOf('name="due"') < html.indexOf('name="start"'))
   assert.equal((html.match(/디자인/g) ?? []).length, 0)
@@ -97,21 +104,25 @@ test('home distinguishes review due today from assigned work and never renders t
   const review = entry(5, { title: '인쇄본 검토', assignee_ids: ['other'], review_status: 'requested', reviewer_id: 'me' })
   const props = { projects: [project], mine: [review], memberId: 'me', today, notices: [] }
   const html = render(ui.HomeDashboard, props)
-  assert.match(html, /오늘 내가 확인할 일 1개/)
+  assert.match(html, /오늘 내가 검토할 일 1개/)
   assert.match(html, /오늘 마감하는 내 담당 일이 없어요/)
-  assert.match(html, /확인 기다리는 중/)
+  assert.match(html, /검토 대기/)
+  assert.match(html, /보기 기준/)
+  assert.match(html, /내가 부탁한 일/)
+  assert.match(html, /점 하나가 그날 마감하는 할 일 하나/)
   assert.equal((html.match(/인쇄본 검토/g) ?? []).length, 1)
   const assigned = render(ui.HomeDashboard, { ...props, mine: [{ ...review, task: { ...review.task, assignee_ids: ['me'] } }] })
   assert.equal((assigned.match(/인쇄본 검토/g) ?? []).length, 1)
-  assert.match(assigned, /오늘 내가 확인할 일 1개/)
-  assert.match(assigned, /위의 확인할 일 외에 오늘 마감하는 내 담당 일이 없어요/)
+  assert.match(assigned, /오늘 내가 검토할 일 1개/)
+  assert.match(assigned, /위의 검토할 일 외에 오늘 마감하는 내 담당 일이 없어요/)
 })
 
 test('workspace navigation takes users to a fresh all-related-work view', () => {
   const html = render(ui.AppShell, { projects: [], name: '민', active: 'home', route: '#home' })
   const links = html.match(/<nav class="mobile-nav".*?<\/nav>/s)?.[0]
-  assert.match(links, /href="#home"[^>]*>.*?오늘<\/a>/)
-  assert.match(links, /href="#tasks\/all"[^>]*>.*?모든 할 일<\/a>/)
+  assert.match(links, /href="#home"[^>]*>.*?홈<\/a>/)
+  assert.match(links, /href="#tasks\/all"[^>]*>.*?내 할 일<\/a>/)
+  assert.match(links, /href="#account"[^>]*>.*?내 정보<\/a>/)
 })
 
 test('first-use and assigned-empty task views give different next steps', () => {
@@ -144,4 +155,33 @@ test('public example and signed-in contact describe what actually opens', () => 
   const html = render(ui.AppShell, { projects: [], name: '민', active: 'account', route: '#account' })
   assert.match(html, /문의 및 삭제 요청/)
   assert.doesNotMatch(html, /과제 예시 보기/)
+})
+
+test('first project, profile and project list expose their next actions and rules', () => {
+  globalThis.sessionStorage = { getItem: () => null }
+  const first = render(ui.HomeDashboard, { projects: [], mine: [], memberId: 'me', today, notices: [] })
+  assert.match(first, /새 프로젝트 만들기/)
+  assert.match(first, /초대 알림 확인하기/)
+  assert.match(render(ui.NewTask, { projects: [], reload: async () => {} }), /새 프로젝트 만들기/)
+  const profile = render(ui.ProfilePage, {})
+  assert.match(profile, /내 정보/)
+  assert.match(profile, /소속 \(선택\)/)
+  assert.match(profile, /JPG·PNG·WebP·GIF, 5MB 이하/)
+  assert.match(profile, /로그인과 초대에 쓰는 이메일이라 여기서는 바꿀 수 없어요/)
+  assert.match(profile, /바꾼 내용이 없어요/)
+  assert.match(profile, /계정 삭제 방법 보기/)
+  globalThis.location = { hash: '#projects' }
+  const list = render(ui.ProjectList, { projects: [{ ...project, description: '포스터 제작', due: '2026-12-25', favorite: true }], reload: async () => {}, onOpen: () => {}, headingRef: { current: null } })
+  assert.match(list, /추천순 \(고정·최근 방문 먼저\)/)
+  assert.match(list, /포스터 제작/)
+  assert.match(list, /프로젝트 종료 12월 25일 \(금\)/)
+  assert.match(list, /디자인 고정 해제/)
+})
+
+test('home week strip counts overflow and the previous-week button points left', () => {
+  globalThis.sessionStorage = { getItem: () => null }
+  const mine = Array.from({ length: 6 }, (_, index) => entry(index + 1))
+  const html = render(ui.HomeDashboard, { projects: [project], mine, memberId: 'me', today, notices: [] })
+  assert.match(html, /\+2/)
+  assert.match(html, /aria-label="이전 주"><svg[^>]*><path d="M15 5l-7 7 7 7"/)
 })

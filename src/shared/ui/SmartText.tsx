@@ -6,10 +6,9 @@ function CopyLink({ url }: { url: string }) {
   async function copy() {
     try {
       await navigator.clipboard.writeText(url)
-      setStatus('복사됨')
+      setStatus('복사했어요.')
     } catch {
-      setStatus('자동 복사에 실패했어요.')
-      window.prompt('주소를 복사하세요.', url)
+      setStatus('자동 복사에 실패했어요. 링크를 길게 눌러 복사해 주세요.')
     }
   }
   return <>
@@ -20,6 +19,7 @@ function CopyLink({ url }: { url: string }) {
 
 export function SmartText({ text }: { text: string }) {
   return <span className="smart-text">{parts(text).map((part, i) => part.href
-    ? <span key={i}><a href={part.href} target="_blank" rel="noopener noreferrer">{part.text}</a> <small className="smart-link-host">{part.host}</small> <CopyLink key={part.href} url={part.href} /></span>
+    ? <span key={i} className="smart-link"><a href={part.href} target="_blank" rel="noopener noreferrer"
+        aria-label={`${part.text} (새 창에서 열림)`} title="새 창에서 열림">{part.text}</a> <small className="smart-link-host">{part.host}</small> <CopyLink key={part.href} url={part.href} /></span>
     : part.text)}</span>
 }

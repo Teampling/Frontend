@@ -1,5 +1,6 @@
 import type { Project, Task } from '../data'
 import type { Snapshot } from '../coordination/api'
+import { formatDayLabel } from '../shared/dates'
 import { taskDeadline, teamDay, teamTime, timedEnd } from '../tasks/taskDates'
 
 export type ShareTask = Task & { reviewIdentity?: string }
@@ -31,7 +32,7 @@ export function publicLabel(value: string, project?: Project) {
 function deadline(task: Task, now: Date) {
   const info = taskDeadline(task, now)
   if (!info) return { label: task.status === '완료' ? '완료' : '마감일 없음', date: '', days: Infinity }
-  const day = info.days === 0 ? '오늘' : info.days === 1 ? '내일' : task.due.slice(5).replace('-', '/')
+  const day = info.days === 0 ? '오늘' : info.days === 1 ? '내일' : formatDayLabel(task.due)
   const time = timedEnd(task)
   const late = info.kind === 'overdue'
   const date = day + (time ? ` ${teamTime(time)}` : '')
@@ -72,8 +73,8 @@ export function shareRows(project: ShareProject, now: Date, mode: Mode) {
     const rank = days < 0 ? 0 : review || changes ? 1 : done ? 4 : needsAction ? 2 : 3
     const recipients = done ? [] : review ? (task.reviewer_id ? [task.reviewer_id] : [])
       : !empty && (changes || !waiting.length) ? [...new Set(task.assignee_ids)] : []
-    const action = review ? '확인 부탁해요' : changes ? '보완한 뒤 다시 확인을 요청해 주세요'
-      : task.review_status === 'approved' ? '승인된 결과를 확인하고 완료로 바꿔 주세요'
+    const action = review ? '검토 부탁해요' : changes ? '수정한 뒤 다시 검토를 요청해 주세요'
+      : task.review_status === 'approved' ? '승인된 결과를 보고 완료로 바꿔 주세요'
       : days < 0 ? '언제 마칠 수 있는지 알려 주세요' : '마무리 부탁해요'
     const requests: string[] = []
     if (!done && empty) requests.push('담당자를 정해 주세요')
@@ -164,8 +165,8 @@ function summary(project: Project, now: Date, titles: boolean) {
   }
   group('기한 지남', open.filter(task => taskDeadline(task, now)?.kind === 'overdue'))
   group('오늘 마감', open.filter(task => taskDeadline(task, now)?.kind === 'today'))
-  group('검토 대기', open.filter(task => task.review_status === 'requested'))
-  group('보완 필요', open.filter(task => task.review_status === 'changes'))
+  group('검토 중', open.filter(task => task.review_status === 'requested'))
+  group('수정 요청', open.filter(task => task.review_status === 'changes'))
   return lines.join('\n') + '\n'
 }
 

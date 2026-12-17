@@ -1,11 +1,11 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import type { Request, Save, Snapshot, Work } from './api'
+import { formatKoreanDate } from '../tasks/taskDates'
 import { helpOwnership, originalWorkUrl } from './routes'
 
 const requestLabel = { help: '도움 요청', transfer: '인계 제안' }
 const requestStatus = { pending: '응답 대기', accepted: '수락', declined: '거절', cancelled: '취소', stale: '만료' }
-const dateFormat = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium', timeZone: 'Asia/Seoul' })
 
 type WorkProps = { data: Snapshot; projectId: string; save: Save; saving: boolean }
 
@@ -27,16 +27,17 @@ export function Dependencies({ data, projectId, save, saving }: WorkProps) {
   function add(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!works.has(upstream) || !downstreamOptions.some(work => work.id === workId)) return
-    void save(`/dependencies/${workId}/${upstream}`, 'PUT').then(ok => { if (ok) setWorkId('') })
+    void save(`/dependencies/${workId}/${upstream}`, 'PUT', undefined, false, '할 일 순서를 연결했어요.').then(ok => { if (ok) setWorkId('') })
   }
   return <section className="tp-coord-section">
     <h2>먼저 끝낼 일</h2>
+    <p>먼저 끝내야 다음 일을 시작할 수 있는 순서를 연결해요. 기다리는 할 일은 먼저 끝낼 일이 완료되면 진행할 수 있어요.</p>
     {downstreams.length ? <ul className="tp-coord-list">
       {downstreams.map(work => <li key={work.id}>
         <h3>{link(work)} 전에 끝낼 일</h3>
         <p className={work.overdue || work.blocked ? 'tp-coord-attention' : ''}>
           {[work.state === 'done' ? '완료' : work.blocked ? '먼저 끝낼 일 대기' : '진행 가능',
-            work.overdue ? '기한 지남' : '', `마감 ${dateFormat.format(new Date(work.end_date))}`].filter(Boolean).join(' · ')}
+            work.overdue ? '기한 지남' : '', `마감 ${formatKoreanDate(work.end_date)}`].filter(Boolean).join(' · ')}
         </p>
         <ul className="tp-coord-edges">
           {dependencies.get(work.id)?.map(id => {
@@ -45,7 +46,7 @@ export function Dependencies({ data, projectId, save, saving }: WorkProps) {
               {link(first)} · {first.state === 'done' ? '완료' : `담당 ${first.assignee_ids.flatMap(id => people.get(id) ?? []).join(', ') || '미배정'}`}
               {work.can_edit_dependencies && <button type="button" disabled={saving}
                 aria-label={`${work.title}의 먼저 끝낼 일 ${first.title} 연결 해제`}
-                onClick={() => void save(`/dependencies/${work.id}/${id}`, 'DELETE')}>연결 해제</button>}
+                onClick={() => void save(`/dependencies/${work.id}/${id}`, 'DELETE', undefined, false, '할 일 순서 연결을 해제했어요.')}>연결 해제</button>}
             </li>
           })}
         </ul>
@@ -71,6 +72,8 @@ function RequestComposer({ data, memberId, initialWorkId, save, saving }: Omit<W
   const [kind, setKind] = useState<Request['kind']>('help')
   const [workId, setWorkId] = useState(initialWorkId ?? '')
   const [recipientId, setRecipientId] = useState('')
+  // Draft text lives in state, so changing the recipient, work, or kind never wipes it.
+  const [fields, setFields] = useState({ progress: '', working_material: '', next_availability: '', remaining: '' })
   const peers = data.people.filter(person => person.id !== memberId)
   const openWorks = data.works.filter(work => work.state !== 'done')
   const assigned = openWorks.filter(work => work.assignee_ids.includes(memberId))
@@ -81,13 +84,26 @@ function RequestComposer({ data, memberId, initialWorkId, save, saving }: Omit<W
   const unavailable = kind === 'transfer' && !assigned.length ? '현재 맡은 일이 없어 넘길 수 없어요.'
     : !peers.length ? '요청을 받을 다른 팀원이 없어요.'
       : !works.length ? kind === 'transfer' ? '인계를 받을 수 있는 팀원이 있는 할 일이 없어요.' : '도움을 요청할 미완료 할 일이 없어요.' : ''
+  const field = (name: keyof typeof fields, label: string, maxLength: number, rows?: number) =>
+    <label>{label}{rows
+      ? <textarea disabled={saving} name={name} rows={rows} required maxLength={maxLength} value={fields[name]}
+          onChange={event => setFields({ ...fields, [name]: event.target.value })} />
+      : <input disabled={saving} name={name} required maxLength={maxLength} value={fields[name]}
+          onChange={event => setFields({ ...fields, [name]: event.target.value })} />}
+      <small className="tp-coord-count">{fields[name].length}/{maxLength}자</small></label>
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!ready || saving) return
-    const form = event.currentTarget
-    void save('/requests', 'POST', { ...Object.fromEntries(new FormData(form)), work_id: workId, recipient_id: recipientId, kind }).then(ok => {
-      if (ok) { form.reset(); setRecipientId('') }
+    const input = kind === 'help'
+      ? { remaining: fields.remaining, work_id: workId, recipient_id: recipientId, kind }
+      : { ...fields, work_id: workId, recipient_id: recipientId, kind }
+    void save('/requests', 'POST', input, false,
+      kind === 'help' ? '도움 요청을 보냈어요.' : '인계 제안을 보냈어요.').then(ok => {
+      if (ok) {
+        setFields({ progress: '', working_material: '', next_availability: '', remaining: '' })
+        setRecipientId('')
+      }
     })
   }
 
@@ -105,14 +121,16 @@ function RequestComposer({ data, memberId, initialWorkId, save, saving }: Omit<W
       {activeWork && <label>받는 팀원<select disabled={saving} required value={ready ? recipientId : ''} onChange={event => setRecipientId(event.target.value)}>
         <option value="">팀원 선택</option>{people.map(person => <option key={person.id} value={person.id}>{person.name}</option>)}
       </select></label>}
-      {ready && <div className="tp-coord-wide tp-request-fields" key={`${kind}:${workId}:${recipientId}`}>
+      {ready && <div className="tp-coord-wide tp-request-fields">
         {kind === 'transfer' && <>
-          <label>진행 상황<textarea disabled={saving} name="progress" rows={2} required maxLength={2000} /></label>
-          <label>작업 파일 위치 또는 링크<input disabled={saving} name="working_material" required maxLength={2000} /></label>
-          <label>다음 응답 가능 시간<input disabled={saving} name="next_availability" required maxLength={160} /></label>
+          {field('progress', '진행 상황', 2000, 2)}
+          {field('working_material', '작업 파일 위치 또는 링크', 2000)}
+          {field('next_availability', '다음 응답 가능 시간', 160)}
         </>}
-        <label>{kind === 'help' ? '도움이 필요한 내용' : '남은 작업'}
-          <textarea disabled={saving} name="remaining" rows={3} required maxLength={2000} /></label>
+        {field('remaining', kind === 'help' ? '도움이 필요한 내용' : '남은 작업', 2000, 3)}
+        <p className="tp-coord-wide">{kind === 'help'
+          ? '도움을 수락해도 담당자는 바뀌지 않아요.'
+          : '상대방이 수락하면 담당자가 상대방으로 바뀌어요.'}</p>
       </div>}
       {ready && <button disabled={saving}>{kind === 'help' ? '도움 요청 보내기' : '인계 제안 보내기'}</button>}
     </>}
@@ -150,23 +168,31 @@ export function Requests({ data, projectId, memberId, initialWorkId, save, savin
     const ownership = helpOwnership((work?.assignee_ids ?? []).flatMap(id => people.get(id) ?? []))
     const decide = (action: 'accept' | 'decline' | 'cancel', button: HTMLButtonElement) => {
       setDecisionFocus({ id: item.id, button })
-      void save(`/requests/${item.id}`, 'PATCH', { action }, action === 'accept' && item.kind === 'transfer')
+      const message = action === 'cancel' ? '요청을 취소했어요.'
+        : action === 'decline' ? '요청을 거절했어요.'
+          : item.kind === 'transfer' ? '인계를 수락했어요. 이제 내가 담당자예요.' : '도움 요청을 수락했어요.'
+      void save(`/requests/${item.id}`, 'PATCH', { action }, action === 'accept' && item.kind === 'transfer', message)
     }
+    const note = <dl>{item.kind === 'transfer' && <>
+      <dt>진행 상황</dt><dd>{item.progress}</dd>
+      <dt>작업 자료</dt><dd>{item.working_material}</dd>
+      <dt>다음 응답 가능 시간</dt><dd>{item.next_availability}</dd>
+    </>}<dt>{item.kind === 'help' ? '도움이 필요한 내용' : '남은 작업'}</dt><dd>{item.remaining}</dd></dl>
     return <li key={item.id} id={`coordination-${item.id}`} tabIndex={-1}>
       <h3><a href={originalWorkUrl(projectId, item.work_id)}>{work?.title ?? '할 일'}</a></h3>
-      <p>{requestLabel[item.kind]} · {requestStatus[item.status]} · {incoming(item) ? `보낸 사람 ${name(item.sender_id)}` : `받는 사람 ${name(item.recipient_id)}`}</p>
+      <p>{requestLabel[item.kind]} · {requestStatus[item.status]} · {incoming(item) ? `보낸 사람 ${name(item.sender_id)}` : `받는 사람 ${name(item.recipient_id)}`}
+        {item.created_at && <> · <time dateTime={item.created_at}>{formatKoreanDate(item.created_at, { time: true })}에 보냈어요</time></>}</p>
       {activeHelp(item) && <p>{ownership} 위의 링크로 원래 할 일을 열 수 있어요.</p>}
+      {item.status === 'pending'
+        ? <div className="tp-request-note">{note}</div>
+        : <details className="tp-request-note"><summary>요청 내용 보기</summary>{note}</details>}
+      {item.status === 'pending' && incoming(item) && <p>{item.kind === 'transfer'
+        ? '수락하면 담당자가 나로 바뀌어요. 할 일이 완료되거나 담당자가 바뀌면 이 제안은 만료돼요.'
+        : `${ownership} 할 일이 완료되면 이 요청은 만료돼요.`}</p>}
       {item.status === 'pending' && <div className="tp-coord-actions">{incoming(item) ? <>
         <button type="button" disabled={saving} onClick={e => decide('accept', e.currentTarget)}>수락</button>
         <button type="button" disabled={saving} onClick={e => decide('decline', e.currentTarget)}>거절</button>
       </> : <button type="button" disabled={saving} onClick={e => decide('cancel', e.currentTarget)}>요청 취소</button>}</div>}
-      <details className="tp-request-note"><summary>요청 내용 보기</summary>
-        <dl>{item.kind === 'transfer' && <>
-          <dt>진행 상황</dt><dd>{item.progress}</dd>
-          <dt>작업 자료</dt><dd>{item.working_material}</dd>
-          <dt>다음 응답 가능 시간</dt><dd>{item.next_availability}</dd>
-        </>}<dt>{item.kind === 'help' ? '도움이 필요한 내용' : '남은 작업'}</dt><dd>{item.remaining}</dd></dl>
-      </details>
     </li>
   }
   return <section className="tp-coord-section">

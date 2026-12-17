@@ -19,7 +19,7 @@ test('coordination clears denied snapshots on manual and post-save reads', () =>
 test('request and contribution controls are disabled while saving', () => {
   const requests = source('coordination/WorkCoordination.tsx').split('function RequestComposer')[1].split('export function Requests')[0]
   const contribution = source('coordination/Portfolio.tsx').split('function OfflineReview')[0]
-  for (const [form, count] of [[requests, 7], [contribution, 3]]) {
+  for (const [form, count] of [[requests, 5], [contribution, 3]]) {
     const controls = form.match(/<(?:input|select|textarea)\b[^>]*>/g)
     assert.equal(controls.length, count)
     for (const control of controls) assert.match(control, /disabled=\{saving\}/)
@@ -33,7 +33,7 @@ test('submission report cannot be edited while its save is pending', () => {
 test('submission revalidates every denied action and keeps drafts on a permitted read', () => {
   const page = source('submission/SubmissionPage.tsx')
   assert.match(page, /await action\(signal\)[\s\S]*?catch \(cause\)[\s\S]*?if \(isAccessFailure\(cause\)\)[\s\S]*?await readStatus\(signal\)/)
-  assert.match(page, /const next = await api\.read\(signal\)[\s\S]*?if \(signal\.aborted\) return false[\s\S]*?setStatus\(next\)[\s\S]*?if \(!next\.can_edit\) setEditor\(null\)/)
+  assert.match(page, /const next = await api\.read\(signal\)[\s\S]*?if \(signal\.aborted\) return false[\s\S]*?setStatus\(next\)[\s\S]*?if \(!next\.can_edit\) \{ setEditor\(null\); clearDraft\(\) \}/)
   assert.match(page, /next\.plan\?\.submitter_id !== memberId && next\.plan\?\.backup_id !== memberId\) setNote\(''\)/)
   for (const operation of ['save', 'confirm', 'report', 'zip']) {
     assert.match(page, new RegExp('await api\\.' + operation + '\\([^\\n]*signal\\)\\n +if \\(signal\\.aborted\\) return'))

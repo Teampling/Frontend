@@ -23,7 +23,7 @@ async function readShareTasks(projectId: string, signal: AbortSignal) {
       `/project/${projectId}/work?page=${page}&size=100`, { signal, cache: 'no-store' })
     for (const work of items) tasks.set(work.id, { ...work, status: workStatus[work.state], due: teamDay(work.end_date) })
     if (tasks.size === total) return [...tasks.values()]
-    if (items.length < 100 || tasks.size > total) throw new Error('할 일 목록이 바뀌었어요. 최신 목록을 다시 확인하세요.')
+    if (items.length < 100 || tasks.size > total) throw new Error('할 일 목록이 바뀌었어요. 최신 목록을 다시 확인해 주세요.')
   }
 }
 
@@ -38,7 +38,7 @@ async function readReviewIdentities(projectId: string, tasks: ShareTask[], signa
         : task.review_status !== 'requested' ? orderedActivity(activity.events).reverse().find(event => event.kind === 'request') : undefined
       if (task.review_status === 'requested' && (!request || request.kind !== 'request' ||
         (request.reviewer_id != null && request.reviewer_id !== task.reviewer_id))) {
-        throw new Error('확인 요청이 바뀌었어요. 최신 상태를 다시 확인하세요.')
+        throw new Error('검토 요청이 바뀌었어요. 최신 상태를 다시 확인해 주세요.')
       }
       task.reviewIdentity = JSON.stringify([request?.id, request?.version, expectedMaterial(activity.events)])
     }))
@@ -206,6 +206,9 @@ function Composer({ source }: { source: Project }) {
   const excluded = rows.filter(row => !selection.ids.includes(row.id))
   const next = nextDeadline(excluded)
   const recipients = new Set(selected.flatMap(row => row.recipients))
+  const copyReason = changes.length ? '바뀐 내용을 먼저 확인해 주세요.'
+    : !snapshot ? '최신 상태를 확인한 뒤에 복사할 수 있어요.'
+    : !text.trim() ? '보낼 할 일을 고르거나 글을 직접 써 주세요.' : ''
   const rowControl = (row: typeof rows[number]) => {
     const checked = selection.ids.includes(row.id)
     const pinned = selection.pin === row.id
@@ -227,28 +230,28 @@ function Composer({ source }: { source: Project }) {
             if (selection.mode !== mode) update({ mode, pin: undefined, names: [],
               ids: defaultRows(shareRows(snapshot, previewTime, mode), mode) })
           }}>{modes[mode]}</button>)}</div>
-        <p>{selection.mode === 'today' ? '오늘 마감과 확인·수정이 필요한 일을 골라요.' : '오늘 갱신된 완료 건과 내일까지 챙길 일을 골라요. 회의에서 정한 내용은 직접 적어 주세요.'}</p>
+        <p>{selection.mode === 'today' ? '오늘 마감과 검토·수정 요청이 있는 일을 골라요.' : '오늘 갱신된 완료 건과 내일까지 챙길 일을 골라요. 회의에서 정한 내용은 직접 적어 주세요.'}</p>
         <details><summary>프로젝트명과 받는 사람 이름 {selection.includeProject || selection.names.length ? '· 포함 항목 있음' : '· 기본 제외'}</summary>
           <label><input type="checkbox" checked={selection.includeProject} onChange={() => update({ includeProject: !selection.includeProject })} />
             프로젝트명 포함 · {publicLabel(snapshot.name, snapshot)}</label>
           {snapshot.member_records?.filter(person => recipients.has(person.id)).map(person => {
             const name = publicLabel(person.username)
-            return <label key={person.id}><input type="checkbox" disabled={!name || name.includes('[비공개]')} checked={selection.names.includes(person.id)}
+            return <label key={person.id}><input type="checkbox" disabled={!name || name.includes('[비공개]')} title={!name || name.includes('[비공개]') ? '연락처처럼 보이는 이름은 공유 글에 넣을 수 없어요.' : undefined} checked={selection.names.includes(person.id)}
               onChange={() => update({ names: toggle(selection.names, person.id) })} /> {name}님 이름 포함</label>
           })}
         </details>
-        {selected.length > 0 && <details><summary>선택한 할 일 {selected.length}개 · 빼기 및 순서 변경</summary>{selected.map(rowControl)}</details>}
+        {selected.length > 0 && <details open><summary>선택한 할 일 {selected.length}개 · 빼기 · 맨 위 고정</summary>{selected.map(rowControl)}</details>}
         {!selected.length && <p>{selection.mode === 'today' ? '공유할 요청이 없어요.' : '정리할 내용이 없어요.'} {next &&
           <button type="button" onClick={() => update({ ids: [next.id], pin: undefined })}>다음 마감 선택</button>}</p>}
         {!!excluded.length && <details><summary>빠진 할 일 {excluded.length}개 · 더 고르기</summary>{excluded.map(rowControl)}</details>}
       </fieldset>
-      <p>자동으로 만든 글은 대화 원문을 빼고 연락처·링크의 흔한 패턴을 가려요. 모든 민감한 정보를 가릴 수는 없으니 보내기 전에 직접 확인하세요.</p>
+      <p>자동으로 만든 글은 대화 원문을 빼고 연락처·링크의 흔한 패턴을 가려요. 모든 민감한 정보를 가릴 수는 없으니 보내기 전에 직접 확인해 주세요.</p>
       {(selected.some(row => row.caution) || selection.includeProject && publicLabel(snapshot.name, snapshot).includes('[비공개]')) &&
         <p className="share-alert">주의 · 대화 원문이나 연락처 등을 가린 줄이 있어요.</p>}
       {editing && <p>직접 고친 글은 유지돼요. 항목을 다시 고르려면 원래대로 돌리세요.</p>}
       <label className="share-preview-label" htmlFor={previewId}>보낼 글 미리보기 · 직접 수정 가능</label>
       <textarea rows={2} id={previewId} ref={preview} readOnly={busy} value={text}
-        placeholder="할 일을 고르거나 직접 작성하세요." onChange={e => update({ draft: e.target.value.replace(/\r\n?/g, '\n') })} />
+        placeholder="할 일을 고르거나 직접 작성해 주세요." onChange={e => update({ draft: e.target.value.replace(/\r\n?/g, '\n') })} />
       {editing && publicLabel(text).split('[비공개]').length > text.split('[비공개]').length &&
         <p className="share-alert">주의 · 직접 쓴 연락처나 링크는 그대로 복사돼요.</p>}
       {!!changes.length && <aside className="share-alert" role="alert">
@@ -261,11 +264,13 @@ function Composer({ source }: { source: Project }) {
     {error && <p role="alert">최신 상태를 확인하지 못했어요. {error}</p>}
     <div className="share-flex">
       {error ? <button type="button" className="st-primary" disabled={busy || checking} onClick={() => setRetry(value => value + 1)}>최신 상태 다시 확인</button>
-        : <button type="button" className="st-primary" disabled={busy || !snapshot || !!changes.length || !text.trim()}
-          onClick={() => void copy()}>내용 복사</button>}
-      {snapshot && <button type="button" disabled={!editing || busy} onClick={() => update({ draft: undefined })}>원래대로</button>}
+        : <><button type="button" className="st-primary" disabled={busy || !snapshot || !!changes.length || !text.trim()}
+          aria-describedby={copyReason ? 'share-copy-reason' : undefined}
+          onClick={() => void copy()}>{busy ? '복사 중' : '내용 복사'}</button>
+          {copyReason && <small id="share-copy-reason">{copyReason}</small>}</>}
+      {snapshot && editing && <button type="button" disabled={busy} onClick={() => update({ draft: undefined })}>원래대로</button>}
       <small role="status">{busy || checking ? '최신 상태 확인 중…' : status || (snapshot
-        ? `마지막 확인 ${previewTime.toLocaleTimeString('ko-KR', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', second: '2-digit' })} (한국 시간)` : '확인 기록 없음')}</small>
+        ? `마지막 확인 ${previewTime.toLocaleTimeString('ko-KR', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit' })} (한국 시간)` : '확인 기록 없음')}</small>
     </div>
   </div>
 }

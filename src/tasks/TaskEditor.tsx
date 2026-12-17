@@ -8,7 +8,7 @@ import { projectMembers } from '../shared/project'
 import { useListState } from '../shared/storage'
 import { SearchField, searchMatches } from '../shared/ui/ListControls'
 import { memberLabel } from './model'
-import { taskEditorCss } from './taskMobileStyles'
+import './taskCollection.css'
 import { planDates, teamDay, teamTime, timedDateChanges, timedEnd } from './taskDates'
 
 type Draft = TaskPlan
@@ -170,20 +170,27 @@ function PlanForm({ project, task, initial, onClose, onSaved, onDeleted, scope, 
     if (reversed()) return setError({ field: !plan.allDay && plan.start === plan.due ? 'dueTime' : 'due', message: '마감을 시작 이후로 선택하세요.' })
     void mutate(() => save(title, detail), onSaved)
   }}>
-    <style>{taskEditorCss}</style>
     <header><h2>{task ? '할 일 수정' : '새 할 일'}</h2><button type="button" disabled={pending} onClick={onClose}>닫기</button></header>
     <p>{initial ? <>대화에서 만든 할 일이 <strong>{project.name}</strong> 팀원 전체에게 보여요.</> : '저장하면 팀원 전체에게 보여요.'}</p>
     <fieldset disabled={pending}>
-      <label>제목<input ref={titleInput} name="title" maxLength={300} required {...fieldError('title')} value={plan.title} onChange={e => change({ title: e.target.value })} />{inlineError('title')}</label>
-      <label>마감일<input type="date" name="due" required value={plan.due} min={plan.start} {...fieldError('due')} onChange={e => change({ due: e.target.value })} />{inlineError('due')}</label>
-      <div className="st-quick">{['오늘', '내일'].map((text, index) => <button key={text} type="button" onClick={() => change({ due: shiftDay(today, index) })}>{text}</button>)}</div>
-      <label>내용 (선택)<textarea name="detail" maxLength={20000} {...fieldError('detail')} value={plan.detail} onChange={e => change({ detail: e.target.value })} />{inlineError('detail')}</label>
+      <label>제목 (필수)<input ref={titleInput} name="title" maxLength={300} required {...fieldError('title')} value={plan.title} onChange={e => change({ title: e.target.value })} />
+        <small className="st-count">{plan.title.length}/300자</small>{inlineError('title')}</label>
+      <label>마감일 (필수)<input type="date" name="due" required value={plan.due} min={plan.start} {...fieldError('due')} onChange={e => change({ due: e.target.value })} />{inlineError('due')}</label>
+      <div className="st-quick">{['오늘', '내일'].map((text, index) => <button key={text} type="button" onClick={() => {
+        const due = shiftDay(today, index)
+        // A quick deadline before the start day moves the start day with it.
+        change(plan.start > due ? { due, start: due } : { due })
+      }}>{text}</button>)}<small>마감일은 꼭 정해야 해요.</small></div>
+      {plan.due && reversed() && <p role="alert">마감이 시작보다 빨라요. 마감을 시작 이후로 선택해 주세요.</p>}
+      <label>내용 (선택)<textarea name="detail" maxLength={20000} {...fieldError('detail')} value={plan.detail} onChange={e => change({ detail: e.target.value })} />
+        <small className="st-count">{plan.detail.length}/20000자</small>{inlineError('detail')}</label>
       <div className="st-people">
         <strong>담당자</strong>
         {members.some(person => person.id === memberId) && !plan.ids.includes(memberId) &&
           <button type="button" onClick={() => toggle(memberId)}>나에게 배정</button>}
         {plan.ids.map(id => <button key={id} type="button" aria-label={memberLabel(project, id) + ' 선택 해제'} onClick={() => toggle(id)}>{memberLabel(project, id)} ×</button>)}
       </div>
+      {!plan.ids.length && <p className="st-warn">담당자를 지정하지 않았어요. 저장하면 ‘담당 지정 필요’로 보여요.</p>}
       <details><summary>담당자 선택</summary>
         <SearchField label="담당자 검색" placeholder="팀원 이름으로 찾기" value={query} onChange={setQuery} />
         <div className="st-options">{options.length ? options.map(({ id }) => <label key={id}>
@@ -195,7 +202,7 @@ function PlanForm({ project, task, initial, onClose, onSaved, onDeleted, scope, 
           onChange={e => {
             const allDay = e.target.checked
             change(allDay ? { allDay } : { allDay, startTime: plan.startTime, dueTime: plan.dueTime ?? '23:59' })
-          }} />종일 <small>서울 기준</small></label>
+          }} />종일 <small>한국 시간 기준</small></label>
         <div className="st-dates">
           <label>시작일<input type="date" name="start" required value={plan.start} {...fieldError('start')} onChange={e => change({ start: e.target.value })} />{inlineError('start')}</label>
           {!plan.allDay && <label>시작 시간<input type="time" name="startTime" required value={plan.startTime ?? (end ? '' : '00:00')} {...fieldError('startTime')} onChange={e => change({ startTime: e.target.value })} />{inlineError('startTime')}</label>}

@@ -5,6 +5,7 @@ import { Avatar } from '../shared/ui/Avatar'
 import { SmartText } from '../shared/ui/SmartText'
 import { memberLabel } from './model'
 import { orderedActivity } from './taskReview'
+import { formatKoreanDate } from './taskDates'
 
 type Context = { project: Project; task: Task }
 type ChecklistProps = Context & {
@@ -13,11 +14,10 @@ type ChecklistProps = Context & {
 }
 const actions: Record<string, string> = {
   result: '결과를 등록했어요', approve: '결과를 승인했어요', changes: '수정을 요청했어요', attachment: '파일을 올렸어요',
-  revision_resolved: '수정 항목을 해결했어요', revision_owner_transferred: '수정 담당을 바꿨어요',
+  revision_resolved: '수정 요청을 해결했어요', revision_owner_transferred: '수정 요청 담당을 바꿨어요',
   handover: '할 일을 인계했어요', checklist: '체크리스트를 변경했어요', state: '상태를 바꿨어요', update: '할 일 정보를 수정했어요',
 }
-const clock = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
-const stamp = (event: WorkEvent) => <time dateTime={event.created_at}>{clock.format(new Date(event.created_at))}</time>
+const stamp = (event: WorkEvent) => <time dateTime={event.created_at}>{formatKoreanDate(event.created_at, { time: true })}</time>
 
 function PreviousAttachment({ event, projectId, workId, position }: { event: WorkEvent; projectId: string; workId: string; position: number }) {
   const [busy, setBusy] = useState(false)
@@ -73,13 +73,16 @@ export function Checklist({ project, task, items, editable, author, blocked, mut
     {items.map((item, index) => <div key={item.id ?? index}>
       <label><input type="checkbox" checked={item.done} disabled={!editable || blocked}
         onChange={() => void save(items.map((row, i) => i === index ? { ...row, done: !row.done } : row))} />{item.text}</label>
-      {author && editable && <button type="button" disabled={blocked} aria-label={item.text + ' 삭제'} onClick={() => void save(items.filter((_, i) => i !== index))}>×</button>}
+      {author && editable && <button type="button" disabled={blocked} aria-label={item.text + ' 삭제'} onClick={() => {
+        if (window.confirm(`‘${item.text}’ 체크리스트 항목을 삭제할까요?`)) void save(items.filter((_, i) => i !== index))
+      }}>×</button>}
     </div>)}
     {author && editable && items.length < 100 && <form onSubmit={async e => {
       e.preventDefault()
       if (text.trim() && await save([...items, { text: text.trim(), done: false }])) setText('')
     }}>
       <input maxLength={300} aria-label="새 항목" placeholder="새 항목" value={text} disabled={blocked} onChange={e => setText(e.target.value)} />
+      {!!text.length && <small className="st-count">{text.length}/300자</small>}
       <button disabled={blocked || !text.trim()}>항목 추가</button>
     </form>}
   </div>
@@ -105,7 +108,7 @@ export function ChangeHistory({ project, task, events, currentAttachment, materi
       uploads.set(event.attachment_id, { id: event.id, position: uploads.size + 1 })
     }
     const label = event.kind !== 'request' ? actions[event.kind] ?? '할 일을 변경했어요'
-      : `${event.reviewer_id ? memberLabel(project, event.reviewer_id) + '님에게 ' : ''}${++requestCount > 1 ? '다시 ' : ''}확인 요청`;
+      : `${event.reviewer_id ? memberLabel(project, event.reviewer_id) + '님에게 ' : ''}${++requestCount > 1 ? '다시 ' : ''}검토 요청`;
     return { event, label }
   }).filter(({ event }) => !materialsOnly || event.kind === 'attachment' || event.kind === 'result' ||
     (event.kind === 'request' && Boolean(event.url))).reverse()

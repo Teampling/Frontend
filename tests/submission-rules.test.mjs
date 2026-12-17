@@ -201,3 +201,32 @@ test('validates manual file names against actual accepted uploads and matching t
     assert.deepEqual(issues(filename, format), [], filename)
   }
 })
+
+test('proposal notes use 해요체, not 합니다체', () => {
+  const draft = propose('예시: PDF 또는 PPTX\n공지 사항을 읽으세요.\n마감: 2026-12-24')
+  for (const notice of draft.notices) assert.doesNotMatch(notice.note, /니다/)
+})
+
+test('plan editor marks the source as required and explains the draft', async () => {
+  const { build } = await import('esbuild')
+  const { createRequire } = await import('node:module')
+  const { createElement } = await import('react')
+  const { renderToStaticMarkup } = await import('react-dom/server')
+  const { outputFiles } = await build({
+    entryPoints: ['src/submission/PlanEditor.tsx'], bundle: true, write: false, platform: 'node',
+    format: 'cjs', jsx: 'automatic', external: ['react'], loader: { '.css': 'empty' },
+  })
+  const mod = { exports: {} }
+  new Function('module', 'exports', 'require', outputFiles[0].text)(mod, mod.exports, createRequire(import.meta.url))
+  const plan = { source: '', source_verified: false, deadline: '', destination: '', submitter_id: '', backup_id: null, conditions: [] }
+  const html = renderToStaticMarkup(createElement(mod.exports.PlanEditor, {
+    status: { members: ['me'], candidates: [] }, plan, setPlan: () => {}, name: id => id,
+    save: () => {}, cancel: () => {}, busy: false, stale: false, saveBlocked: false, focusCondition: null,
+    draftNote: '편집 내용을 초안으로 자동 저장하고 있어요.',
+  }))
+  assert.match(html, /과제 안내 원문 \(필수\)/)
+  assert.match(html, /원문은 꼭 필요해요/)
+  assert.match(html, /초안으로 자동 저장/)
+  assert.match(html, /다음: 낼 것과 담당/)
+  assert.doesNotMatch(html, /니다/)
+})

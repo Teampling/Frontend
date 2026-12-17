@@ -11,8 +11,7 @@ export function More({ shown, total, label, nextId, onMore }: { shown: number; t
 
   return <div className="list-more">
     <small aria-live="polite">{Math.min(shown, total)} / {total}개 표시</small>
-    <button type="button" aria-disabled={shown >= total} onClick={() => {
-      if (shown >= total) return
+    <button type="button" disabled={shown >= total} onClick={() => {
       requestedFocus.current = nextId
       onMore()
     }}>{shown < total ? label + ' 더 보기' : '모두 표시됨'}</button>

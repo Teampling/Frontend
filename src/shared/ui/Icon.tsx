@@ -2,6 +2,7 @@ const paths = {
   "down": "M6 9l6 6 6-6",
   "back": "M20 12H4m7 7-7-7 7-7",
   "right": "M9 5l7 7-7 7",
+  "left": "M15 5l-7 7 7 7",
   "plus": "M5 12h14M12 5v14",
   "search": "M16.4 16.4l4.5 4.5M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0",
   "bell": "M5 10a7 7 0 0 1 14 0v4l2 3H3l2-3zM10 20c1 2 3 2 4 0",
@@ -33,5 +34,5 @@ export function Icon({ name, size = 18 }: { name: keyof typeof paths; size?: num
 }
 
 export function Brand() {
-  return <span className="studio-brand"><img src="/mark.svg" alt="" width="34" height="32" />Teampling</span>
+  return <span className="studio-brand"><img src="/mark.svg" alt="" width="34" height="32" />팀플링</span>
 }

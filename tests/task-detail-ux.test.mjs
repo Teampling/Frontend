@@ -40,7 +40,7 @@ test('history describes repeat requests without duplicating the current or old f
   const reply = event(4, 'comment', { body: '댓글은 이력에 섞이지 않아요' })
   const repeated = event(5, 'request', { ...request, id: '5', created_at: '2026-12-15T01:00:00Z' })
   const html = render(ux.ChangeHistory, { project, task, events: [earlier, upload, result, request, reply, repeated], currentAttachment: 'a' })
-  assert.match(html, /다시 확인 요청/)
+  assert.match(html, /다시 검토 요청/)
   assert.match(html, /이전표지\.png/)
   assert.doesNotMatch(html, /댓글은 이력에 섞이지 않아요|<img|출력 중/)
   assert.equal((html.match(/다운로드/g) ?? []).length, 1)
@@ -112,8 +112,8 @@ test('authorized people can reassign an abandoned issue and the current reviewer
   const issue = { id: 'issue', owner_id: 'previous', reviewer_id: 'previousReviewer', required: true, status: 'open',
     revision: 1, source: upload, region: '하단', requested_change: '여백을 고쳐 주세요' }
   const props = { project, task: { ...task, author_id: 'reviewer' }, workId: 'w', events: [], memberId: 'reviewer' }
-  assert.match(render(ux.RevisionPanel, { ...props, issues: [issue] }), /수정 담당 바꾸기/)
-  assert.doesNotMatch(render(ux.RevisionPanel, { ...props, memberId: 'owner', issues: [issue] }), /수정 담당 바꾸기/)
+  assert.match(render(ux.RevisionPanel, { ...props, issues: [issue] }), /담당 바꾸기/)
+  assert.doesNotMatch(render(ux.RevisionPanel, { ...props, memberId: 'owner', issues: [issue] }), /담당 바꾸기/)
   assert.match(render(ux.RevisionPanel, { ...props, issues: [{ ...issue, status: 'responded' }] }), /해결 처리/)
 })
 
@@ -125,14 +125,14 @@ test('only a required fix tied to the current approval can be reopened by its re
   assert.doesNotMatch(render(ux.RevisionPanel, { ...props, events: [request] }), />다시 열기</)
   assert.match(render(ux.RevisionPanel, { ...props, events: [request, resolved] }), />다시 열기</)
   const history = render(ux.ChangeHistory, { project, task, events: [request, resolved] })
-  assert.match(history, /수정 항목을 해결했어요/)
+  assert.match(history, /수정 요청을 해결했어요/)
   assert.doesNotMatch(history, /issue 2/)
 })
 
 test('approval fails closed for outstanding, unavailable, or unverified required issues', () => {
   const props = { title: task.title, phase: 'ready', decide: true, snapshot: { request: { ...request, attachment_id: null }, result } }
   const panel = remaining => render(ux.TaskReviewPanel, { ...props, remaining })
-  assert.match(panel(2), /고칠 곳 2개 남음/)
+  assert.match(panel(2), /수정 요청 2개 남음/)
   assert.match(panel(2), /disabled=""[^>]*>이 결과 승인/)
   assert.match(panel(undefined), /disabled=""[^>]*>이 결과 승인/)
   assert.doesNotMatch(panel(0), /disabled=""[^>]*>이 결과 승인/)
@@ -142,8 +142,8 @@ test('approval fails closed for outstanding, unavailable, or unverified required
 test('review highlights the requester and next action for each role', () => {
   const panel = memberId => render(ux.TaskReviewPanel, { title: task.title, phase: 'ready', decide: memberId === 'reviewer',
     snapshot: { request, result }, requester: '지우', reviewer: '서윤', collaborator: memberId === 'owner' })
-  assert.match(panel('reviewer'), /지우님이 확인을 부탁했어요/)
-  assert.match(panel('owner'), /서윤님이 확인 중/)
+  assert.match(panel('reviewer'), /지우님이 검토를 부탁했어요/)
+  assert.match(panel('owner'), /서윤님이 검토 중/)
   assert.match(panel('other'), /의견 남기기/)
   assert.doesNotMatch(panel('other'), /이 파일 승인|수정 요청하기/)
 })
@@ -192,7 +192,7 @@ test('next action follows loaded role and workflow, not just the work state', ()
 test('badge counts do not count one attached file once again when a reviewer is requested', () => {
   const comments = [event(4, 'comment')]
   assert.deepEqual(ux.detailCounts([upload, result, request, ...comments], [{ required: false }]), { material: 2, review: 2, comments: 1 })
-  assert.deepEqual(ux.detailCounts([event(1, 'request', { url: 'https://example.test' }), event(2, 'request', { url: 'https://example.test' })], []), { material: 1, review: 2, comments: 0 })
+  assert.deepEqual(ux.detailCounts([event(1, 'request', { url: 'https://example.test' }), event(2, 'request', { url: 'https://example.test' })], []), { material: 1, review: 1, comments: 0 })
 })
 
 test('the assigned member gets the three inline correction steps without losing optional feedback', () => {
@@ -202,6 +202,6 @@ test('the assigned member gets the three inline correction steps without losing 
   const html = render(ux.RevisionPanel, { project, task, workId: 'w', memberId: 'owner', events: [upload, result], issues: [required, feedback],
     flowId: required.id, upload: createElement('button', null, '수정본 선택') })
   assert.match(html, /1\. 수정본 파일 올리기[\s\S]*수정본 선택[\s\S]*2\. 변경 위치·내용 적고 연결[\s\S]*변경 위치 및 내용[\s\S]*3\. 다시 검토 요청/)
-  assert.match(html, /aria-label="참고 의견"[\s\S]*참고 의견은 승인이나 제출을 막지 않아요[\s\S]*참고만 해 주세요/)
+  assert.match(html, /aria-label="선택 수정 요청"[\s\S]*선택 수정 요청은 승인이나 제출을 막지 않아요[\s\S]*참고만 해 주세요/)
   assert.doesNotMatch(html, /<details/)
 })

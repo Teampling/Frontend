@@ -15,12 +15,15 @@ const { outputFiles } = await build({
     const work = (id, title, state, assignee_ids = []) => ({ id, title, state, assignee_ids,
       blocked: id === 'w', overdue: false, can_edit_dependencies: true, end_date: '2026-12-16' })
     const item = (id, status, kind = 'help') => ({ id, status, kind, work_id: 'w', sender_id: 'author',
-      recipient_id: 'me', remaining: '<b>private note</b>', progress: '중간 초안', working_material: 'javascript:example', next_availability: '오후' })
+      recipient_id: 'me', remaining: '<b>private note</b>', progress: '중간 초안', working_material: 'javascript:example',
+      next_availability: '오후', created_at: '2026-12-25T10:00:00Z' })
     const data = {
       works: [work('w', '도록 편집', 'doing', ['author']), work('x', '캡션 정리', 'doing', ['me'])],
       people: [{ id: 'me', name: '받은 사람' }, { id: 'author', name: '지우' }],
       dependencies: [{ work_id: 'w', upstream_id: 'x' }],
-      requests: [item('accepted', 'accepted'), item('waiting', 'pending', 'transfer')], offline: [],
+      requests: [item('accepted', 'accepted'), item('waiting', 'pending', 'transfer')],
+      offline: [{ id: 'off1', owner_id: 'author', reviewer_id: 'me', title: '회의 진행', summary: '회의를 이끌었어요',
+        status: 'pending', correction: '', version: 1 }],
       evidence: [{ id: 'work:x', title: '작성만', summary: '작업 작성' },
         { id: 'result:x', title: '표지 결과', summary: '결과물 등록' }, { id: 'review:x', title: '팀 확인', summary: '검토 승인' }],
     }
@@ -55,6 +58,10 @@ test('received decisions render before the closed composer and keep notes as pla
   assert.doesNotMatch(requests, /<form|href="javascript:/)
   assert.match(requests, /&lt;b&gt;private note&lt;\/b&gt;/)
   assert.match(requests, /담당자는 지우님 그대로예요/)
+  // The request content and its consequence come before the decision buttons.
+  assert.ok(requests.indexOf('중간 초안') < requests.indexOf('수락</button>'))
+  assert.match(requests, /수락하면 담당자가 나로 바뀌어요/)
+  assert.match(requests, /12월 25일 \(금\) 19:00에 보냈어요/)
 })
 
 test('the task help route opens a preselected form without choosing a different recipient', () => {
@@ -78,10 +85,12 @@ test('dependency links work both ways and identify the prerequisite owner', () =
 
 test('portfolio starts with exportable records and leaves the author-only entry out of print selections', () => {
   assert.match(portfolio, /내가 한 일/)
-  assert.ok(portfolio.indexOf('내보낼 기록 선택') < portfolio.indexOf('회의·조사 기록 추가'))
+  assert.ok(portfolio.indexOf('내보낼 기록 선택') < portfolio.indexOf('앱 밖에서 한 일 추가'))
   assert.match(portfolio, /결과물[\s\S]*표지 결과[\s\S]*검토[\s\S]*팀 확인/)
   assert.match(portfolio, /작성·담당 기록[\s\S]*작성만/)
   assert.doesNotMatch(portfolio, /<form|<input[^>]+>\s*<span><strong>작성만/)
+  assert.match(portfolio, /앱 밖에서 한 일[\s\S]*회의 진행[\s\S]*이 내용이 맞아요/)
+  assert.doesNotMatch(portfolio, /오프라인 기여/)
 })
 
 test('the detail shows an unfinished prerequisite through a completed intermediate and clears when it finishes', () => {

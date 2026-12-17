@@ -4,3 +4,23 @@
 .st-tasks .st-review-next { display: block; color: var(--st-muted); font-size: 12px; line-height: 1.4; }
 .st-row a:has(.st-review-cta) { align-items: start; flex-direction: column; justify-content: center; }
 .st-card h3 .st-review-cta { margin-block: 4px; }
+
+/* Formerly injected from taskMobileStyles.ts as JS strings. */
+.st-editor fieldset > .tp-all-day {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+}
+.st-editor .st-dates input { min-width: 0; width: 100%; }
+.st-tasks .st-board { align-items: start; }
+.st-tasks .st-row-review {
+  display: inline-block; margin-inline: 5px 0; color: #963711; font-weight: 650;
+}
+.st-tasks .st-card .st-row-review { margin-inline: 0; margin-top: 4px; }
+.st-tasks .st-row-review[data-review=approved] { color: #42444b; }
+
+.st-search-help { color: var(--st-muted); font-size: 13px; margin: -6px 0 14px; }
+.st-sort { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; }
+.st-count { color: var(--st-muted); font-size: 12px; font-weight: 400; justify-self: end; }
+.st-warn { color: #963711; font-size: 14px; font-weight: 600; }
+.st-assignees .st-more-people { font-size: 12px; font-weight: 700; }

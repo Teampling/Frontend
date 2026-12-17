@@ -103,7 +103,7 @@ test('copy is stopped when the selected work changes even if the hand-edited tex
   const selection = { mode: 'today', ids: ['a'], names: [], includeProject: false, draft: '  실제로 보낼 글\n' }
   const changed = ux.shareCopyPreview(before, after, now, now, selection)
   assert.equal(changed.text, selection.draft)
-  assert.match(changed.changes.join('\n'), /보완[\s\S]*검토자/)
+  assert.match(changed.changes.join('\n'), /수정.*다시 검토[\s\S]*검토자/)
   assert.deepEqual(ux.shareCopyPreview(after, after, now, now, selection).changes, [])
 })
 

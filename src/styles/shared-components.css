@@ -77,3 +77,14 @@
 .segmented { gap: 0; border: 1px solid var(--control-line); border-radius: .25rem; }
 .segmented button { border: 0; border-radius: 0; }
 .segmented button[aria-pressed="true"] { background: var(--accent); color: white; font-weight: 700; }
+
+.field-hint { display: block; color: var(--muted); font-size: .82rem; font-weight: 450; line-height: 1.45; }
+.empty { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
+.empty-action { display: inline-flex; }
+.empty-action :is(a, button) { min-height: 2.75rem; align-content: center; font-weight: 700; }
+.smart-link .copy-url { opacity: 0; pointer-events: none; }
+.smart-link:is(:hover, :focus-within) .copy-url { opacity: 1; pointer-events: auto; }
+@media (hover: none) {
+  .smart-link .copy-url { opacity: 1; pointer-events: auto; }
+}
+.list-more { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }

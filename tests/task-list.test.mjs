@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { assignment, matchesTaskRelation, orderMyTasks, workIsRelevant } from '../src/tasks/taskList.ts'
+import { assignment, matchesTaskRelation, orderMyTasks, sortTasks, workIsRelevant } from '../src/tasks/taskList.ts'
 
 test('My Tasks filters distinguish assignees from authors without excluding their overlap', () => {
   const tasks = [
@@ -64,4 +64,18 @@ test('review is independent from authorship and only active for the requested re
     assert.equal(matchesTaskRelation({ ...task, review_status }, 'review', 'me'), false)
   }
   assert.equal(matchesTaskRelation({ review_status: 'requested' }, 'review'), false)
+})
+
+test('sort options reorder open work and keep completed work last', () => {
+  const rows = [
+    { task: { id: 'b', title: '나중', due: '2026-12-20', status: '진행 중' } },
+    { task: { id: 'a', title: '가나다', due: '2026-12-10', status: '할 일' } },
+    { task: { id: 'done', title: '완료', due: '2026-12-01', status: '완료' } },
+    { task: { id: 'review', title: '검토', due: '2026-12-15', status: '진행 중', review_status: 'requested' } },
+  ]
+  const sorted = sort => sortTasks(rows, sort).map(({ task }) => task.id)
+  assert.deepEqual(sorted('due-desc'), ['b', 'review', 'a', 'done'])
+  assert.deepEqual(sorted('title'), ['a', 'review', 'b', 'done'])
+  assert.deepEqual(sorted('status'), ['a', 'b', 'review', 'done'])
+  assert.deepEqual(sorted('due'), ['a', 'review', 'b', 'done'])
 })

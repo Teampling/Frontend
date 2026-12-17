@@ -25,24 +25,28 @@ export function ProfilePage({ returnTo }: { returnTo?: string }) {
   const photoInput = useRef<HTMLInputElement>(null)
   const savedFields = useRef<FormData>(null)
   const [filename, setFilename] = useState('')
+  const [photoError, setPhotoError] = useState('')
   const [saved, setSaved] = useState(false)
   if (!member) return null
+  const account = member
   const name = member.username || member.email
   function markDirty(value: boolean) {
     dirtyRef.current = value
     setDirty(value)
   }
+  function fieldsChanged(data: FormData) {
+    return (['username', 'organization', 'detail'] as const).some(key => {
+      const value = account[key] ?? ''
+      const initialValue = key === 'detail' ? value.replace(/\r\n?/g, '\n') : value.replace(/[\r\n]/g, '')
+      return data.get(key) !== (savedFields.current?.get(key) ?? initialValue)
+    })
+  }
 
-  return <><FormPanel title="프로필">
+  return <><FormPanel title="내 정보">
     <form className="edit-form" onChange={event => {
       const data = new FormData(event.currentTarget)
       setSaved(false)
-      markDirty(!!photoInput.current?.files?.length || (['username', 'organization', 'detail'] as const)
-        .some(key => {
-          const value = member[key] ?? ''
-          const initialValue = key === 'detail' ? value.replace(/\r\n?/g, '\n') : value.replace(/[\r\n]/g, '')
-          return data.get(key) !== (savedFields.current?.get(key) ?? initialValue)
-        }))
+      markDirty(!!photoInput.current?.files?.length || fieldsChanged(data))
     }} onSubmit={event => {
       event.preventDefault()
       const form = new FormData(event.currentTarget)
@@ -60,31 +64,61 @@ export function ProfilePage({ returnTo }: { returnTo?: string }) {
       })
     }}>
       <fieldset className="edit-form" disabled={action.pending}><div className="profile-photo">
-        <button type="button" className="profile-photo-trigger" aria-label="프로필 사진 변경" onClick={() => photoInput.current?.click()} disabled={action.pending}>
+        <button type="button" className="profile-photo-trigger" aria-label="내 정보 사진 변경" aria-describedby="profile-photo-hint" onClick={() => photoInput.current?.click()} disabled={action.pending}>
           <Avatar name={name} src={member.profile_url ?? undefined} />
           <span className="profile-photo-edit" aria-hidden="true">✎</span>
         </button>
         <div>
-          <strong>프로필 사진</strong>
-          <small>{filename || '사진을 눌러 변경하세요.'}</small>
-          <input hidden ref={photoInput} type="file" name="profile_file" accept="image/jpeg,image/png,image/webp"
-            onChange={event => setFilename(event.currentTarget.files?.[0]?.name ?? '')} />
+          <strong>내 정보 사진 (선택)</strong>
+          <small>{filename || '사진을 눌러 바꿀 수 있어요.'}</small>
+          <small className="field-hint" id="profile-photo-hint">JPG·PNG·WebP·GIF, 5MB 이하만 올릴 수 있어요. 사진 삭제는 아직 지원하지 않아 새 사진으로만 바꿀 수 있어요.</small>
+          {filename && <button type="button" onClick={event => {
+            if (photoInput.current) photoInput.current.value = ''
+            setFilename('')
+            setPhotoError('')
+            const form = event.currentTarget.closest('form')
+            markDirty(form ? fieldsChanged(new FormData(form)) : false)
+          }}>선택한 사진 취소</button>}
+          {photoError && <p className="status-feedback is-error" role="alert">{photoError}</p>}
+          <input hidden ref={photoInput} type="file" name="profile_file" accept="image/jpeg,image/png,image/webp,image/gif"
+            onChange={event => {
+              const file = event.currentTarget.files?.[0]
+              if (file && (file.size > 5 * 1024 * 1024 || !['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(file.type))) {
+                event.currentTarget.value = ''
+                setFilename('')
+                setPhotoError('JPG·PNG·WebP·GIF 형식이고 5MB 이하인 사진을 골라 주세요.')
+                return
+              }
+              setPhotoError('')
+              setFilename(file?.name ?? '')
+            }} />
         </div>
       </div>
-      <label>이메일<input type="email" value={member.email} readOnly /></label>
-      <label>이름<input name="username" defaultValue={member.username ?? ''} required pattern=".*\S.*" title="공백 외의 내용을 입력하세요." /></label>
-      <label>소속<input name="organization" defaultValue={member.organization ?? ''} /></label>
-      <label>소개<textarea name="detail" defaultValue={member.detail ?? ''} /></label>
+      <label>이메일<input type="email" value={member.email} readOnly aria-describedby="profile-email-hint" />
+        <small className="field-hint" id="profile-email-hint">로그인과 초대에 쓰는 이메일이라 여기서는 바꿀 수 없어요.</small></label>
+      <label>이름 (필수)<input name="username" defaultValue={member.username ?? ''} required pattern=".*\S.*" title="공백 외의 내용을 입력해 주세요." /></label>
+      <label>소속 (선택)<input name="organization" defaultValue={member.organization ?? ''} /></label>
+      <label>소개 (선택)<textarea name="detail" defaultValue={member.detail ?? ''} /></label>
       </fieldset>
-      <p className="status-feedback is-error" role="status">{action.error}</p>
-      {saved && <p className="status-feedback" role="status">프로필을 저장했습니다.</p>}
+      {action.error && <p className="status-feedback is-error" role="alert">{action.error}</p>}
+      {saved && <p className="status-feedback" role="status">내 정보를 저장했어요.</p>}
       <div className="actions form-footer">
-        <button className="primary" disabled={action.pending}>{action.pending ? '저장 중' : '저장'}</button>
+        {!dirty && !action.pending && <small className="field-hint" id="profile-save-hint">바꾼 내용이 없어요.</small>}
+        <button className="primary" disabled={action.pending || !dirty} aria-describedby={!dirty && !action.pending ? 'profile-save-hint' : undefined}>{action.pending ? '저장 중' : '저장'}</button>
         <a href={returnTo ?? '#home'}>이전 화면</a>
       </div>
     </form>
   </FormPanel>
     <section className="account-actions"><h2>계정 관리</h2>
+      <p className="muted">계정 삭제(탈퇴)는 아래 개인정보 안내에 적힌 연락처로 요청해 주세요.</p>
+      <button type="button" onClick={() => {
+        const guide = document.querySelector<HTMLDetailsElement>('.public-guide details')
+        if (guide) {
+          guide.open = true
+          guide.scrollIntoView({ behavior: 'smooth', block: 'start' })
+          guide.querySelector('summary')?.focus()
+        }
+      }}>계정 삭제 방법 보기</button>
       <button type="button" disabled={action.pending} onClick={() => {
         if (!dirtyRef.current || confirm('저장하지 않은 변경 사항을 버리고 로그아웃할까요?')) logout()
       }}>로그아웃</button>
