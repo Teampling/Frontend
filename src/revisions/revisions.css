@@ -26,19 +26,22 @@
 .rv-panel button, .rv-panel input, .rv-panel select, .rv-panel textarea {
   color: inherit;
   font: inherit;
-  border: 1px solid #a69990;
-  border-radius: 4px;
+  border: 1px solid #c9bdb4;
+  border-radius: 8px;
   min-block-size: 2.75rem;
   max-inline-size: 100%;
 }
 .rv-panel button {
-  padding: .4rem .65rem;
+  padding: .45rem .85rem;
+  font-weight: 650;
   color: #fff;
   background: #a43d08;
   border-color: #a43d08;
 }
-.rv-panel button.rv-secondary { color: #28231f; background: white; border-color: #a69990; }
-.rv-panel button:disabled { opacity: .65; cursor: wait; }
+.rv-panel button:not(.rv-secondary):hover:not(:disabled) { background: #8d3406; border-color: #8d3406; }
+.rv-panel button.rv-secondary { color: #3a332d; background: white; border-color: #c9bdb4; font-weight: 600; }
+.rv-panel button.rv-secondary:hover:not(:disabled) { background: #faf6f2; }
+.rv-panel button:disabled { opacity: .6; cursor: default; }
 .rv-panel :focus-visible { outline: 2px solid #9e3a07; outline-offset: 3px; }
 .rv-panel .rv-form, .rv-panel .rv-version, .rv-panel .rv-file {
   display: grid;
@@ -51,7 +54,7 @@
   inline-size: 100%;
   box-sizing: border-box;
   background: white;
-  padding: .5rem;
+  padding: .55rem .7rem;
 }
 .rv-panel .rv-list { padding: 0; list-style: none; }
 .rv-panel .rv-list > li {
@@ -73,7 +76,9 @@
   gap: .75rem;
   margin-block-start: .5rem;
 }
-.rv-panel .rv-version { align-content: start; padding: .75rem; border: 1px solid #ded8d2; }
+.rv-panel .rv-version { align-content: start; padding: .85rem; border: 1px solid #e4dbd3; border-radius: 10px; background: #fdfbf9; }
+.rv-panel .rv-version strong { font-size: .95rem; }
+.rv-panel .rv-meta span { font-weight: 600; }
 .rv-panel .rv-image {
   display: block;
   inline-size: 100%;

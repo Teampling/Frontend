@@ -41,10 +41,13 @@
 .st-tasks .search-field, .st-filters, .st-chips, .st-tasks > p { margin-bottom: 14px; }
 .st-chips button, .st-people button { border-color: transparent; background: #e9ebf1; min-height: 44px; min-block-size: 44px; padding: 4px 10px; }
 .st-tasks .search-field, .st-editor .search-field { display: grid; gap: 5px; }
-:is(.st-tasks,.st-editor) .search-control { display: flex; align-items: center; position: relative; }
-:is(.st-tasks,.st-editor) .search-control svg { position: absolute; width: 18px; left: 12px; }
-:is(.st-tasks,.st-editor) .search-control input { width: 100%; padding: 8px 44px 8px 38px; }
-:is(.st-tasks,.st-editor) .search-clear { position: absolute; right: 2px; border: 0; background: transparent; }
+:is(.st-tasks,.st-editor) .search-control { display: flex; align-items: center; position: relative; padding-left: 0; border-color: #cfd1d8; border-radius: 8px; min-height: 44px; }
+:is(.st-tasks,.st-editor) .search-control svg { position: absolute; width: 18px; left: 12px; color: var(--st-muted); }
+:is(.st-tasks,.st-editor) .search-control input { width: 100%; padding: 8px 44px 8px 38px; border: 0; border-radius: 8px; background: transparent; min-height: 42px; }
+:is(.st-tasks,.st-editor) .search-control:focus-within { border-color: #8f9199; outline: 2px solid #315bc7; outline-offset: 2px; }
+:is(.st-tasks,.st-editor) .search-control input:focus-visible { outline: none; }
+:is(.st-tasks,.st-editor) .search-clear { position: absolute; right: 2px; border: 0; background: transparent; min-height: 40px; min-width: 40px; }
+:is(.st-tasks,.st-editor) .search-control input::placeholder { color: #8e9099; }
 .st-empty { color: var(--st-muted); padding: 18px 5px; font-size: 14px; }
 .st-empty button { margin-left: 8px; }
 .st-tabs { display: none; }
@@ -124,7 +127,8 @@
   .st-tasks[data-searching=true] .st-board [data-active=false] { display: block; }
   .st-tasks[data-searching=true] .st-tabs { display: none; }
   .st-tools { min-height: 54px; gap: 4px; flex-wrap: wrap; }
-  .st-tools > button { width: auto; padding-inline: 10px; min-height: 44px; font-size: 13px; }
+  .st-tools > button { width: 44px; flex: 0 0 44px; padding-inline: 0; min-height: 44px; font-size: 13px; }
+  .st-tools > button > span { display: none; }
   .st-tools > button.st-inbox-filter { flex: 0 0 auto; width: auto; padding-inline: 8px; font-size: 12px; }
   .st-tools > button.st-inbox-filter span { display: inline; white-space: nowrap; }
   .st-tools > button.st-inbox-filter svg { display: none; }
@@ -154,8 +158,8 @@
 }
 @container tasks (max-width: 395px) {
   .st-views svg { display: none; }
-  .st-tools > button { flex: 0 0 44px; }
-  .st-tasks .st-views button { min-width: 44px; padding: 0 4px; }
+  .st-views { gap: 0; }
+  .st-tasks .st-views button { min-width: 40px; padding: 0 6px; }
   .st-tabs { gap: 1px; flex-wrap: wrap; }
   .st-tabs button { font-size: 13px; padding: 1px; gap: 3px; }
   .st-calendar .st-line { gap: 4px; }
@@ -198,10 +202,22 @@
 .st-checklist h3 { margin-bottom: 8px; }
 .st-checklist > div, .st-checklist form, .st-checklist label, .st-options label { display: flex; align-items: center; gap: 6px; }
 .st-checklist label, .st-options label { min-height: 44px; flex: 1; font-size: 14px; }
-.st-checklist label:has(:checked) { color: var(--st-muted); text-decoration: line-through; }
-.st-checklist > div > button { border: 0; width: 44px; min-height: 44px; font-size: 19px; color: var(--st-muted); }
+.st-checklist label > span { min-width: 0; }
+.st-checklist label:has(:checked) { color: var(--st-muted); }
+.st-checklist label:has(:checked) > span { text-decoration: line-through; text-decoration-color: #a9a29b; }
+.st-checklist .st-check-row { gap: 2px; padding-inline: 2px; border-radius: 9px; }
+.st-checklist .st-check-row:hover { background: #f7f5f3; }
+.st-checklist .st-check-actions { display: inline-flex; flex: none; align-items: center; gap: 2px; margin-inline-start: auto; }
+.st-checklist .st-check-actions .st-icon-button {
+  display: inline-grid; place-items: center; flex: none; inline-size: 30px; block-size: 30px;
+  min-inline-size: 30px; min-block-size: 30px; min-height: 30px; padding: 0; border: 0; border-radius: 8px;
+  background: transparent; color: #8a8179; font-size: 0; line-height: 0;
+}
+.st-checklist .st-check-actions .st-icon-button:hover:not(:disabled) { background: #ece7e2; color: var(--st-ink); }
+.st-checklist .st-check-actions .st-icon-button.st-icon-danger:hover:not(:disabled) { background: #fbe7e1; color: #b43818; }
+.st-checklist .st-check-actions .st-icon-button:disabled { background: transparent; }
 .st-checklist form input { flex: 1; }
-.st-checklist form { margin-top: 7px; }
+.st-checklist form { margin-top: 8px; }
 .st-event { display: grid; grid-template-columns: 32px minmax(0,1fr); gap: 11px; padding: 10px 0; }
 .st-event .avatar { width: 32px; height: 32px; font-size: 14px; }
 .st-event header { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; font-size: 13px; color: var(--st-muted); }

@@ -85,4 +85,14 @@
 .tp-coordination .tp-coord-form { min-width: 0; }
 .tp-coordination .tp-coord-form :is(input, textarea, select) { min-width: 0; width: 100%; }
 .tp-coordination :is(form, li)[tabindex] { scroll-margin-block: 7rem; }
+.tp-coordination .tp-coord-list > li > p:first-child { color: #6a625a; font-size: .84rem; }
+.tp-coordination .tp-coord-list > li > p:not(:first-child) { font-size: .92rem; line-height: 1.55; }
+.tp-coordination .tp-request-note { background: #faf7f4; border: 1px solid #e9e2dc; border-radius: 9px; padding: 8px 12px; }
+.tp-coordination details.tp-request-note { padding: 0 12px; }
+.tp-coordination .tp-request-note > summary { min-height: 44px; display: list-item; padding-block: .55rem; color: #6a625a; font-size: .88rem; }
+.tp-coordination .tp-request-note dl { display: grid; gap: 5px; margin: 0; }
+.tp-coordination .tp-request-note dt { color: #6a625a; font-size: .82rem; font-weight: 600; line-height: 1.4; }
+.tp-coordination .tp-request-note dd { margin: 0 0 3px; font-size: .93rem; line-height: 1.55; white-space: pre-wrap; }
+.tp-coordination .tp-coord-actions { gap: .5rem; }
+.tp-coordination .tp-coord-list > li + li { border-color: #ebe4dd; }
 .tp-request-history { display: inline-flex; align-items: center; min-height: 44px; text-decoration: underline; text-underline-offset: .24em; }

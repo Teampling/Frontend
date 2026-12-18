@@ -85,6 +85,8 @@
   cursor: pointer;
 }
 .submission-page button.submission-secondary { background: #fff; color: #34302c; border-color: #aaa69f; }
+.submission-page button:not(:disabled, .submission-secondary):hover { background: #8a3208; border-color: #8a3208; }
+.submission-page button.submission-secondary:hover:not(:disabled) { background: #faf7f3; border-color: #8d8780; }
 .submission-page button:disabled { opacity: 1; color: #6b6560; background: #f3f0ec; border-color: #cfc8c0; cursor: default; }
 .submission-page :is(button, input, textarea, select, summary, a):focus-visible { outline: 2px solid #a23b0b; outline-offset: 3px; }
 .submission-page :is(summary, a) { cursor: pointer; color: var(--submission-orange); }

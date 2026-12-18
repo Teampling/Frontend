@@ -23,6 +23,8 @@ const paths = {
   "task": "M20 13v5q0 3-3 3H6q-3 0-3-3V7q0-3 3-3h8M9 11l4 4 8-10",
   "grid": "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
   "home": "M3 10l9-8 9 8v10h-6v-7H9v7H3z",
+  "edit": "M4 20h4L19.5 8.5a2.1 2.1 0 0 0-3-3L5 17v3zM13.5 7.5l3 3",
+  "close": "M6 6l12 12M18 6 6 18",
   "open": "M6 18 18 6M7 6h11v11"
 } as const
 
