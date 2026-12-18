@@ -155,9 +155,10 @@ export function ProjectFiles({ project }: { project: Project }) {
       return <article key={first.work_id}>
         {title && <a href={projectUrl(project, 'work/' + first.work_id)}>{title} →</a>}
         <FileRow file={first} key={first.attachment_id} projectId={project.id} pin={pinFor(first, pins)} />
-        {!!rest.length && <details><summary>같은 할 일의 다른 파일 {rest.length}개</summary>
+        {!!rest.length && <div className="project-file-more">
+          <h3>같은 할 일의 다른 파일 <small>{rest.length}개</small></h3>
           {rest.map(file => <FileRow key={file.attachment_id} projectId={project.id} file={file} pin={pinFor(file, pins)} />)}
-        </details>}
+        </div>}
       </article>
     })}
   </section>

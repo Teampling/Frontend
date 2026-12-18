@@ -93,11 +93,16 @@ test('review stays prominent while authorized non-final stage moves work in boar
   }
 })
 
-test('new task puts the start and timezone in one disclosure and keeps due date visible', () => {
+test('new task shows the schedule and assignee picker in place instead of collapsing them', () => {
   const html = render(ui.TaskEditor, { project })
   assert.equal((html.match(/한국 시간 기준/g) ?? []).length, 1)
-  assert.match(html, /<details[^>]*><summary>시작일.*?name="start".*?<\/details>/s)
-  assert.ok(html.indexOf('name="due"') < html.indexOf('name="start"'))
+  assert.doesNotMatch(html, /<summary>(담당자 선택|시작일)/)
+  assert.equal((html.match(/<details/g) ?? []).length, 1)
+  assert.match(html, /<details class="tp-prerequisite-picker"><summary>먼저 끝낼 일/)
+  assert.match(html, /<div class="st-schedule"[^>]*>[\s\S]*<label>시작일<input[^>]*name="start"/)
+  assert.match(html, /<label>마감일 \(필수\)<input[^>]*name="due"/)
+  assert.ok(html.indexOf('name="start"') < html.indexOf('name="due"'))
+  assert.match(html, /담당자 검색[\s\S]*type="checkbox"/)
   assert.equal((html.match(/디자인/g) ?? []).length, 0)
 })
 

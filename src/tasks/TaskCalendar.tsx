@@ -66,7 +66,10 @@ export function TaskCalendar({ entries, scope, renderTask, searching }: {
         </button>
       })}
     </div>}
-    {byDate.has('') && <details open={searching || undefined}><summary>마감일 없는 할 일 {byDate.get('')?.length}건</summary>{byDate.get('')?.map(renderTask)}</details>}
+    {byDate.has('') && <section className="st-no-due">
+      <h3>마감일 없는 할 일 <small>{byDate.get('')?.length}건</small></h3>
+      {byDate.get('')?.map(renderTask)}
+    </section>}
     {(searching ? [...byDate.keys()].filter(Boolean).sort() : agenda).map(date => {
       const rows = byDate.get(date) ?? []
       return <section key={date}>

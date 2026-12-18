@@ -131,8 +131,6 @@ function PlanForm({ project, task: original, initial, onClose, onSaved, onDelete
     if (pending) return
     const control = error?.field ? form.current?.elements.namedItem(error.field) : error ? errorText.current : conflictText.current
     if (control instanceof HTMLElement) {
-      const disclosure = control.closest('details')
-      if (disclosure) disclosure.open = true
       control.focus({ preventScroll: true })
       control.scrollIntoView({ block: 'center', inline: 'nearest' })
     }
@@ -257,43 +255,44 @@ function PlanForm({ project, task: original, initial, onClose, onSaved, onDelete
       </section>)}
       <label>제목 (필수)<input ref={titleInput} name="title" maxLength={300} required {...fieldError('title')} value={plan.title} onChange={e => change({ title: e.target.value })} />
         <small className="st-count">{plan.title.length}/300자</small>{inlineError('title')}</label>
-      <label>마감일 (필수)<input type="date" name="due" required value={plan.due} min={plan.start} {...fieldError('due')} onChange={e => change({ due: e.target.value })} />{inlineError('due')}</label>
-      <div className="st-quick">{['오늘', '내일'].map((text, index) => <button key={text} type="button" onClick={() => {
-        const due = shiftDay(today, index)
-        // A quick deadline before the start day moves the start day with it.
-        change(plan.start > due ? { due, start: due } : { due })
-      }}>{text}</button>)}<small>마감일은 꼭 정해야 해요.</small></div>
-      {plan.due && reversed() && <p role="alert">마감이 시작보다 빨라요. 마감을 시작 이후로 선택해 주세요.</p>}
+      <div className="st-schedule" role="group" aria-label="일정">
+        <div className="st-schedule-head">
+          <strong>일정</strong>
+          <label className="tp-all-day"><input type="checkbox" checked={plan.allDay}
+            onChange={e => {
+              const allDay = e.target.checked
+              change(allDay ? { allDay } : { allDay, startTime: plan.startTime, dueTime: plan.dueTime ?? '23:59' })
+            }} />종일 <small>한국 시간 기준</small></label>
+        </div>
+        <div className="st-dates">
+          <label>시작일<input type="date" name="start" required value={plan.start} {...fieldError('start')} onChange={e => change({ start: e.target.value })} />{inlineError('start')}</label>
+          <label>마감일 (필수)<input type="date" name="due" required value={plan.due} min={plan.start} {...fieldError('due')} onChange={e => change({ due: e.target.value })} />{inlineError('due')}</label>
+          {!plan.allDay && <label>시작 시간<input type="time" name="startTime" required value={plan.startTime ?? (end ? '' : '00:00')} {...fieldError('startTime')} onChange={e => change({ startTime: e.target.value })} />{inlineError('startTime')}</label>}
+          {!plan.allDay && <label>마감 시간<input type="time" name="dueTime" required value={plan.dueTime ?? ''} {...fieldError('dueTime')} onChange={e => change({ dueTime: e.target.value })} />{inlineError('dueTime')}</label>}
+        </div>
+        <div className="st-quick">{['오늘', '내일'].map((text, index) => <button key={text} type="button" onClick={() => {
+          const due = shiftDay(today, index)
+          // A quick deadline before the start day moves the start day with it.
+          change(plan.start > due ? { due, start: due } : { due })
+        }}>{text}</button>)}<small>마감일은 꼭 정해야 해요.</small></div>
+        {plan.due && reversed() && <p role="alert">마감이 시작보다 빨라요. 마감을 시작 이후로 선택해 주세요.</p>}
+      </div>
       <label>내용 (선택)<textarea name="detail" maxLength={20000} {...fieldError('detail')} value={plan.detail} onChange={e => change({ detail: e.target.value })} />
         <small className="st-count">{plan.detail.length}/20000자</small>{inlineError('detail')}</label>
-      {canAssign ? <>
+      {canAssign ? <div className="st-assignees">
         <div className="st-people">
-          <strong>담당자</strong>
+          <strong>담당자 선택</strong>
           {members.some(person => person.id === memberId) && !plan.ids.includes(memberId) &&
             <button type="button" onClick={() => toggle(memberId)}>나에게 배정</button>}
           {plan.ids.map(id => <button key={id} type="button" aria-label={memberLabel(project, id) + ' 선택 해제'} onClick={() => toggle(id)}>{memberLabel(project, id)} ×</button>)}
         </div>
         {!plan.ids.length && <p className="st-warn">담당자를 지정하지 않았어요. 저장하면 ‘담당 지정 필요’로 보여요.</p>}
-        <details><summary>담당자 선택</summary>
-          <SearchField label="담당자 검색" placeholder="팀원 이름으로 찾기" value={query} onChange={setQuery} />
-          <div className="st-options">{options.length ? options.map(({ id }) => <label key={id}>
-            <input type="checkbox" checked={plan.ids.includes(id)} onChange={() => toggle(id)} />{memberLabel(project, id)}
-          </label>) : '선택할 팀원이 없어요.'}</div>
-        </details>
-      </> : <p className="st-people"><strong>담당자</strong> {task.assignee_ids?.map(id => memberLabel(project, id)).join(', ')}
+        <SearchField label="담당자 검색" placeholder="팀원 이름으로 찾기" value={query} onChange={setQuery} />
+        <div className="st-options">{options.length ? options.map(({ id }) => <label key={id}>
+          <input type="checkbox" checked={plan.ids.includes(id)} onChange={() => toggle(id)} />{memberLabel(project, id)}
+        </label>) : '선택할 팀원이 없어요.'}</div>
+      </div> : <p className="st-people"><strong>담당자</strong> {task.assignee_ids?.map(id => memberLabel(project, id)).join(', ')}
         <small>담당자 배정은 작성자만 할 수 있어요.</small></p>}
-      <details><summary>시작일과 시간 · {plan.allDay ? '종일' : '시간 지정'}</summary>
-        <label className="tp-all-day"><input type="checkbox" checked={plan.allDay}
-          onChange={e => {
-            const allDay = e.target.checked
-            change(allDay ? { allDay } : { allDay, startTime: plan.startTime, dueTime: plan.dueTime ?? '23:59' })
-          }} />종일 <small>한국 시간 기준</small></label>
-        <div className="st-dates">
-          <label>시작일<input type="date" name="start" required value={plan.start} {...fieldError('start')} onChange={e => change({ start: e.target.value })} />{inlineError('start')}</label>
-          {!plan.allDay && <label>시작 시간<input type="time" name="startTime" required value={plan.startTime ?? (end ? '' : '00:00')} {...fieldError('startTime')} onChange={e => change({ startTime: e.target.value })} />{inlineError('startTime')}</label>}
-          {!plan.allDay && <label>마감 시간<input type="time" name="dueTime" required value={plan.dueTime ?? ''} {...fieldError('dueTime')} onChange={e => change({ dueTime: e.target.value })} />{inlineError('dueTime')}</label>}
-        </div>
-      </details>
       <PrerequisitePicker projectId={project.id} taskId={workId} changes={prerequisites} onChange={next => {
         setError(undefined)
         if (task) storeEdits(edits, next)

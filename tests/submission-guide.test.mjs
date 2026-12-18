@@ -29,9 +29,10 @@ test('explains each check with an example at the point of selection', () => {
   }
 })
 
-test('result selection is visible while optional settings stay collapsed', () => {
+test('result selection and backup owner stay visible while only the file spec stays collapsed', () => {
   assert.equal(html.match(/data-condition-result=/g)?.length, 2)
   assert.equal(html.replace(/<details.*?<\/details>/gs, '').match(/data-condition-result=/g)?.length, 2)
+  assert.match(html, /<label>예비 담당자 \(선택\)<select[^>]*><option value="" selected="">지정하지 않음/)
   assert.match(html, /<details class="submission-extra"><summary>파일 규격/)
-  assert.match(html, /<details class="submission-extra"><summary>예비 담당자/)
+  assert.equal((html.match(/<details/g) ?? []).length, 1)
 })

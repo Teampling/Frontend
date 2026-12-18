@@ -306,17 +306,14 @@ export function PlanEditor({ status, plan, setPlan, name, save, cancel, busy, st
               {status.members.map(id => <option key={id} value={id}>{name(id)}</option>)}
             </select>
           </label>
-        </div>
-        <details className="submission-extra" open={plan.backup_id && !status.members.includes(plan.backup_id) ? true : undefined}>
-          <summary>예비 담당자 (선택){plan.backup_id && ` · ${name(plan.backup_id)}`}</summary>
-          <label>예비 담당자 선택
+          <label>예비 담당자 (선택)
             <select value={plan.backup_id ?? ''} onChange={event => update({ backup_id: event.target.value || null })}>
               <option value="">지정하지 않음</option>
               {plan.backup_id && !status.members.includes(plan.backup_id) && <option value={plan.backup_id}>이전 팀원 · 다시 선택 필요</option>}
               {status.members.filter(id => id !== plan.submitter_id).map(id => <option key={id} value={id}>{name(id)}</option>)}
             </select>
           </label>
-        </details>
+        </div>
         <div>
           <h3>제출 전 확인할 항목</h3>
           <p className="submission-muted">낼 파일이나 확인할 일을 하나씩 적고 확인 방법을 고르세요.</p>
