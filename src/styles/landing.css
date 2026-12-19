@@ -1,4 +1,4 @@
-/* Logged-out home: a grounded introduction beside the sign-in panel. */
+/* Logged-out home: a grounded introduction with a thin header and the shared footer. */
 .auth-studio.landing {
   display: block;
   min-height: 100dvh;
@@ -14,19 +14,50 @@
   margin-inline: auto;
   padding-inline: var(--gutter);
 }
+
+.landing-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 4.35rem;
+  padding-block: .85rem;
+  border-bottom: 1px solid #e7e2da;
+}
+.landing-brand { display: inline-flex; align-items: center; flex: none; }
+.auth-studio.landing .landing-brand .studio-brand { margin: 0; font-size: 1.42rem; }
+.auth-studio.landing .landing-brand .studio-brand img { width: 29px; height: auto; }
+.landing-actions { display: flex; align-items: center; flex: none; gap: .3rem; }
+.landing-login, .landing-signup, .landing-back {
+  display: inline-flex;
+  align-items: center;
+  gap: .32rem;
+  min-height: 44px;
+  font-size: .92rem;
+  font-weight: 650;
+  letter-spacing: -.025em;
+  white-space: nowrap;
+}
+.landing-login { padding: .35rem .8rem; border: 1px solid transparent; border-radius: .55rem; background: none; color: var(--ink); }
+.landing-login:hover { background: rgba(28, 29, 34, .05); }
+.landing-signup { padding: .35rem 1rem; border: 1px solid var(--accent); border-radius: .55rem; background: var(--accent); color: #fff; }
+.landing-signup:hover { border-color: var(--accent-hover); background: var(--accent-hover); }
+.landing-back { padding: .35rem .7rem; border: 0; border-radius: .55rem; background: none; color: var(--muted); }
+.landing-back:hover { background: var(--subtle); color: var(--ink); }
+.landing-back svg { flex: none; }
+
 .auth-studio .landing-main {
   flex: 1 0 auto;
   display: grid;
-  grid-template-columns: minmax(0, 1.08fr) minmax(19.5rem, 24.5rem);
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
   align-items: center;
-  gap: clamp(2.25rem, 6vw, 5.5rem);
+  gap: clamp(2.25rem, 6vw, 5rem);
   width: 100%;
   max-width: none;
   margin: 0;
-  padding: clamp(2.25rem, 5vw, 4.5rem) 0 clamp(2rem, 4vw, 3.5rem);
+  padding: clamp(2.25rem, 4.8vw, 4rem) 0 clamp(2rem, 4vw, 3.25rem);
 }
-.landing-intro { min-width: 0; max-width: 32.5rem; }
-.auth-studio.landing .landing-intro .studio-brand { margin-bottom: 1.65rem; font-size: 1.5rem; }
+.landing-intro { min-width: 0; max-width: 34rem; }
 .landing-eyebrow {
   display: flex;
   align-items: center;
@@ -79,8 +110,9 @@
 .landing-step-text small { display: block; margin-top: .16rem; color: var(--muted); font-size: .875rem; line-height: 1.55; letter-spacing: -.02em; }
 
 .landing-preview {
-  margin-top: 1.8rem;
-  max-width: 30rem;
+  justify-self: end;
+  width: 100%;
+  max-width: 31rem;
   overflow: hidden;
   border: 1px solid #e5e0d8;
   border-radius: 14px;
@@ -148,7 +180,16 @@
 .landing-preview-file { display: inline-flex; align-items: center; gap: .32rem; min-width: 0; color: #4b4f58; font-weight: 570; overflow-wrap: anywhere; }
 .landing-preview-check-count { color: var(--brick); font-weight: 650; white-space: nowrap; }
 
-.landing-auth { min-width: 0; align-self: center; }
+.auth-studio.landing .landing-auth-main {
+  flex: 1 0 auto;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: clamp(2rem, 6vh, 4rem) 0 clamp(2.25rem, 5vh, 3.5rem);
+}
+.landing-auth { width: min(100%, 26rem); min-width: 0; }
 .landing-auth .form-panel {
   max-width: none;
   margin: 0;
@@ -173,47 +214,13 @@
   line-height: 1.5;
 }
 
-.landing-footer {
-  display: grid;
-  gap: 1.15rem;
+/* Reuse the signed-in footer, aligned to the landing shell. */
+.auth-studio.landing .workspace-footer {
+  margin-inline: 0;
   padding-block: 1.65rem 1.5rem;
-  border-top: 1px solid #e4dfd7;
-  color: var(--muted);
-  font-size: .875rem;
-  line-height: 1.5;
+  border-top-color: #e4dfd7;
 }
-.landing-footer-top { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 1rem 2.5rem; }
-.landing-footer-brand { display: grid; justify-items: start; gap: .45rem; min-width: 0; }
-.auth-studio .landing-footer-brand .studio-brand { margin: 0; gap: .4rem; font-size: 1.08rem; letter-spacing: -.045em; color: var(--ink); }
-.auth-studio .landing-footer-brand .studio-brand img { width: 22px; height: auto; }
-.landing-footer-brand p { font-size: .83rem; letter-spacing: -.01em; }
-.landing-footer-guide { flex: 1 1 21rem; max-width: 38rem; min-width: 0; }
-.landing-footer .public-guide { margin-top: 0; font-size: .86rem; line-height: 1.65; }
-.landing-footer .public-guide details { border-top: 0; padding: 0; }
-.auth-studio .landing-footer .public-guide summary {
-  display: inline-flex;
-  align-items: center;
-  margin-left: -.6rem;
-  padding: .35rem .6rem;
-  border-radius: .45rem;
-  color: var(--muted);
-  font-weight: 560;
-  letter-spacing: -.015em;
-}
-.auth-studio .landing-footer .public-guide summary:hover { background: var(--subtle); color: var(--ink); }
-.landing-footer .public-guide details[open] > summary { color: var(--ink); font-weight: 650; }
-.landing-footer .public-guide details > p { max-width: 36rem; padding-block: .1rem .35rem; color: #555a64; }
-.landing-footer .public-guide details > ul { margin: .2rem 0 .45rem; padding-left: 1.15rem; }
-.landing-footer .public-guide details > strong { display: inline-block; margin-top: .2rem; color: var(--ink); }
-.landing-footer-meta {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding-top: 1rem;
-  border-top: 1px solid #e4dfd7;
-  font-size: .79rem;
-  letter-spacing: -.01em;
-}
+.auth-studio.landing .workspace-footer-brand .studio-brand { margin: 0; }
 
 @media (max-width: 960px) {
   .auth-studio .landing-main {
@@ -222,24 +229,26 @@
     gap: 2rem;
     padding-block: 1.75rem 2.25rem;
   }
-  .landing-intro, .landing-auth { width: 100%; max-width: 34rem; margin-inline: auto; }
-  .landing-auth { max-width: 28rem; }
-  .landing-preview { max-width: none; }
+  .landing-intro { width: 100%; max-width: 34rem; margin-inline: auto; }
+  .landing-preview { justify-self: stretch; max-width: none; }
 }
 @media (max-width: 560px) {
   .landing-shell { padding-inline: 1.15rem; }
-  .auth-studio.landing .landing-intro .studio-brand { margin-bottom: 1.35rem; font-size: 1.38rem; }
+  .landing-header { min-height: 3.9rem; padding-block: .7rem; }
+  .auth-studio.landing .landing-brand .studio-brand { font-size: 1.34rem; gap: .3rem; }
+  .auth-studio.landing .landing-brand .studio-brand img { width: 27px; }
+  .landing-login, .landing-signup { font-size: .88rem; }
+  .landing-login { padding-inline: .55rem; }
+  .landing-signup { padding-inline: .8rem; }
   .landing-intro h1 { font-size: clamp(1.68rem, 7.8vw, 2.15rem); letter-spacing: -.052em; }
   .landing-lead { font-size: .95rem; }
   .landing-steps li { padding: .7rem 0; gap: .65rem; }
-  .landing-preview { margin-top: 1.45rem; border-radius: 12px; }
+  .landing-preview { border-radius: 12px; }
   .landing-preview-head { padding: .85rem .9rem .78rem; }
   .landing-preview-tasks { padding: .25rem .9rem; }
   .landing-preview-tasks li { gap: .55rem; }
   .landing-preview-task strong { font-size: .87rem; }
   .landing-preview-foot { padding: .68rem .9rem; }
   .landing-auth .form-panel { padding: 1.2rem 1.05rem 1.3rem; border-radius: 12px; }
-  .landing-footer { padding-block: 1.3rem 2rem; }
-  .landing-footer-top { flex-direction: column; align-items: stretch; gap: .55rem; }
-  .landing-footer-guide { flex-basis: auto; max-width: none; }
+  .auth-studio.landing .workspace-footer { padding-block: 1.3rem 2rem; }
 }

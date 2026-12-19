@@ -19,7 +19,7 @@ const { outputFiles } = await build({
 const mod = { exports: {} }
 new Function('module', 'exports', 'require', outputFiles[0].text)(mod, mod.exports, createRequire(import.meta.url))
 
-test('logged-out home introduces the workflow beside the sign-in form', () => {
+test('logged-out home shows the introduction only, with sign-in buttons in the header', () => {
   globalThis.location = { pathname: '/', hash: '' }
   const html = renderToStaticMarkup(createElement(mod.exports.AuthPage))
   assert.match(html, /<h1 id="landing-title">흩어진 팀 일정과 파일,[\s\S]*한곳에서 끝까지<\/h1>/)
@@ -28,7 +28,13 @@ test('logged-out home introduces the workflow beside the sign-in form', () => {
   const preview = html.split('<aside class="landing-preview"')[1].split('</aside>')[0]
   assert.match(preview, /도시경관 조사 · 팀 프로젝트/)
   assert.match(preview, /완료 점검 2\/3/)
-  assert.match(html, /<section class="landing-auth"[\s\S]*<h2[^>]*>로그인<\/h2>[\s\S]*name="email"[\s\S]*name="password"/)
-  assert.match(html, /<footer class="landing-footer">[\s\S]*개인정보 처리 안내/)
+  const header = html.split('<header class="landing-header">')[1].split('</header>')[0]
+  assert.match(header, /<a class="landing-brand"[\s\S]*팀플링/)
+  assert.match(header, /로그인[\s\S]*회원가입/)
+  assert.doesNotMatch(html, /<form|name="email"|name="password"|landing-auth/)
+  assert.match(html, /<footer class="workspace-footer">[\s\S]*개인정보 처리 안내[\s\S]*문의하기[\s\S]*맨 위로/)
+  assert.match(html, /<dialog[^>]*class="privacy-dialog"/)
+  assert.doesNotMatch(html, /<details/)
+  assert.match(html, /© 2026 Teampling/)
   assert.equal((html.match(/<h1/g) ?? []).length, 1)
 })
