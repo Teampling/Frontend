@@ -224,7 +224,7 @@ test('plan editor marks the source as required and explains the draft', async ()
     save: () => {}, cancel: () => {}, busy: false, stale: false, saveBlocked: false, focusCondition: null,
     draftNote: '편집 내용을 초안으로 자동 저장하고 있어요.',
   }))
-  assert.match(html, /과제 안내 원문 \(필수\)/)
+  assert.match(html, /제출 공지 원문 \(필수\)/)
   assert.match(html, /원문은 꼭 필요해요/)
   assert.match(html, /초안으로 자동 저장/)
   assert.match(html, /다음: 낼 것과 담당/)

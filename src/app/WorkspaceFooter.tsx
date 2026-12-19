@@ -43,7 +43,7 @@ export function WorkspaceFooter({ onTop }: { onTop: () => void }) {
     <div className="workspace-footer-top">
       <div className="workspace-footer-brand">
         <Brand />
-        <p>팀 프로젝트 협업 · 일정 · 제출 점검</p>
+        <p>함께 만드는 팀 프로젝트 공간</p>
       </div>
       <nav className="workspace-footer-links" aria-label="도움말">
         <button type="button" className="workspace-footer-link" data-open-privacy onClick={openPrivacy}>개인정보 처리 안내</button>
@@ -53,7 +53,6 @@ export function WorkspaceFooter({ onTop }: { onTop: () => void }) {
     </div>
     <div className="workspace-footer-meta">
       <span>© 2026 Teampling</span>
-      <span>대학생 팀 프로젝트 워크스페이스</span>
     </div>
     <dialog ref={dialog} className="privacy-dialog" aria-labelledby="privacy-dialog-title"
       onClick={event => { if (event.target === event.currentTarget) event.currentTarget.close() }}>

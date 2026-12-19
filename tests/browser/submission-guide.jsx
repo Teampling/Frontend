@@ -31,7 +31,7 @@ const render = memberId => root.render(<SubmissionPage project={{ id: 'p', leade
 async function run() {
   render('lead')
   const start = await until(() => button('제출 조건 설정'), '설정 시작')
-  check(document.body.innerText.includes('학교로 자동 제출되지 않아요'), '제출 범위')
+  check(document.body.innerText.includes('외부 제출처로 자동 제출되지 않아요'), '제출 범위')
   check(find('.submission-guide').innerText.includes('팀장'), '역할 안내')
   fits()
   start.click()
@@ -61,7 +61,7 @@ async function run() {
   const comparison = await until(() => find('.submission-step .submission-source'), '원문 대조')
   comparison.focus()
   check(comparison.scrollHeight > comparison.clientHeight && document.activeElement === comparison &&
-    comparison.getAttribute('aria-label') === '과제 안내 원문', '긴 원문 키보드 접근')
+    comparison.getAttribute('aria-label') === '제출 공지 원문', '긴 원문 키보드 접근')
   fits()
   status.can_edit = false
   status.plan = { source: '보고서 제출', deadline: '2030-05-05T12:00:00Z', submitter_id: 'lead',

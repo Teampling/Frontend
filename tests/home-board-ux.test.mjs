@@ -157,14 +157,15 @@ test('destructive action explains scope without promising restoration', () => {
 })
 
 test('public example and signed-in contact describe what actually opens', () => {
-  assert.match(render(ui.PublicGuide, {}), /과제 예시 보기/)
+  assert.match(render(ui.PublicGuide, {}), /진행 예시 보기/)
   const html = render(ui.AppShell, { projects: [], name: '민', active: 'account', route: '#account' })
   assert.match(html, /문의 및 삭제 요청/)
-  assert.doesNotMatch(html, /과제 예시 보기/)
+  assert.doesNotMatch(html, /진행 예시 보기/)
   const footer = html.match(/<footer class="workspace-footer">[\s\S]*?<\/footer>/)[0]
-  assert.match(footer, /팀 프로젝트 협업 · 일정 · 제출 점검/)
+  assert.match(footer, /함께 만드는 팀 프로젝트 공간/)
   assert.match(footer, /개인정보 처리 안내[\s\S]*문의하기[\s\S]*맨 위로/)
-  assert.match(footer, /© 2026 Teampling[\s\S]*대학생 팀 프로젝트 워크스페이스/)
+  assert.match(footer, /© 2026 Teampling/)
+  assert.doesNotMatch(footer, /대학생 팀 프로젝트 워크스페이스/)
   assert.match(footer, /<dialog[^>]*class="privacy-dialog"/)
   assert.doesNotMatch(footer, /<details/)
 })

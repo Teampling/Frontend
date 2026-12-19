@@ -116,7 +116,7 @@ function ConditionEditor({ condition, candidates, number, source, onChange, onRe
         </label>
       </div>
       <p className={badLimit ? 'submission-error' : 'submission-muted'} id={`submission-size-${condition.id}`}>
-        {badLimit ? '검사할 수 있는 용량을 입력해 주세요 (최대 10 MiB).' : '과제 안내에 적힌 단위 그대로 선택해 주세요.'}
+        {badLimit ? '검사할 수 있는 용량을 입력해 주세요 (최대 10 MiB).' : '제출 안내에 적힌 단위 그대로 선택해 주세요.'}
       </p>
     </details>}
     <button type="button" className="submission-secondary" onClick={onRemove}>항목 삭제</button>
@@ -204,7 +204,7 @@ export function PlanEditor({ status, plan, setPlan, name, save, cancel, busy, st
   const issues = step === 2 ? planIssues(plan, status.members).map(issueTarget) : []
   const result = draft?.result
   const choices = result ? [
-    ...(result.deadline ? [{ key: 'deadline', text: `과제 마감: ${formatKoreanDate(result.deadline, { time: true })} (한국 시간)`, source: result.deadlineSource, exists: Boolean(plan.deadline) }] : []),
+    ...(result.deadline ? [{ key: 'deadline', text: `제출 마감: ${formatKoreanDate(result.deadline, { time: true })} (한국 시간)`, source: result.deadlineSource, exists: Boolean(plan.deadline) }] : []),
     ...(result.destination ? [{ key: 'destination', text: `제출처: ${result.destination}`, source: result.destinationSource, exists: Boolean(plan.destination.trim()) }] : []),
     ...result.conditions.map((condition, index) => ({ key: `${index}`,
       text: `${condition.label} · ${kinds[condition.kind]}${condition.max_bytes ? ` · ${fileSizeSummary(null, condition.max_bytes, plan.source)}` : ''}`,
@@ -236,9 +236,9 @@ export function PlanEditor({ status, plan, setPlan, name, save, cancel, busy, st
     <fieldset className="submission-fields" disabled={busy}>
       <legend className="submission-sr">제출 조건과 담당자</legend>
       <div className="submission-step" hidden={step !== 0}>
-        <p>학교 과제 공지에서 마감과 제출 방법이 적힌 부분을 복사해 붙여 넣어 주세요.</p>
-        <label>과제 안내 원문 (필수)
-          <textarea id="submission-source" required rows={4} placeholder="예: 6월 10일 18시까지 LMS 과제함에 팀별 보고서 PDF 제출" maxLength={20000} value={plan.source}
+        <p>제출 공지에서 마감과 제출 방법이 적힌 부분을 복사해 붙여 넣어 주세요.</p>
+        <label>제출 공지 원문 (필수)
+          <textarea id="submission-source" required rows={4} placeholder="예: 6월 10일 18시까지 이메일 또는 공유 폴더로 최종 보고서 PDF 제출" maxLength={20000} value={plan.source}
             aria-invalid={stepIssues.some(issue => issue.selector === '#submission-source') || undefined}
             onChange={event => { setDraft(null); setSuggestion(''); update({ source: event.target.value }) }} />
           <small className="submission-count">{plan.source.length}/20000자</small>
@@ -288,12 +288,12 @@ export function PlanEditor({ status, plan, setPlan, name, save, cancel, busy, st
       </div>
       <div className="submission-step" hidden={step !== 1}>
         <div className="submission-grid">
-          <label>과제 마감 (한국 시간)
+          <label>제출 마감 (한국 시간)
             <input id="submission-deadline" required type="datetime-local" value={plan.deadline}
               onChange={event => update({ deadline: event.target.value })} />
           </label>
           <label>제출처
-            <input id="submission-destination" required maxLength={500} placeholder="예: LMS 과제함" value={plan.destination}
+            <input id="submission-destination" required maxLength={500} placeholder="예: 이메일, 구글 드라이브, 포털 등" value={plan.destination}
               onChange={event => update({ destination: event.target.value })} />
             <small className="submission-count">{plan.destination.length}/500자</small>
           </label>
@@ -346,7 +346,7 @@ export function PlanEditor({ status, plan, setPlan, name, save, cancel, busy, st
             candidate ? candidateName(candidate) : item.event_id ? '연결한 결과가 최신이 아님' : (item.kind === 'file' || item.kind === 'link') && '결과는 나중에 연결']
           return <li key={item.id}>{[item.label || '이름 없는 항목', kinds[item.kind], ...details].filter(Boolean).join(' · ')}</li>
         })}</ul>}
-        {plan.source.trim() && <div><h4>과제 안내 원문</h4><p className="submission-source" role="region" aria-label="과제 안내 원문" tabIndex={0}>{plan.source}</p></div>}
+        {plan.source.trim() && <div><h4>제출 공지 원문</h4><p className="submission-source" role="region" aria-label="제출 공지 원문" tabIndex={0}>{plan.source}</p></div>}
         {issues.length > 0 && <div className="submission-error" role="alert">
           <p>아래 내용을 고친 뒤 저장해 주세요. 누르면 해당 입력으로 이동해요.</p>
           <ul>{issues.map((issue, index) => <li key={index}>
@@ -356,7 +356,7 @@ export function PlanEditor({ status, plan, setPlan, name, save, cancel, busy, st
         <label className="submission-checkbox">
           <input type="checkbox" checked={plan.source_verified} disabled={issues.length > 0}
             onChange={event => setPlan({ ...plan, source_verified: event.target.checked })} />
-          과제 원문과 마감, 제출처, 낼 것과 담당자를 대조했어요.
+          제출 공지 원문과 마감, 제출처, 낼 것과 담당자를 대조했어요.
         </label>
         {saveBlocked && !busy && <p className="submission-muted">최신 제출 상태를 불러온 뒤 저장할 수 있어요.</p>}
       </div>}

@@ -213,8 +213,8 @@ export function fileSizeSummary(size: number | null, max: number | null, source:
 export function planIssues(plan: Plan, members: string[]) {
   const issues: string[] = []
   const validText = (text: string, max: number) => text.trim() && !text.includes('\0') && text.trim().length <= max
-  if (!validText(plan.source, 20000)) issues.push('과제 안내 원문을 입력하세요.')
-  if (!submissionInstant(plan.deadline)) issues.push('유효한 과제 마감을 한국 시간으로 입력하세요.')
+  if (!validText(plan.source, 20000)) issues.push('제출 공지 원문을 입력하세요.')
+  if (!submissionInstant(plan.deadline)) issues.push('유효한 제출 마감을 한국 시간으로 입력하세요.')
   if (!validText(plan.destination, 500)) issues.push('실제 제출처를 입력하세요.')
   if (!members.includes(plan.submitter_id)) issues.push('현재 팀원 중 제출 담당자를 선택하세요.')
   if (plan.backup_id && (plan.backup_id === plan.submitter_id || !members.includes(plan.backup_id))) issues.push('예비 담당자는 다른 팀원으로 선택하거나 지우세요.')
@@ -338,7 +338,7 @@ export function propose(source: string) {
     else notices.push({ source: '', note })
     return { value: '', source: '' }
   }
-  const deadline = pick(dates, '과제 마감을 확정할 수 없어요. 연도와 시각(한국 시간)을 직접 입력하세요.')
+  const deadline = pick(dates, '제출 마감을 확정할 수 없어요. 연도와 시각(한국 시간)을 직접 입력하세요.')
   const destination = pick(places, '제출처를 확정할 수 없어요. 실제 제출하는 곳을 직접 입력하세요.')
   return { deadline: deadline.value, deadlineSource: deadline.source, destination: destination.value, destinationSource: destination.source, conditions, evidence, notices }
 }
