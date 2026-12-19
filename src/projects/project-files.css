@@ -40,3 +40,6 @@
 .resource-file-labels [data-pin="needs-check"] { background: #fff4eb; border-color: #ecd0ba; color: #913209; }
 
 .project-files .muted button { min-height: 44px; }
+.project-file-more { margin-top: .5rem; padding-top: .5rem; border-top: 1px dashed var(--line); }
+.project-file-more h3 { margin: 0 0 .25rem; font-size: .875rem; font-weight: 650; color: var(--muted); }
+.project-file-more h3 small { font-size: .8125rem; font-weight: 600; }

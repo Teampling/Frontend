@@ -165,6 +165,8 @@ export function ProfilePage({ returnTo, portfolio, ...props }: Props) {
     <section className="account-actions"><h2>계정 관리</h2>
       <p className="muted">탈퇴는 가입한 이메일로 요청해 주세요.</p>
       <button type="button" onClick={() => {
+        const trigger = document.querySelector<HTMLButtonElement>('[data-open-privacy]')
+        if (trigger) { trigger.click(); return }
         const guide = document.querySelector<HTMLDetailsElement>('.public-guide details')
         if (guide) {
           guide.open = true

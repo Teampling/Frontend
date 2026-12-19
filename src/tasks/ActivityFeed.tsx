@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { getAttachment, putChecklist, type CheckItem, type WorkEvent } from '../api/work'
 import type { Project, Task } from '../data'
 import { Avatar } from '../shared/ui/Avatar'
+import { Icon } from '../shared/ui/Icon'
 import { SmartText } from '../shared/ui/SmartText'
 import { memberLabel } from './model'
 import { orderedActivity } from './taskReview'
@@ -41,6 +42,7 @@ function PreviousAttachment({ event, projectId, workId, position }: { event: Wor
   }
   return <div className="tp-history-file">
     <button type="button" disabled={busy} onClick={() => void download()}>
+      <Icon name="down" size={15} />
       {position}번째 업로드 · {filename || '첨부파일'} {busy ? '받는 중…' : '다운로드'}
     </button>
     {error && <span role="alert">{error}</span>}
@@ -93,16 +95,17 @@ export function Checklist({ project, task, items, editable, blocked, error, clea
         <button type="button" disabled={blocked} onClick={() => setEdit(undefined)}>취소</button>
         <button disabled={blocked || !edit.text.trim() || edit.text.trim() === item.text}>저장</button>
       </form>
-      : <div key={item.id ?? index}>
+      : <div key={item.id ?? index} className="st-check-row">
         <label><input type="checkbox" checked={item.done} disabled={!editable || busy}
-          onChange={() => void save(items.map((row, i) => i === index ? { ...row, done: !row.done } : row))} />{item.text}</label>
-        {editable && <>
-          <button type="button" disabled={busy} aria-label={item.text + ' 수정'}
-            onClick={() => setEdit({ index, text: item.text, snapshot: JSON.stringify(items) })}>수정</button>
-          <button type="button" disabled={busy} aria-label={item.text + ' 삭제'} onClick={() => {
+          onChange={() => void save(items.map((row, i) => i === index ? { ...row, done: !row.done } : row))} />
+          <span>{item.text}</span></label>
+        {editable && <span className="st-check-actions">
+          <button type="button" className="st-icon-button" disabled={busy} aria-label={item.text + ' 수정'} title="항목 이름 바꾸기"
+            onClick={() => setEdit({ index, text: item.text, snapshot: JSON.stringify(items) })}><Icon name="edit" size={16} /></button>
+          <button type="button" className="st-icon-button st-icon-danger" disabled={busy} aria-label={item.text + ' 삭제'} title="항목 삭제" onClick={() => {
             if (window.confirm(`‘${item.text}’ 체크리스트 항목을 삭제할까요?`)) void save(items.filter((_, i) => i !== index))
-          }}>×</button>
-        </>}
+          }}><Icon name="close" size={16} /></button>
+        </span>}
       </div>)}
     {editable && items.length < 100 && <form onSubmit={async e => {
       e.preventDefault()
@@ -116,11 +119,9 @@ export function Checklist({ project, task, items, editable, blocked, error, clea
 }
 
 function EventNote({ event }: { event: WorkEvent }) {
-  const [open, setOpen] = useState(false)
   return <div>
     {event.url && <div><SmartText text={event.url} /></div>}
-    {event.body && <><button type="button" aria-expanded={open} onClick={() => setOpen(value => !value)}>{open ? '내용 닫기' : '내용 보기'}</button>
-      {open && <p><SmartText text={event.body} /></p>}</>}
+    {event.body && <p><SmartText text={event.body} /></p>}
   </div>
 }
 

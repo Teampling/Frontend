@@ -6,11 +6,21 @@
 .st-card h3 .st-review-cta { margin-block: 4px; }
 
 /* Formerly injected from taskMobileStyles.ts as JS strings. */
-.st-editor fieldset > .tp-all-day {
+.st-editor .tp-all-day {
   display: flex;
   align-items: center;
+  gap: 2px 6px;
   min-height: 44px;
+  font-size: 14px;
+  font-weight: 610;
 }
+.st-editor .st-assignees, .st-editor .st-schedule { display: grid; gap: 8px; min-width: 0; }
+.st-editor fieldset > .st-schedule { padding-block: 12px 2px; border-top: 1px solid var(--st-line); }
+.st-editor fieldset > .st-assignees { padding-top: 12px; border-top: 1px solid var(--st-line); }
+.st-editor fieldset > .st-assignees + .tp-prerequisite-picker { margin-top: 4px; }
+.st-schedule-head { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; }
+.st-editor .st-schedule-head strong, .st-editor .st-assignees .st-people strong { font-size: 14px; }
+.st-editor .st-schedule .st-quick { margin-top: 0; }
 .st-editor .st-dates input { min-width: 0; width: 100%; }
 .st-tasks .st-board { align-items: start; }
 .st-tasks .st-row-review {

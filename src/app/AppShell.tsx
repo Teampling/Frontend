@@ -8,7 +8,7 @@ import { Avatar } from '../shared/ui/Avatar'
 import { Brand, Icon } from '../shared/ui/Icon'
 import { searchMatches } from '../shared/ui/ListControls'
 import { useAuth } from './AuthProvider'
-import { PublicGuide } from './PublicGuide'
+import { WorkspaceFooter } from './WorkspaceFooter'
 import { WorkspaceProjects } from './workspaceProjects'
 
 export const navigation = [['home', '홈', 'home'], ['projects', '프로젝트', 'grid'], ['tasks', '내 할 일', 'task'], ['chat', '채팅', 'chat'], ['account', '내 정보', 'more']] as const
@@ -121,14 +121,10 @@ export function AppShell({ projects, active, route, name, photo, children, onPro
     <main ref={main} tabIndex={-1}>
       <WorkspaceProjects.Provider value={projects}>{children}</WorkspaceProjects.Provider>
     </main>
-    <footer className="workspace-footer">
-      <span>팀플링</span>
-      <PublicGuide showExample={false} />
-      <button type="button" onClick={() => {
-        main.current?.focus({ preventScroll: true })
-        window.scrollTo({ top: 0, behavior: 'instant' })
-      }}>맨 위로</button>
-    </footer>
+    <WorkspaceFooter onTop={() => {
+      main.current?.focus({ preventScroll: true })
+      window.scrollTo({ top: 0, behavior: 'instant' })
+    }} />
     <nav className="mobile-nav" aria-label="모바일 주 메뉴">{links(true)}</nav>
   </div>
 }

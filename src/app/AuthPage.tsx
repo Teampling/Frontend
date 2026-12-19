@@ -63,7 +63,7 @@ export function AuthPage() {
   return <div className="auth-studio">
     <main>
       <Brand />
-      <p className="auth-promise">팀 과제의 할 일과 파일을 한곳에서 챙겨요.</p>
+      <p className="auth-promise">팀 프로젝트의 할 일과 파일을 한곳에서 챙겨요.</p>
       {invited && <p>초대받은 이메일로 로그인하면 초대 수락 화면으로 돌아가요.</p>}
       {auth.loading ? <p role="status">로그인 상태를 확인하는 중이에요.</p> : <FormPanel title={signup ? '회원가입' : reset ? '비밀번호 재설정' : '로그인'}>
         {mode !== 'login' && <p className="auth-step">{step}

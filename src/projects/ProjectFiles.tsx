@@ -20,7 +20,7 @@ type Filter = 'all' | 'submission' | 'requested' | 'approved' | 'changes'
 type Pin = 'ready' | 'needs-check'
 
 const filters: Record<Filter, string> = {
-  all: '전체', submission: '제출할 파일', requested: '검토 중', approved: '승인됨', changes: '수정 요청',
+  all: '전체', submission: '완료할 파일', requested: '검토 중', approved: '승인됨', changes: '수정 요청',
 }
 const normalize = (value: string) => value.normalize().toLowerCase()
 const pinKey = (workId: string, eventId: string) => `${workId}/${eventId}`
@@ -97,7 +97,7 @@ export function FileRow({ projectId, file, pin }: { projectId: string; file: Art
       <div className="resource-file-labels">
         {ordinal && <span>{ordinal}</span>}
         <span data-review={reviewFor(file)}>{review}</span>
-        {pin && <span data-pin={pin}>{pin === 'ready' ? '제출할 파일' : '제출 파일 다시 확인 필요'}</span>}
+        {pin && <span data-pin={pin}>{pin === 'ready' ? '완료할 파일' : '완료 파일 다시 확인 필요'}</span>}
       </div>
       <small>{file.version != null && `결과 설명 ${file.version}번째 수정본 · `}
         {Math.ceil(file.size_bytes / 1024).toLocaleString('ko-KR')} KB · <time dateTime={file.created_at}>{formatDateTimeLabel(file.created_at)}</time>
@@ -133,7 +133,7 @@ export function ProjectFiles({ project }: { project: Project }) {
   const filtered = Boolean(query.trim() || filter !== 'all')
   function resetFilters() { setQuery(''); setFilter('all') }
   return <section className="project-files"><Heading title="할 일에 첨부된 자료">
-    <a href={projectUrl(project, 'submission')}>제출 점검 →</a>
+    <a href={projectUrl(project, 'submission')}>완료 점검 →</a>
   </Heading>
     <div className="project-file-filters">
       <label>검색<input type="search" placeholder="파일명 또는 할 일 제목" value={query} onChange={e => setQuery(e.target.value)} /></label>
@@ -144,8 +144,8 @@ export function ProjectFiles({ project }: { project: Project }) {
     {!loading && !error && data && <p className="muted" role="status">파일 {shownCount}개{filtered && <> · <button type="button" onClick={resetFilters}>검색·필터 초기화</button></>}</p>}
     {loading && !data && <p role="status">파일을 확인하고 있어요.</p>}
     {error && <p role="alert">{error} <button type="button" onClick={() => void refresh().catch(() => {})}>파일 목록 다시 불러오기</button></p>}
-    {submissionPending && <p role="status">제출 연결을 확인하고 있어요.</p>}
-    {planError && <p role="alert">제출 연결을 확인하지 못했어요. <button type="button" onClick={() => void refreshPlan().catch(() => {})}>제출 연결 다시 확인</button></p>}
+    {submissionPending && <p role="status">완료 점검 정보를 확인하고 있어요.</p>}
+    {planError && <p role="alert">완료 점검 정보를 확인하지 못했어요. <button type="button" onClick={() => void refreshPlan().catch(() => {})}>완료 점검 다시 확인</button></p>}
     {!loading && !error && !submissionPending && !(filter === 'submission' && planError) && !groups.length &&
       (filtered
         ? <Empty action={<button type="button" onClick={resetFilters}>검색·필터 초기화</button>}>일치하는 파일이 없어요.</Empty>
@@ -155,9 +155,10 @@ export function ProjectFiles({ project }: { project: Project }) {
       return <article key={first.work_id}>
         {title && <a href={projectUrl(project, 'work/' + first.work_id)}>{title} →</a>}
         <FileRow file={first} key={first.attachment_id} projectId={project.id} pin={pinFor(first, pins)} />
-        {!!rest.length && <details><summary>같은 할 일의 다른 파일 {rest.length}개</summary>
+        {!!rest.length && <div className="project-file-more">
+          <h3>같은 할 일의 다른 파일 <small>{rest.length}개</small></h3>
           {rest.map(file => <FileRow key={file.attachment_id} projectId={project.id} file={file} pin={pinFor(file, pins)} />)}
-        </details>}
+        </div>}
       </article>
     })}
   </section>

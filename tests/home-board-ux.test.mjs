@@ -93,11 +93,16 @@ test('review stays prominent while authorized non-final stage moves work in boar
   }
 })
 
-test('new task puts the start and timezone in one disclosure and keeps due date visible', () => {
+test('new task shows the schedule and assignee picker in place instead of collapsing them', () => {
   const html = render(ui.TaskEditor, { project })
   assert.equal((html.match(/한국 시간 기준/g) ?? []).length, 1)
-  assert.match(html, /<details[^>]*><summary>시작일.*?name="start".*?<\/details>/s)
-  assert.ok(html.indexOf('name="due"') < html.indexOf('name="start"'))
+  assert.doesNotMatch(html, /<summary>(담당자 선택|시작일)/)
+  assert.equal((html.match(/<details/g) ?? []).length, 1)
+  assert.match(html, /<details class="tp-prerequisite-picker"><summary>먼저 끝낼 일/)
+  assert.match(html, /<div class="st-schedule"[^>]*>[\s\S]*<label>시작일<input[^>]*name="start"/)
+  assert.match(html, /<label>마감일 \(필수\)<input[^>]*name="due"/)
+  assert.ok(html.indexOf('name="start"') < html.indexOf('name="due"'))
+  assert.match(html, /담당자 검색[\s\S]*type="checkbox"/)
   assert.equal((html.match(/디자인/g) ?? []).length, 0)
 })
 
@@ -152,10 +157,17 @@ test('destructive action explains scope without promising restoration', () => {
 })
 
 test('public example and signed-in contact describe what actually opens', () => {
-  assert.match(render(ui.PublicGuide, {}), /과제 예시 보기/)
+  assert.match(render(ui.PublicGuide, {}), /진행 예시 보기/)
   const html = render(ui.AppShell, { projects: [], name: '민', active: 'account', route: '#account' })
   assert.match(html, /문의 및 삭제 요청/)
-  assert.doesNotMatch(html, /과제 예시 보기/)
+  assert.doesNotMatch(html, /진행 예시 보기/)
+  const footer = html.match(/<footer class="workspace-footer">[\s\S]*?<\/footer>/)[0]
+  assert.match(footer, /함께 만드는 팀 프로젝트 공간/)
+  assert.match(footer, /개인정보 처리 안내[\s\S]*문의하기[\s\S]*맨 위로/)
+  assert.match(footer, /© 2026 Teampling/)
+  assert.doesNotMatch(footer, /대학생 팀 프로젝트 워크스페이스/)
+  assert.match(footer, /<dialog[^>]*class="privacy-dialog"/)
+  assert.doesNotMatch(footer, /<details/)
 })
 
 test('first project, profile and project list expose their next actions and rules', () => {

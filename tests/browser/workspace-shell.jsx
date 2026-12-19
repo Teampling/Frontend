@@ -92,14 +92,14 @@ async function verify() {
       <TaskDetail project={{ ...project, tasks: [task] }} taskId="w" reload={async () => {}} />
     </AppShell>)
     await until(() => $('.tp-next-action button') && $('.tp-coordination .tp-coord-section'), 'task actions')
-    const summary = $('.public-guide summary')
-    summary.focus()
+    const privacyTrigger = $('.workspace-footer [data-open-privacy]')
+    privacyTrigger.focus()
     window.scrollTo(0, document.documentElement.scrollHeight); await pause()
-    check(document.activeElement === summary && summary.getBoundingClientRect().bottom <=
+    check(document.activeElement === privacyTrigger && privacyTrigger.getBoundingClientRect().bottom <=
       $('.tp-next-action').getBoundingClientRect().top, 'footer under task action')
     fits('task footer')
   }
-  button('맨 위로').click(); check(document.activeElement === $('main'), 'top focus')
+  button('맨 위로').focus(); button('맨 위로').click(); check(document.activeElement === $('main'), 'top focus')
   render('account');await until(() => $('[name=username]'), 'profile');fits('profile')
   const username = $('[name=username]')
   function type(value) {
@@ -118,8 +118,13 @@ async function verify() {
   button('변경 취소').click();await until(() => username.value === user.username && button('저장').disabled, 'undo')
   type('수정한 이름'); await pause();button('저장').click();await until(() => button('저장')?.disabled && writes.length, 'save')
   type('다른 이름');await pause();button('변경 취소').click();await until(() => username.value === '수정한 이름', 'post-save undo')
-  button('계정 삭제 방법 보기').click();await until(() => $('.public-guide a[href^="mailto:"]'), 'privacy')
-  check(document.activeElement === $('.public-guide summary'), 'guide focus')
+  button('문의하기').focus();await until(() => $('.workspace-footer a[href^="mailto:guide@example.test"]'), 'footer contact')
+  check(document.activeElement === $('.workspace-footer a[href^="mailto:guide@example.test"]'), 'footer contact focus')
+  const deleteGuide = button('계정 삭제 방법 보기')
+  deleteGuide.focus();deleteGuide.click();await until(() => $('.privacy-dialog[open] a[href^="mailto:"]'), 'privacy')
+  check($('.privacy-dialog[open]').contains(document.activeElement), 'guide focus')
+  $('.privacy-dialog[open] button[aria-label="닫기"]').click();await until(() => !$('.privacy-dialog[open]'), 'privacy close')
+  check(document.activeElement === deleteGuide, 'privacy focus return')
   fits('privacy');check(writes.length === 1 && writes[0] === '수정한 이름' && !errors.length, errors.join(';'))
   parent.report('PASS', JSON.stringify({...stats, profile:true, guide:true}))
 }

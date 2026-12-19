@@ -20,5 +20,9 @@
   display: flex; align-items: start; justify-content: space-between; gap: .5rem;
   border-top: 1px solid var(--line); padding-block: .75rem;
 }
-.portfolio-preview li button { flex-shrink: 0; }
+.portfolio-preview li button {
+  flex-shrink: 0; align-self: center; min-height: 36px; padding: 0 10px; border-radius: 8px;
+  border-color: transparent; background: transparent; color: #6b6560; font-size: .85rem;
+}
+.portfolio-preview li button:hover:not(:disabled) { background: #eee8e3; color: #9b370b; }
 .portfolio-preview .tp-coord-actions button:first-child:not(:disabled) { background: var(--accent); color: white; }

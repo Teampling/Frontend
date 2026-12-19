@@ -4,7 +4,7 @@ import type { Request, Save, Snapshot } from './api'
 import { formatKoreanDate } from '../tasks/taskDates'
 import { helpOwnership } from './routes'
 
-const requestLabel = { help: '도움 요청', transfer: '인계 제안' }
+const requestLabel = { help: '도움 요청', transfer: '담당 변경 요청' }
 const requestStatus = { pending: '응답 대기', accepted: '수락', declined: '거절', cancelled: '취소', stale: '만료' }
 
 type WorkProps = { data: Snapshot; projectId: string; save: Save; saving: boolean }
@@ -23,9 +23,9 @@ function RequestComposer({ data, memberId, workId, save, saving }: Omit<WorkProp
   const activeWork = works.find(work => work.id === workId)
   const people = peers.filter(person => kind === 'help' || !activeWork?.assignee_ids.includes(person.id))
   const ready = Boolean(activeWork && people.some(person => person.id === recipientId))
-  const unavailable = kind === 'transfer' && !assigned.length ? '현재 맡은 일이 없어 넘길 수 없어요.'
+  const unavailable = kind === 'transfer' && !assigned.length ? '현재 맡은 일이 없어 담당을 변경할 수 없어요.'
     : !peers.length ? '요청을 받을 다른 팀원이 없어요.'
-      : !works.length ? kind === 'transfer' ? '인계를 받을 수 있는 팀원이 있는 할 일이 없어요.' : '도움을 요청할 미완료 할 일이 없어요.' : ''
+      : !works.length ? kind === 'transfer' ? '담당 변경을 받아 줄 팀원이 있는 할 일이 없어요.' : '도움을 요청할 미완료 할 일이 없어요.' : ''
   const field = (name: keyof typeof fields, label: string, maxLength: number, rows?: number) =>
     <label>{label}{rows
       ? <textarea disabled={saving} name={name} rows={rows} required maxLength={maxLength} value={fields[name]}
@@ -41,7 +41,7 @@ function RequestComposer({ data, memberId, workId, save, saving }: Omit<WorkProp
       ? { remaining: fields.remaining, work_id: workId, recipient_id: recipientId, kind }
       : { ...fields, work_id: workId, recipient_id: recipientId, kind }
     void save('/requests', 'POST', input, false,
-      kind === 'help' ? '도움 요청을 보냈어요.' : '인계 제안을 보냈어요.').then(ok => {
+      kind === 'help' ? '도움 요청을 보냈어요.' : '담당 변경 요청을 보냈어요.').then(ok => {
       if (ok) {
         setFields({ progress: '', working_material: '', next_availability: '', remaining: '' })
         setRecipientId('')
@@ -53,7 +53,7 @@ function RequestComposer({ data, memberId, workId, save, saving }: Omit<WorkProp
     <label>요청 종류<select disabled={saving} value={kind} onChange={event => {
       setKind(event.target.value === 'transfer' ? 'transfer' : 'help')
       setRecipientId('')
-    }}><option value="help">도움 요청</option><option value="transfer">인계 제안</option></select></label>
+    }}><option value="help">도움 요청</option><option value="transfer">담당 변경 요청</option></select></label>
     {unavailable ? <p className="tp-coord-wide">{unavailable}</p> : <>
       {activeWork && <label>받는 팀원<select disabled={saving} required value={ready ? recipientId : ''} onChange={event => setRecipientId(event.target.value)}>
         <option value="">팀원 선택</option>{people.map(person => <option key={person.id} value={person.id}>{person.name}</option>)}
@@ -69,7 +69,7 @@ function RequestComposer({ data, memberId, workId, save, saving }: Omit<WorkProp
           ? '도움을 수락해도 담당자는 바뀌지 않아요.'
           : '상대방이 수락하면 담당자가 상대방으로 바뀌어요.'}</p>
       </div>}
-      {ready && <button disabled={saving}>{kind === 'help' ? '도움 요청 보내기' : '인계 제안 보내기'}</button>}
+      {ready && <button disabled={saving}>{kind === 'help' ? '도움 요청 보내기' : '담당 변경 요청 보내기'}</button>}
     </>}
   </form>
 }
@@ -107,7 +107,7 @@ export function Requests({ data, memberId, workId, compose, save, saving }: Work
       setDecisionFocus({ id: item.id, button })
       const message = action === 'cancel' ? '요청을 취소했어요.'
         : action === 'decline' ? '요청을 거절했어요.'
-          : item.kind === 'transfer' ? '인계를 수락했어요. 이제 내가 담당자예요.' : '도움 요청을 수락했어요.'
+          : item.kind === 'transfer' ? '담당 변경을 수락했어요. 이제 내가 담당자예요.' : '도움 요청을 수락했어요.'
       void save(`/requests/${item.id}`, 'PATCH', { action }, action === 'accept' && item.kind === 'transfer', message)
     }
     const note = <dl>{item.kind === 'transfer' && <>
@@ -121,9 +121,9 @@ export function Requests({ data, memberId, workId, compose, save, saving }: Work
       {activeHelp(item) && <p>{ownership}</p>}
       {item.status === 'pending' || item.kind === 'help'
         ? <div className="tp-request-note">{note}</div>
-        : <details className="tp-request-note"><summary>지난 인계 내용 보기</summary>{note}</details>}
+        : <details className="tp-request-note"><summary>지난 담당 변경 내용 보기</summary>{note}</details>}
       {item.status === 'pending' && incoming(item) && <p>{item.kind === 'transfer'
-        ? '수락하면 담당자가 나로 바뀌어요. 할 일이 완료되거나 담당자가 바뀌면 이 제안은 만료돼요.'
+        ? '수락하면 담당자가 나로 바뀌어요. 할 일이 완료되거나 담당자가 바뀌면 이 요청은 만료돼요.'
         : `${ownership} 할 일이 완료되면 이 요청은 만료돼요.`}</p>}
       {item.status === 'pending' && <div className="tp-coord-actions">{incoming(item) ? <>
         <button type="button" disabled={saving} onClick={e => decide('accept', e.currentTarget)}>수락</button>
@@ -132,7 +132,7 @@ export function Requests({ data, memberId, workId, compose, save, saving }: Work
     </li>
   }
   return <section className="tp-coord-section">
-    <h3 ref={heading} tabIndex={-1}>도움 요청과 인계 제안</h3>
+    <h3 ref={heading} tabIndex={-1}>팀원 요청</h3>
     {!!pending.length && <strong>나에게 온 요청 {pending.length}개</strong>}
     {pending.length ? <ul className="tp-coord-list">{pending.map(row)}</ul> : null}
     {!!accepted.length && <><h3>도와주기로 한 일</h3><ul className="tp-coord-list">{accepted.map(row)}</ul></>}

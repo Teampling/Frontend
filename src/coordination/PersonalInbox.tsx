@@ -16,7 +16,7 @@ export function InboxSections({ rows, showPending, onOpen }: {
       <h2>받은 요청함 · 답할 요청 {pending.length}개</h2>
       <ul>{pending.map(item => <li key={item.id}>
         <a id={`personal-request-${item.id}`} href={requestUrl(item.project_id, item.work_id, item.id)} onClick={onOpen}>
-          <strong>{item.work_title}</strong><small>{item.project_name} · {item.sender_name}님의 {item.kind === 'help' ? '도움 요청' : '인계 제안'}</small>
+          <strong>{item.work_title}</strong><small>{item.project_name} · {item.sender_name}님의 {item.kind === 'help' ? '도움 요청' : '담당 변경 요청'}</small>
         </a>
       </li>)}</ul>
     </section>}
@@ -61,6 +61,6 @@ export function PersonalInbox({ projects, showPending = true, onOpen }: {
   }, [active, retry])
   if (!active) return null
   const allowed = new Set(projects.map(project => project.id))
-  return failed ? <p role="alert">도움과 인계 목록을 불러오지 못했어요. <button type="button" onClick={() => setRetry(n => n + 1)}>도움과 인계 다시 불러오기</button></p>
+  return failed ? <p role="alert">팀원 요청 목록을 불러오지 못했어요. <button type="button" onClick={() => setRetry(n => n + 1)}>팀원 요청 다시 불러오기</button></p>
     : <InboxSections rows={rows.filter(item => allowed.has(item.project_id))} showPending={showPending} onOpen={onOpen} />
 }

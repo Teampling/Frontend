@@ -37,7 +37,7 @@ export function TaskDetail({ project, taskId, reload, returnTo, focusId }: Props
   const task = project.tasks.find(item => item.id === taskId)
   const back = returnTo ?? projectUrl(project, 'work')
   const previous = returnTo?.startsWith('#tasks') ? '내 할 일' : returnTo === '#home' ? '홈'
-    : returnTo?.endsWith('/requests') ? '도움과 인계 내역' : returnTo?.endsWith('/overview') ? '프로젝트 개요' : returnTo?.endsWith('/resources') ? '자료' : '프로젝트 할 일'
+    : returnTo?.endsWith('/requests') ? '팀원 요청 내역' : returnTo?.endsWith('/overview') ? '프로젝트 개요' : returnTo?.endsWith('/resources') ? '자료' : '프로젝트 할 일'
   return <section className="st-detail">
     <a className="st-back" href={back}><Icon name="back" size={17} />{previous}</a>
     {task ? <Details key={`${memberId}/${project.id}/${taskId}`} {...{ memberId, project, task, reload, back, focusId }} />
@@ -184,7 +184,7 @@ function TaskCoordination({ project, memberId, task, reload, focusId, summary }:
 }) {
   const compose = focusId === 'compose'
   const completed = task.status === '완료'
-  return <section className="tp-coordination" aria-label="도움 요청과 인계 제안, 할 일 순서">
+  return <section className="tp-coordination" aria-label="팀원 요청, 할 일 순서">
     <CoordinationPanel projectId={project.id} reload={reload} focusId={focusId}>
       {({ data, save, saving }) => <>
         {summary && createPortal(<section className="tp-coordination">

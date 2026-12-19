@@ -19,19 +19,24 @@ const html = renderToStaticMarkup(createElement(mod.exports.PlanEditor, {
   status: { members: ['me'], candidates: [] }, name: id => id, focusCondition: 'file',
 }))
 
-test('explains each check with an example at the point of selection', () => {
+test('offers the four check methods on every item without a wizard or source form', () => {
   const rows = html.split('<fieldset class="submission-condition">').slice(1)
   assert.equal(rows.length, 4)
-  for (const [index, pattern] of [/검토 승인.*파일 형식/, /올린 사람 외의 팀원/, /팀원 한 명/, /팀원 모두/].entries()) {
-    const row = rows[index].split('</fieldset>')[0]
-    assert.match(row, pattern)
-    assert.match(row, /예:/)
+  for (const label of ['파일 검사', '링크 접근 확인', '팀원 한 명 확인', '팀원 모두 확인']) {
+    assert.match(rows[0], new RegExp(`<option[^>]*>${label}</option>`))
   }
+  assert.match(rows[0], /<legend>항목 1<\/legend>/)
+  assert.match(html, /<h2>완료 조건 설정<\/h2>/)
+  assert.doesNotMatch(html, /<textarea|#submission-source|원문에서 조건 제안|다음:|이전|대조했어요/)
+  assert.doesNotMatch(html, /<details/)
 })
 
-test('result selection is visible while optional settings stay collapsed', () => {
+test('keeps result linking for file and link items and shows the file rule inline only for files', () => {
   assert.equal(html.match(/data-condition-result=/g)?.length, 2)
-  assert.equal(html.replace(/<details.*?<\/details>/gs, '').match(/data-condition-result=/g)?.length, 2)
-  assert.match(html, /<details class="submission-extra"><summary>파일 규격/)
-  assert.match(html, /<details class="submission-extra"><summary>예비 담당자/)
+  assert.equal(html.match(/class="submission-file-rule"/g)?.length, 1)
+  assert.match(html, /data-condition-filename="file"/)
+  assert.match(html, /<label>예비 담당자 \(선택\)<select id="submission-backup"[^>]*><option value="" selected="">지정하지 않음/)
+  assert.match(html, /<button type="submit">저장<\/button><button type="button" class="submission-secondary">취소<\/button>/)
+  assert.doesNotMatch(html, /제출|submission-destination/)
+  assert.doesNotMatch(html, /니다/)
 })

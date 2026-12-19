@@ -100,7 +100,7 @@ async function verify() {
   fill(recipient(), 'guest')
   await until(() => $('[name=progress]'), 'transfer body')
   for (const [name, text] of Object.entries({ progress: '초안', working_material: '발표.pdf', next_availability: '내일', remaining: '발표' })) fill($(`[name=${name}]`, compose()), text)
-  fits(); click('인계 제안 보내기')
+  fits(); click('담당 변경 요청 보내기')
   await until(() => $('#coordination-r2'), 'outgoing transfer')
   check(writes[1].kind === 'transfer' && writes[1].work_id === 'w' && writes[1].recipient_id === 'guest', 'wrong transfer')
   open('reviewer', '#tasks')

@@ -164,7 +164,7 @@ test('assignee has planning and state controls without losing contact or handove
   assert.match(html, /민.*님과 채팅/)
   const viewer = await detail({ assignee_ids: [] })
   assert.match(viewer, /민.*님과 채팅/)
-  assert.match(viewer, /도움 요청과 인계 제안/)
+  assert.match(viewer, /팀원 요청/)
   assert.match(viewer, /작성자와 담당자/)
   assert.doesNotMatch(viewer, /오탈자 확인 상태|할 일 인계받기|<button[^>]*>할 일 수정/)
   assert.match(await detail({ author_id: 'gone' }), /할 일 인계받기/)
@@ -314,6 +314,16 @@ test('rejects oversized private files without sending a multipart body', async t
   await assert.rejects(async () => work.uploadAttachment('p', 'w', new File([new Uint8Array(10 * 1024 * 1024 + 1)], 'art.png', { type: 'image/png' })), /10 MiB/)
   assert.equal(fetch.mock.callCount(), 0)
 })
+test('checklist edit and delete actions are quiet icon buttons that keep their accessible names', async () => {
+  const { Checklist } = await load('src/tasks/ActivityFeed.tsx', [auth])
+  const props = { project, task, editable: true, blocked: false, clearError() {}, mutate: async () => true }
+  const html = render(Checklist, { ...props, items: [{ id: 'a', text: '설문 표 확인', done: false }] })
+  assert.match(html, /<button[^>]*class="st-icon-button"[^>]*aria-label="설문 표 확인 수정"[^>]*><svg/)
+  assert.match(html, /<button[^>]*class="st-icon-button st-icon-danger"[^>]*aria-label="설문 표 확인 삭제"[^>]*><svg/)
+  assert.doesNotMatch(html, />수정<|>×</)
+  const readonly = render(Checklist, { ...props, editable: false, items: [{ id: 'a', text: '설문 표 확인', done: false }] })
+  assert.doesNotMatch(readonly, /st-icon-button/)
+})
 test('a long thread does not push the latest comment or result into the change history', async () => {
   const { ActivityFeed, ChangeHistory } = await load('src/tasks/ActivityFeed.tsx', [auth])
   const events = ['result', 'attachment', ...Array(14).fill('comment'), 'request'].map((kind, i) => ({
@@ -329,6 +339,7 @@ test('a long thread does not push the latest comment or result into the change h
   const history = render(ChangeHistory, { project, task, events })
   assert.match(history, /href="https:\/\/example.org\/art"/)
   assert.match(history, /인쇄용.pdf/)
-  assert.match(history, /<button[^>]*aria-expanded="false"[^>]*>내용 보기/ )
+  assert.match(history, /<p><[^>]*>검수 요청<\//)
+  assert.doesNotMatch(history, /내용 보기|내용 닫기/)
   assert.doesNotMatch(history, /comment-15/)
 })

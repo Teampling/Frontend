@@ -189,7 +189,7 @@ async function editPlanAsAssignee() {
   fill($('[name=title]', form), '수정 발표 자료 검토')
   fill($('[name=detail]', form), '담당자가 수정한 내용')
   fill($('[name=due]', form), '2026-12-18')
-  $('.tp-all-day', form).closest('details').open = true
+  check(visible($('.tp-all-day', form)) && visible($('[name=start]', form)), 'schedule fields are hidden behind a disclosure')
   $('.tp-all-day input', form).click()
   await until(() => visible($('[name=startTime]', form)), 'time controls missing')
   fill($('[name=start]', form), '2026-12-17')

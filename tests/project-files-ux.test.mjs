@@ -65,10 +65,10 @@ test('same-name file rows expose upload ordinals, independent review and pin lab
   const previous = row(fixture[1], 'needs-check')
   assert.match(previous, /1번째 업로드/)
   assert.match(previous, /다시 검토 필요/)
-  assert.match(previous, /제출 파일 다시 확인 필요/)
+  assert.match(previous, /완료 파일 다시 확인 필요/)
   assert.match(previous, /같은 이름\.pdf \(1번째 업로드\) 다운로드/)
-  assert.doesNotMatch(row(fixture[2]), /제출할 파일/)
-  assert.match(row(fixture[4], 'ready'), /제출할 파일/)
+  assert.doesNotMatch(row(fixture[2]), /완료할 파일/)
+  assert.match(row(fixture[4], 'ready'), /완료할 파일/)
 })
 
 test('one failed or missing condition blocks the submission badge for the same upload', async () => {
