@@ -117,7 +117,7 @@ function Workspace({ member }: { member: Account }) {
     home: '홈', projects: '프로젝트', tasks: '내 할 일', chat: '채팅', account: '내 정보', invite: '프로젝트 초대',
   }[visiblePage] ?? '프로젝트')
   const tabLabel = ({ overview: '개요', work: '할 일', notices: '공지', resources: '자료', submission: '제출 점검',
-    requests: '도움과 인계', rooms: '채팅', members: '팀원', settings: '설정' } as Record<string, string>)[tab]
+    requests: '팀원 요청', rooms: '채팅', members: '팀원', settings: '설정' } as Record<string, string>)[tab]
   useEffect(() => {
     document.title = selected
       ? [taskTitle, tab === 'overview' ? undefined : tabLabel, selected.name, '팀플링'].filter(Boolean).join(' · ')

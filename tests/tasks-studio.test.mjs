@@ -164,7 +164,7 @@ test('assignee has planning and state controls without losing contact or handove
   assert.match(html, /민.*님과 채팅/)
   const viewer = await detail({ assignee_ids: [] })
   assert.match(viewer, /민.*님과 채팅/)
-  assert.match(viewer, /도움 요청과 인계 제안/)
+  assert.match(viewer, /팀원 요청/)
   assert.match(viewer, /작성자와 담당자/)
   assert.doesNotMatch(viewer, /오탈자 확인 상태|할 일 인계받기|<button[^>]*>할 일 수정/)
   assert.match(await detail({ author_id: 'gone' }), /할 일 인계받기/)

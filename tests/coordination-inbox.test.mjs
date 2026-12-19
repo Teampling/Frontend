@@ -54,6 +54,9 @@ const { requests, otherTask, bystander, direct, dependencies, portfolio, persona
 
 test('received decisions render before the closed composer and keep notes as plain text', () => {
   assert.match(requests, /나에게 온 요청 1개/)
+  assert.match(requests, /팀원 요청/)
+  assert.match(requests, /담당 변경 요청/)
+  assert.doesNotMatch(requests, /인계 제안/)
   assert.ok(requests.indexOf('수락</button>') < requests.indexOf('새 요청'))
   assert.match(requests, /보낸 사람 지우/)
   assert.doesNotMatch(requests, /<form|href="javascript:/)
@@ -73,6 +76,7 @@ test('the task help route opens a preselected form without choosing a different 
 
 test('personal inbox keeps pending requests separate from accepted help and uses original task links', () => {
   assert.match(personal, /받은 요청함[\s\S]*#project\/p\/work\/w\/waiting/)
+  assert.match(personal, /담당 변경 요청/)
   assert.match(personal, /도와주기로 한 일[\s\S]*#project\/p\/work\/w/)
   assert.match(personal, /담당자는 지우님 그대로예요/)
   assert.doesNotMatch(personal, /#project\/p\/work\/w\/accepted/)

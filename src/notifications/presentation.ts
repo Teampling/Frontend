@@ -153,7 +153,7 @@ export const notificationCategories = [
   { id: 'notice', label: '공지' },
   { id: 'work', label: '할 일' },
   { id: 'review', label: '검토·수정 요청' },
-  { id: 'coordination', label: '도움·인계' },
+  { id: 'coordination', label: '도움·담당 변경' },
   { id: 'submission', label: '제출' },
   { id: 'project', label: '프로젝트·초대' },
   { id: 'other', label: '기타' },
