@@ -22,12 +22,13 @@ new Function('module', 'exports', 'require', outputFiles[0].text)(mod, mod.expor
 test('logged-out home shows the introduction only, with sign-in buttons in the header', () => {
   globalThis.location = { pathname: '/', hash: '' }
   const html = renderToStaticMarkup(createElement(mod.exports.AuthPage))
-  assert.match(html, /<h1 id="landing-title">흩어진 팀 일정과 파일,[\s\S]*한곳에서 끝까지<\/h1>/)
-  assert.match(html, /할 일 배분부터 팀원 요청, 마감 전 완료 점검까지/)
-  for (const title of ['할 일 · 담당자 정리', '팀원 요청 · 파일 모으기', '마감 전 완료 점검']) assert.match(html, new RegExp(title))
-  const preview = html.split('<aside class="landing-preview"')[1].split('</aside>')[0]
-  assert.match(preview, /도시경관 조사 · 팀 프로젝트/)
-  assert.match(preview, /완료 점검 2\/3/)
+  const main = html.split('<main class="landing-main">')[1].split('</main>')[0]
+  assert.match(main, /함께 만드는[\s\S]*팀 프로젝트 공간/)
+  assert.match(main, /예시 프로젝트[\s\S]*동네 산책 지도 만들기/)
+  for (const label of ['할 일', '팀원 요청과 자료', '달력과 완료 점검']) assert.match(main, new RegExp(`>${label}\\s*</button>`))
+  assert.match(main, /담당자[\s\S]*마감일/)
+  assert.deepEqual([...main.matchAll(/class="sample-state [^"]+">([^<]+)</g)].map(m => m[1]).sort(), ['할 일', '진행 중', '완료'].sort())
+  assert.doesNotMatch(main, /검토 요청/)
   const header = html.split('<header class="landing-header">')[1].split('</header>')[0]
   assert.match(header, /<a class="landing-brand"[\s\S]*팀플링/)
   assert.match(header, /로그인[\s\S]*회원가입/)

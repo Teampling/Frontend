@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 284" width="520" height="284" fill="none" stroke="#281f19" stroke-width="2.7" stroke-linejoin="round" stroke-linecap="round">
+  <defs>
+    <pattern id="hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(28)">
+      <path d="M1 0v5" stroke-width="1.3"/>
+    </pattern>
+    <pattern id="dots" width="6" height="6" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#281f19" stroke="none"/>
+    </pattern>
+    <path id="sheet" d="M31 228 93 81l114-27 112 26 103-29-24 157-109 39-115-26Z"/>
+    <clipPath id="edges"><use href="#sheet"/></clipPath>
+    <g id="tree">
+      <path fill="#faf6ec" d="M-3 0C-24 1-10-34 0-34 11-34 21 0 3 0Z"/>
+      <path d="M0 9v-27m0 11 5-6"/>
+    </g>
+    <g id="house">
+      <path d="M0 0v-23l15-16 27 5 11 16v24L26 3Z" fill="#fffaf0"/>
+      <path d="M15-39 26-21v24m0-24 27 3-11-16Z" fill="#281f19"/>
+      <path d="M8 0v-13l8 1V1m19-12v5m9-4v5"/>
+    </g>
+  </defs>
+  <use href="#sheet" transform="translate(8 9)" fill="url(#hatch)"/>
+  <use href="#sheet" fill="#fffdf5"/>
+  <g clip-path="url(#edges)">
+    <path fill="#f0e7d8" stroke="none" d="m207 54 112 26-30 167-115-26Z"/>
+    <path fill="#e6ddc7" stroke="none" d="M39 184 176 83l-6-45-104 17Zm163 53 52-43 134 35-80 44Z"/>
+    <path d="M49 209 203 85l87 20 143-41M80 242l75-65 37-6 30-14 101 26 88-39M91 105l68 87 17 56M269 96l-68 149M312 213l107-43" stroke="#d1c4ad" stroke-width="7"/>
+    <path d="M63 59c22 74 121 53 175 79 77 38 20 97 64 137" stroke="#fffdf5" stroke-width="30"/>
+    <path d="M63 59c22 74 121 53 175 79 77 38 20 97 64 137" stroke="#92b5b3" stroke-width="21"/>
+    <path d="M73 88q8 9 18 14m22 11q12 5 31 7m78 12q9 2 17 6m32 32q5 8 5 18" stroke="#fffdf5" stroke-width="2"/>
+    <path d="M174 221 207 54m112 26-30 167" stroke-width="1.7"/>
+    <path d="M145 129q-12 7-37 7t-39 41q46 2 76-48ZM306 213c16-44 40-29 65-18l-2 43Z" fill="url(#dots)" stroke="none"/>
+    <path d="m139 138 14-34 14 3-13 35Z" fill="#fffdf5"/>
+    <path d="m146 137 14-30" stroke-width="1.6"/>
+  </g>
+  <use href="#sheet"/>
+  <use href="#tree" x="122" y="96"/>
+  <use href="#tree" transform="translate(142 99) scale(.7)"/>
+  <use href="#house" transform="translate(221 104) rotate(5) scale(.86)"/>
+  <use href="#tree" x="324" y="199"/>
+  <use href="#tree" transform="translate(345 204) scale(.75)"/>
+  <path d="M111 197c41-5 42-56 88-42 24 7 10 36 35 34 24-2 7-38 40-55 22-11 46 10 76-13" stroke="#b33912" stroke-width="4" stroke-dasharray="6 8"/>
+  <circle cx="104" cy="198" r="8" fill="#ef5826"/>
+  <ellipse cx="350" cy="120" rx="18" ry="5" fill="#281f19"/>
+  <path d="M350 118s-38-43-38-68c0-22 16-38 38-38s39 16 39 38c0 26-39 68-39 68Z" fill="#ed5525"/>
+  <circle cx="350" cy="50" r="14.5" fill="#fffaf0"/>
+  <path d="M322 47q1-12 12-20" stroke="#fffaf0"/>
+  <g transform="translate(365 175) rotate(-40)">
+    <path d="M0 0 33-13h124q12 0 12 13t-12 13H33Z" fill="#ed5525"/>
+    <path d="M0 0 33-13l-4 9 7 5-3 12Z" fill="#fff2d9"/>
+    <path d="M0 0 13-5l1 10ZM36 2h102v11H33Z" fill="#281f19"/>
+    <path d="M38-7h93" stroke="#fff2d9" stroke-width="2"/>
+    <path d="M138-13h11v26h-11Z" fill="#fff2d9"/>
+  </g>
+  <path d="m40 67 16 6m-7-29 16 16m8-32 3 21m353 160 19 5m-31 8 13 13M268 24v20m-10-10h20"/>
+  <circle cx="26" cy="152" r="3" fill="#281f19"/>
+  <path d="m153 246 4 10 10 3-10 4-4 10-4-10-10-4 10-3Z" fill="#ed5525"/>
+</svg>

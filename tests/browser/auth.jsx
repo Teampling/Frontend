@@ -90,7 +90,7 @@ function settleFooter(where) {
 }
 function settleLanding() {
   check($('.landing-header') && $('.landing-header .landing-brand') && $('.landing-header .landing-actions'), 'landing header missing')
-  check($('.landing-main .landing-intro') && $('.landing-main .landing-preview'), 'landing main missing')
+  check($('.landing-main .landing-intro') && $('.landing-main .landing-sample'), 'landing main missing')
   check(!$('.landing-auth') && !$('form') && !$('input[name=email]'), 'login form on landing')
   check(button('로그인') && button('회원가입'), 'header buttons')
   const header = $('.landing-header'), brand = $('.landing-header .landing-brand'), actions = $('.landing-header .landing-actions')
@@ -102,22 +102,14 @@ function settleLanding() {
   check(loginRect.height >= 44 && signupRect.height >= 44, 'header button target')
   check(headerRect.height <= 90, 'header height ' + headerRect.height)
   const heading = $('#landing-title')
-  check(heading.textContent.includes('흩어진 팀 일정과 파일') && heading.textContent.includes('한곳에서 끝까지'), 'headline')
-  check(all('.landing-steps li').length === 3, 'workflow items')
-  check(all('.landing-step-text strong').map(el => el.textContent).join('|') === '할 일 · 담당자 정리|팀원 요청 · 파일 모으기|마감 전 완료 점검', 'workflow titles')
-  check($('.landing-preview') && all('.landing-preview-tasks li').length === 3, 'preview')
-  check(all('.landing-chip').length === 3, 'chips')
-  const intro = $('.landing-intro'), preview = $('.landing-preview')
-  const introRect = intro.getBoundingClientRect(), previewRect = preview.getBoundingClientRect()
-  if (width > 960) {
-    check(previewRect.left >= introRect.right - 1, 'desktop columns ' + JSON.stringify({ intro: introRect.right, preview: previewRect.left }))
-    check(Math.abs(introRect.top + introRect.height / 2 - (previewRect.top + previewRect.height / 2)) < 140, 'desktop alignment')
-  } else {
-    check(previewRect.top >= introRect.bottom - 1, 'mobile stack')
-  }
-  check(previewRect.right <= width + 1 && previewRect.left >= 0, 'preview inside viewport')
-  for (const el of all('.landing-step-text small, .landing-preview-task, .landing-chip, .landing-lead, .landing-intro h1')) {
-    check(el.getBoundingClientRect().right <= width + 1, 'clipped ' + el.className + ' ' + el.textContent.slice(0, 20))
+  check(heading.textContent.includes('팀 프로젝트 공간'), 'headline')
+  const introRect = $('.landing-intro').getBoundingClientRect(), previewRect = $('.landing-sample').getBoundingClientRect()
+  check(previewRect.top >= introRect.bottom - 1 && previewRect.right <= width + 1 && previewRect.left >= 0, 'preview placement')
+  check(all('.sample-state').map(el => el.textContent).join('|') === '완료|진행 중|할 일', 'task states')
+  check(!$('.landing-main').textContent.includes('검토 요청'), 'invalid task state')
+  for (const el of all('.sample-switch button, .sample-tasks td, .sample-tasks th, .landing-intro h1')) {
+    const rect = el.getBoundingClientRect()
+    check(rect.left >= 0 && rect.right <= width + 1 && el.scrollWidth <= el.clientWidth + 1, 'clipped ' + el.textContent)
   }
   settleFooter('landing')
   fits('landing')
@@ -140,7 +132,7 @@ function settleAuth(view, heading) {
 async function verify() {
   root.render(<AuthProvider><Shell /></AuthProvider>)
   const capture = new URL(location.href).searchParams.has('capture')
-  await until(() => $('#landing-title') && $('.studio-brand img')?.naturalWidth, 'landing')
+  await until(() => $('#landing-title') && $('.studio-brand img')?.naturalWidth && $('.landing-intro img')?.naturalWidth, 'landing')
   const layout = settleLanding()
   if (capture) { parent.report('PASS', JSON.stringify({ width, capture: true, ...layout })); return }
 
@@ -150,6 +142,24 @@ async function verify() {
   check(!all('[role=alert]').length, 'initial errors shown')
   check(!document.body.textContent.includes('만료'), 'expired message on first visit')
   check(!storageWrites.length, 'web storage writes ' + storageWrites)
+
+  const tabs = all('.sample-switch button')
+  check(tabs.length === 3 && tabs.every(el => el.getBoundingClientRect().height >= 44), 'preview buttons')
+  check(tabs[0].getAttribute('aria-pressed') === 'true', 'initial task preview')
+  for (const [index, expected] of [
+    [1, ['도움 요청', '담당 변경 요청', '산책지도_v1.pdf', '산책지도_v2.pdf']],
+    [2, ['달력', '완료 점검', '5월 16일', '인쇄용 파일이 빠졌어요']],
+    [0, ['담당자', '마감일', '골목길 지도 그리기']],
+  ]) {
+    const tab = tabs[index]
+    tab.focus()
+    tab.click()
+    await until(() => tab.getAttribute('aria-pressed') === 'true', 'preview switch ' + index)
+    check(all('.sample-switch [aria-pressed=true]').length === 1 && document.activeElement === tab, 'preview selection')
+    check(expected.every(text => $('.sample-content').textContent.includes(text)), 'preview content ' + index)
+    fits('preview ' + index)
+  }
+  settleLanding()
 
   // The logged-out footer uses the same dialog modal as the signed-in footer.
   const privacy = $('.workspace-footer [data-open-privacy]')

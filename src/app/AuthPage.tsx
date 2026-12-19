@@ -5,47 +5,10 @@ import { WorkspaceFooter } from './WorkspaceFooter'
 import { Brand, Icon } from '../shared/ui/Icon'
 import { FormPanel } from '../shared/ui/FormFields'
 import { useAuth } from './AuthProvider'
-
-const workflow = [
-  { title: '할 일 · 담당자 정리', detail: '누가 무엇을 맡았는지, 마감은 언제인지 한눈에 확인' },
-  { title: '팀원 요청 · 파일 모으기', detail: '도움 요청, 담당 변경, 버전별 결과물까지 한곳에' },
-  { title: '마감 전 완료 점검', detail: '빠진 파일이나 확인 항목이 없는지 최종 점검' },
-]
-
-const previewTasks = [
-  { title: '현장 사진 정리', who: '마리오', due: '12월 15일', state: '완료', tone: 'done' },
-  { title: '발표 자료 그래프 정리', who: '루이지', due: '12월 18일', state: '검토 요청', tone: 'review' },
-  { title: '최종 보고서 초안', who: '정욱', due: '12월 20일', state: '진행 중', tone: 'doing' },
-]
+import { Landing } from './Landing'
 
 type AuthMode = 'login' | 'signup' | 'reset'
 type AuthView = 'landing' | AuthMode
-
-function WorkspacePreview() {
-  return <aside className="landing-preview" aria-label="팀플링 프로젝트 화면 예시">
-    <div className="landing-preview-head">
-      <div>
-        <p className="landing-preview-project">도시경관 조사 · 팀 프로젝트</p>
-        <strong className="landing-preview-title">최종 발표 준비</strong>
-      </div>
-      <span className="landing-preview-due"><Icon name="cal" size={14} />12월 30일 마감</span>
-    </div>
-    <ul className="landing-preview-tasks">
-      {previewTasks.map(task => <li key={task.title}>
-        <span className={`landing-preview-check is-${task.tone}`}>{task.tone === 'done' && <Icon name="check" size={12} />}</span>
-        <span className="landing-preview-task">
-          <strong>{task.title}</strong>
-          <small>{task.who} · {task.due}</small>
-        </span>
-        <span className={`landing-chip is-${task.tone}`}>{task.state}</span>
-      </li>)}
-    </ul>
-    <div className="landing-preview-foot">
-      <span className="landing-preview-file"><Icon name="clip" size={14} />발표자료_2차수정.pdf</span>
-      <span className="landing-preview-check-count">완료 점검 2/3</span>
-    </div>
-  </aside>
-}
 
 export function AuthPage() {
   const auth = useAuth()
@@ -219,20 +182,7 @@ export function AuthPage() {
             </FormPanel>}
           </section>
         </main>
-        : <main className="landing-main">
-          <section className="landing-intro" aria-labelledby="landing-title">
-            <p className="landing-eyebrow">팀 프로젝트 작업 공간</p>
-            <h1 id="landing-title">흩어진 팀 일정과 파일,<br className="landing-break" /> 한곳에서 끝까지</h1>
-            <p className="landing-lead">할 일 배분부터 팀원 요청, 마감 전 완료 점검까지 팀 프로젝트 흐름을 가볍게 정리해요.</p>
-            <ol className="landing-steps">
-              {workflow.map((item, index) => <li key={item.title}>
-                <span className="landing-step-no" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
-                <span className="landing-step-text"><strong>{item.title}</strong><small>{item.detail}</small></span>
-              </li>)}
-            </ol>
-          </section>
-          <WorkspacePreview />
-        </main>}
+        : <Landing />}
       <WorkspaceFooter onTop={() => window.scrollTo({ top: 0, behavior: 'smooth' })} />
     </div>
   </div>
