@@ -27,7 +27,7 @@ addEventListener('unhandledrejection', event => errors.push(String(event.reason)
 const reportError = console.error
 console.error = (...args) => { errors.push(args.join(' ')); reportError(...args) }
 const member = window.fixtureMember = { member: { id: 'owner' } }
-replaceSession({ access_token: 'fixture', refresh_token: 'fixture' })
+replaceSession({ access_token: 'fixture' })
 const width = Number(new URL(location.href).searchParams.get('width'))
 const start = '2026-12-16T11:00:00+09:00'
 const work = { id: 'w', work_number: 19, title: '발표 자료 최종 검토', detail: '발표 자료에서 설문 결과 표와 출처를 확인해요.', author_id: 'owner',

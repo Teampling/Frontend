@@ -9,8 +9,9 @@ const requestStatus = { pending: '응답 대기', accepted: '수락', declined: 
 
 type WorkProps = { data: Snapshot; projectId: string; save: Save; saving: boolean }
 
-function RequestComposer({ data, memberId, workId, save, saving }: Omit<WorkProps, 'projectId'> & {
-  memberId: string; workId: string
+export function RequestComposer({ data, memberId, workId, save, saving, formId = 'coordination-compose' }: {
+  data: { people: Snapshot['people']; works: Pick<Snapshot['works'][number], 'id' | 'state' | 'assignee_ids'>[] }
+  memberId: string; workId: string; save: Save; saving: boolean; formId?: string
 }) {
   const [kind, setKind] = useState<Request['kind']>('help')
   const [recipientId, setRecipientId] = useState('')
@@ -49,7 +50,7 @@ function RequestComposer({ data, memberId, workId, save, saving }: Omit<WorkProp
     })
   }
 
-  return <form id="coordination-compose" tabIndex={-1} className="tp-coord-form" onSubmit={submit}>
+  return <form id={formId} tabIndex={-1} className="tp-coord-form" onSubmit={submit}>
     <label>요청 종류<select disabled={saving} value={kind} onChange={event => {
       setKind(event.target.value === 'transfer' ? 'transfer' : 'help')
       setRecipientId('')

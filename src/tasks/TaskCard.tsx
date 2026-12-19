@@ -32,10 +32,18 @@ export function StatusPicker({ task, memberId, pending, onChange, compact, stage
   </span>
 }
 
-export function TaskCard({ entry, view, personal, memberId, pending, onTaskLink, onMove, onDrag, endDrag }: {
-  entry: TaskEntry; view: 'board' | 'list' | 'cal'; personal: boolean; memberId?: string; pending: boolean
+type CardProps = { entry: TaskEntry; view: 'board' | 'list' | 'cal' } & ({
+  preview?: never; personal: boolean; memberId?: string; pending: boolean
   onTaskLink: RouteLinkClick; onMove: (status: Status) => void; onDrag: (event: DragEvent) => void; endDrag: () => void
-}) {
+} | {
+  preview: { selected: boolean; open: () => void }
+})
+
+export function TaskCard(props: CardProps) {
+  const { entry, view, preview } = props
+  const live = props.preview ? undefined : props
+  const memberId = live?.memberId
+  const personal = live?.personal
   const { task, project } = entry
   const movable = canMove(task, memberId)
   const names = assigneeNames(project, task)
@@ -47,12 +55,13 @@ export function TaskCard({ entry, view, personal, memberId, pending, onTaskLink,
   const changes = task.status !== '완료' && task.review_status === 'changes'
   const inReview = requested || changes
   const action = requested ? memberId && task.reviewer_id === memberId ? '검토하러 가기' : '검토 요청 보기' : changes ? '수정 요청 보기' : ''
-  const title = <a draggable={false} id={taskLinkId(project, task)} href={link} onClick={onTaskLink}
+  const title = preview ? <button type="button" className="preview-open" aria-pressed={preview.selected}
+    onClick={preview.open}>{task.title}</button> : <a draggable={false} id={taskLinkId(project, task)} href={link} onClick={live?.onTaskLink}
     aria-current={globalThis.location?.hash === link ? 'page' : undefined}>{task.title}
     {action && <span className="st-review-cta">{action}</span>}
   </a>
-  const status = movable
-    ? <StatusPicker task={task} memberId={memberId} pending={pending} onChange={onMove} compact={view === 'board'} stage={inReview} />
+  const status = preview ? <span className="preview-state" data-status={task.status}>{task.status}</span> : live && movable
+    ? <StatusPicker task={task} memberId={memberId} pending={live.pending} onChange={live.onMove} compact={view === 'board'} stage={inReview} />
     : <span>{taskStatusLabel(task)}</span>
   const reviewSummary = inReview && <small className="st-review-next" data-review={task.review_status}>
     {requested ? '승인 후에만 완료할 수 있어요.' : '수정한 뒤 다시 검토를 요청해야 해요.'}
@@ -79,13 +88,13 @@ export function TaskCard({ entry, view, personal, memberId, pending, onTaskLink,
     <div>{rowTitle}</div>
     <TaskDue task={task} />{people}<div>{inReview && movable && <small className="st-row-review">{taskStatusLabel(task)}</small>}{status}{reviewSummary}</div>
   </article>
-  return <article className="st-card" data-lane={lane} draggable={movable && !pending} onDragStart={onDrag} onDragEnd={endDrag}>
-    {task.preview_id && <TaskThumbnail projectId={project.id} workId={task.id} attachmentId={task.preview_id} />}
+  return <article className="st-card" data-lane={lane} draggable={!!live && movable && !live.pending} onDragStart={live?.onDrag} onDragEnd={live?.endDrag}>
+    {!preview && task.preview_id && <TaskThumbnail projectId={project.id} workId={task.id} attachmentId={task.preview_id} />}
     <div className="st-body">
       <div className="st-meta">
         <span>{personal ? project.name : author ? `${author.username} 작성` : '할 일'}</span>
         {(label !== '할 일' || personal || author) && <small>{label}</small>}
-        {movable && status}
+        {(preview || movable) && status}
       </div>
       <h3>{title}</h3>
       {inReview && <small className="st-row-review" data-review={task.review_status}>{taskStatusLabel(task)}</small>}
@@ -95,7 +104,7 @@ export function TaskCard({ entry, view, personal, memberId, pending, onTaskLink,
       {!!task.checklist_total && <div className="st-progress"><progress aria-label="체크리스트" value={task.checklist_done ?? 0} max={task.checklist_total} />
         {task.checklist_done ?? 0} / {task.checklist_total}</div>}
       <div className="st-foot">
-        <span><Icon name="cal" size={15} /><TaskDue task={task} /></span>
+        <span>{!preview && <Icon name="cal" size={15} />}<TaskDue task={task} /></span>
         {!!task.comment_count && <span aria-label={`댓글 ${task.comment_count}건`}><Icon name="chat" size={15} />{task.comment_count}</span>}
         {!!task.attachment_count && <span aria-label={`첨부 ${task.attachment_count}건`}><Icon name="clip" size={15} />{task.attachment_count}</span>}
         {people}

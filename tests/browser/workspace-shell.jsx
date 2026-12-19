@@ -23,7 +23,7 @@ const project = { id: 'p', name: '도시경관 조사', due: '2026-12-30', tasks
 const task = { id: 'w', work_number: 1, title: '발표 자료', detail: '그래프 정리', author_id: user.id,
   start_date: teamDay(), end_date: teamDay(), due: teamDay(), all_day: true, assignee_ids: [user.id], state: 'doing', status: '진행 중' }
 const auth = window.fixtureMember = { member: user, refresh: async () => {}, logout: () => {} }
-replaceSession({ access_token: 'local', refresh_token: 'local' })
+replaceSession({ access_token: 'local' })
 const mine = [1, 2].map(n => ({ project, task: { id: 'w'+n, title: n === 1 ? '현장 사진 확인' : '분석 결과 읽기', due: teamDay(),
   status: '진행 중', review_status: 'requested', reviewer_id: 'me', assignee_ids: ['peer'] } }))
 const errors = [], writes = []
@@ -83,7 +83,11 @@ async function verify() {
   const initial = days[0].ariaLabel
   prev.click();await until(() => $('.week-strip button').ariaLabel !== initial, 'previous week')
   next.click();await until(() => $('.week-strip button').ariaLabel === initial, 'next week')
-  if (!button('오늘')) { days[1].click(); await until(() => button('오늘'), 'today button') }
+  if (!button('오늘')) {
+    // Week navigation remounts the day buttons; click a live day other than today.
+    $('.week-strip button:not([aria-current=date])').click()
+    await until(() => button('오늘'), 'today button')
+  }
   button('오늘').click();await until(() => $('.week-strip [aria-current=date]').ariaPressed === 'true', 'today')
   check(all('.review-inbox').length === 2 && all('.review-inbox').every(el => el.getClientRects().length), 'hidden reviews')
   fits('home')

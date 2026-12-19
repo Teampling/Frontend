@@ -27,7 +27,7 @@ async function setValue(field, value) {
 function fits() {
   check(document.documentElement.scrollWidth <= width, '가로 넘침 ' + width)
 }
-replaceSession({ access_token: 'fixture', refresh_token: 'fixture' })
+replaceSession({ access_token: 'fixture' })
 let status = { members: ['lead', 'me'], can_edit: true, plan: null, revision: 1, candidates: [], checks: [],
   ready: false, can_report: false, can_download: false, snapshot: 'snap-1', report: null }
 let putBody = null
