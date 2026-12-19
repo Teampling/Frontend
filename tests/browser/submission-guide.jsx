@@ -30,8 +30,9 @@ const render = memberId => root.render(<SubmissionPage project={{ id: 'p', leade
 
 async function run() {
   render('lead')
-  const start = await until(() => button('제출 조건 설정'), '설정 시작')
-  check(document.body.innerText.includes('외부 제출처로 자동 제출되지 않아요'), '제출 범위')
+  const start = await until(() => button('완료 조건 설정'), '설정 시작')
+  check(document.body.innerText.includes('완료 점검') && document.body.innerText.includes('안내 원문과 팀의 결과물을 비교해'), '완료 점검 안내')
+  check(!document.body.innerText.includes('제출'), '제출 용어 제거')
   check(find('.submission-guide').innerText.includes('팀장'), '역할 안내')
   fits()
   start.click()
@@ -50,7 +51,8 @@ async function run() {
     if (['link', 'file'].includes(value)) check(find('[data-condition-result]')?.offsetWidth, '결과 연결')
     fits()
   }
-  for (const [selector, value] of [['#submission-deadline', '2030-05-05T21:00'], ['#submission-destination', '학교 과제함'],
+  check(!find('#submission-destination'), '제출처 입력 제거')
+  for (const [selector, value] of [['#submission-deadline', '2030-05-05T21:00'],
     ['#submission-owner', 'lead'], ['[data-condition-label]', '최종 보고서']]) {
     const field = find(selector)
     Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), 'value').set.call(field, value)
@@ -61,10 +63,10 @@ async function run() {
   const comparison = await until(() => find('.submission-step .submission-source'), '원문 대조')
   comparison.focus()
   check(comparison.scrollHeight > comparison.clientHeight && document.activeElement === comparison &&
-    comparison.getAttribute('aria-label') === '제출 공지 원문', '긴 원문 키보드 접근')
+    comparison.getAttribute('aria-label') === '안내 원문', '긴 원문 키보드 접근')
   fits()
   status.can_edit = false
-  status.plan = { source: '보고서 제출', deadline: '2030-05-05T12:00:00Z', submitter_id: 'lead',
+  status.plan = { source: '보고서 마감 안내', deadline: '2030-05-05T12:00:00Z', submitter_id: 'lead',
     destination: '학교 과제함', conditions: [
       { id: 'b', kind: 'team', label: '표지 확인' },
       { id: 'a', kind: 'file', label: '보고서', max_bytes: null },
@@ -73,7 +75,9 @@ async function run() {
   render('me')
   await until(() => find('.submission-checks')?.innerText.includes('검토 승인'), '검토 안내')
   check(find('.submission-checks h3').innerText === '보고서', '확인 필요 항목 먼저 표시')
-  check(!button('제출 조건 편집') && !find('#submission-note'), '팀원 권한')
+  check(find('.submission-details').innerText.includes('완료 마감') && find('.submission-details').innerText.includes('완료 담당자'), '완료 개요')
+  check(!document.body.innerText.includes('제출'), '제출 용어 잔존 없음')
+  check(!button('완료 조건 편집') && !find('#submission-note'), '팀원 권한')
   fits()
   parent.report('PASS', JSON.stringify({ width }))
 }

@@ -49,9 +49,9 @@ export function PublicGuide({ showExample = true }: { showExample?: boolean }) {
     </details>
     {showExample && <details><summary>진행 예시 보기</summary>
       <p>실제 프로젝트가 아닌 예시예요.</p>
-      <p>신규 서비스 기획팀 · 오늘 23:59까지 제출</p>
+      <p>신규 서비스 기획팀 · 오늘 23:59까지 완료</p>
       <ul><li>보고서 3번째 수정본 · 검토 승인됨</li><li>발표 자료 2번째 수정본 · 그래프 단위 수정 중</li><li>영상 링크 · 다른 팀원의 접근 확인 필요</li></ul>
-      <strong>제출 전 점검 중</strong><p>승인한 파일과 지금 제출할 파일을 대조해요. 외부 제출처 업로드는 담당자가 직접 진행해요.</p>
+      <strong>완료 전 점검 중</strong><p>승인한 파일과 최종 결과물을 대조해 빠진 게 없는지 확인해요.</p>
     </details>}
   </div>
 }

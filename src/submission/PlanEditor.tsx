@@ -16,7 +16,7 @@ export const checkGuide: Record<Kind, string> = {
 }
 const examples: Record<Kind, string> = {
   file: '최종 보고서 PDF 5 MB 이하', link: '발표 영상 공유 링크',
-  team: '표지에 팀원 이름이 모두 있는지 확인', individual: '개인 소감문 제출',
+  team: '표지에 팀원 이름이 모두 있는지 확인', individual: '개인 소감문 작성 완료',
 }
 export const issueLabels: Record<string, string> = {
   missing: '연결된 작업 결과가 없어요.',
@@ -116,7 +116,7 @@ function ConditionEditor({ condition, candidates, number, source, onChange, onRe
         </label>
       </div>
       <p className={badLimit ? 'submission-error' : 'submission-muted'} id={`submission-size-${condition.id}`}>
-        {badLimit ? '검사할 수 있는 용량을 입력해 주세요 (최대 10 MiB).' : '제출 안내에 적힌 단위 그대로 선택해 주세요.'}
+        {badLimit ? '검사할 수 있는 용량을 입력해 주세요 (최대 10 MiB).' : '안내 원문에 적힌 단위 그대로 선택해 주세요.'}
       </p>
     </details>}
     <button type="button" className="submission-secondary" onClick={onRemove}>항목 삭제</button>
@@ -166,7 +166,6 @@ export function PlanEditor({ status, plan, setPlan, name, save, cancel, busy, st
     }
     if (text.includes('원문')) return { text, step: 0, selector: '#submission-source' }
     if (text.includes('마감')) return { text, step: 1, selector: '#submission-deadline' }
-    if (text.includes('제출처')) return { text, step: 1, selector: '#submission-destination' }
     if (text.includes('담당자')) return { text, step: 1, selector: '#submission-owner' }
     return { text, step: 1, selector: '#submission-add-condition' }
   }
@@ -204,8 +203,7 @@ export function PlanEditor({ status, plan, setPlan, name, save, cancel, busy, st
   const issues = step === 2 ? planIssues(plan, status.members).map(issueTarget) : []
   const result = draft?.result
   const choices = result ? [
-    ...(result.deadline ? [{ key: 'deadline', text: `제출 마감: ${formatKoreanDate(result.deadline, { time: true })} (한국 시간)`, source: result.deadlineSource, exists: Boolean(plan.deadline) }] : []),
-    ...(result.destination ? [{ key: 'destination', text: `제출처: ${result.destination}`, source: result.destinationSource, exists: Boolean(plan.destination.trim()) }] : []),
+    ...(result.deadline ? [{ key: 'deadline', text: `완료 마감: ${formatKoreanDate(result.deadline, { time: true })} (한국 시간)`, source: result.deadlineSource, exists: Boolean(plan.deadline) }] : []),
     ...result.conditions.map((condition, index) => ({ key: `${index}`,
       text: `${condition.label} · ${kinds[condition.kind]}${condition.max_bytes ? ` · ${fileSizeSummary(null, condition.max_bytes, plan.source)}` : ''}`,
       ...result.evidence[index], exists: plan.conditions.some(item => item.kind === condition.kind && item.label.trim() === condition.label),
@@ -213,13 +211,13 @@ export function PlanEditor({ status, plan, setPlan, name, save, cancel, busy, st
   ] : []
   const selected = choices.filter(item => !item.exists && !draft?.applied.has(item.key) && !draft?.excluded.has(item.key))
   const canAdd = plan.conditions.length < submissionConditionLimit
-  const canApply = selected.some(item => canAdd || item.key === 'deadline' || item.key === 'destination')
+  const canApply = selected.some(item => canAdd || item.key === 'deadline')
   return <form className="submission-panel" ref={form} noValidate onSubmit={event => {
     event.preventDefault()
     if (step === 2 && !issues.length && plan.source_verified && !busy && !stale && !saveBlocked) save(event)
   }}>
     <div className="submission-header">
-      <h2>제출 조건 설정</h2>
+      <h2>완료 조건 설정</h2>
       <div className="submission-actions">
         {discardDraft && <button type="button" className="submission-secondary" disabled={busy} onClick={() => {
           if (window.confirm('작성 중인 초안을 버릴까요? 저장된 조건은 그대로예요.')) discardDraft()
@@ -228,17 +226,17 @@ export function PlanEditor({ status, plan, setPlan, name, save, cancel, busy, st
       </div>
     </div>
     {draftNote && <p className="submission-muted" role="status">{draftNote}</p>}
-    <ol className="submission-steps" aria-label="제출 조건 설정 단계">{steps.map((label, index) =>
+    <ol className="submission-steps" aria-label="완료 조건 설정 단계">{steps.map((label, index) =>
       <li key={label} aria-current={step === index ? 'step' : undefined}>{index < step
         ? <button type="button" className="submission-step-link" onClick={() => go(index)}>{label}</button> : label}</li>)}</ol>
     <h3 tabIndex={-1} ref={stepHeading}>{step + 1}. {steps[step]}</h3>
     {stale && <p role="alert">저장된 조건이 바뀌었어요. 편집을 닫고 최신 조건에서 다시 시작해 주세요.</p>}
     <fieldset className="submission-fields" disabled={busy}>
-      <legend className="submission-sr">제출 조건과 담당자</legend>
+      <legend className="submission-sr">완료 조건과 담당자</legend>
       <div className="submission-step" hidden={step !== 0}>
-        <p>제출 공지에서 마감과 제출 방법이 적힌 부분을 복사해 붙여 넣어 주세요.</p>
-        <label>제출 공지 원문 (필수)
-          <textarea id="submission-source" required rows={4} placeholder="예: 6월 10일 18시까지 이메일 또는 공유 폴더로 최종 보고서 PDF 제출" maxLength={20000} value={plan.source}
+        <p>안내 원문에서 마감과 완료 기준이 적힌 부분을 복사해 붙여 넣어 주세요.</p>
+        <label>안내 원문 (필수)
+          <textarea id="submission-source" required rows={4} placeholder="예: 6월 10일 18시까지 최종 보고서 PDF 완료" maxLength={20000} value={plan.source}
             aria-invalid={stepIssues.some(issue => issue.selector === '#submission-source') || undefined}
             onChange={event => { setDraft(null); setSuggestion(''); update({ source: event.target.value }) }} />
           <small className="submission-count">{plan.source.length}/20000자</small>
@@ -277,10 +275,9 @@ export function PlanEditor({ status, plan, setPlan, name, save, cancel, busy, st
             const indices = [...keys].filter(key => /^\d+$/.test(key)).slice(0, submissionConditionLimit - plan.conditions.length)
             update({
               deadline: keys.has('deadline') ? draft.result.deadline : plan.deadline,
-              destination: keys.has('destination') ? draft.result.destination : plan.destination,
               conditions: [...plan.conditions, ...indices.map(key => addId(draft.result.conditions[Number(key)]))],
             })
-            const moved = [...indices, ...['deadline', 'destination'].filter(key => keys.has(key))]
+            const moved = [...indices, ...(keys.has('deadline') ? ['deadline'] : [])]
             setDraft({ ...draft, applied: new Set([...draft.applied, ...moved]) })
             setSuggestion(`${moved.length}개 제안을 초안에 옮겼어요. 다음 단계에서 수정할 수 있어요.${indices.length < [...keys].filter(key => /^\d+$/.test(key)).length ? ' 최대 30개까지 추가할 수 있어요.' : ''}`)
           }}>제안한 항목 추가</button>
@@ -288,16 +285,11 @@ export function PlanEditor({ status, plan, setPlan, name, save, cancel, busy, st
       </div>
       <div className="submission-step" hidden={step !== 1}>
         <div className="submission-grid">
-          <label>제출 마감 (한국 시간)
+          <label>완료 마감 (한국 시간)
             <input id="submission-deadline" required type="datetime-local" value={plan.deadline}
               onChange={event => update({ deadline: event.target.value })} />
           </label>
-          <label>제출처
-            <input id="submission-destination" required maxLength={500} placeholder="예: 이메일, 구글 드라이브, 포털 등" value={plan.destination}
-              onChange={event => update({ destination: event.target.value })} />
-            <small className="submission-count">{plan.destination.length}/500자</small>
-          </label>
-          <label>제출 담당자
+          <label>완료 담당자
             <select id="submission-owner" required value={plan.submitter_id} onChange={event => update({
               submitter_id: event.target.value, backup_id: event.target.value === plan.backup_id ? null : plan.backup_id,
             })}>
@@ -315,7 +307,7 @@ export function PlanEditor({ status, plan, setPlan, name, save, cancel, busy, st
           </label>
         </div>
         <div>
-          <h3>제출 전 확인할 항목</h3>
+          <h3>완료 전 확인할 항목</h3>
           <p className="submission-muted">낼 파일이나 확인할 일을 하나씩 적고 확인 방법을 고르세요.</p>
         </div>
         {plan.conditions.map((condition, index) => <ConditionEditor key={condition.id}
@@ -338,7 +330,7 @@ export function PlanEditor({ status, plan, setPlan, name, save, cancel, busy, st
         </div>
       </div>
       {step === 2 && <div className="submission-step">
-        <p><strong>{plan.deadline ? formatKoreanDate(plan.deadline, { time: true }) : '마감 미입력'}</strong> (한국 시간) · {plan.destination.trim() || '제출처 미입력'} · {plan.submitter_id ? name(plan.submitter_id) : '담당자 미선택'}{plan.backup_id && ` · 예비 ${name(plan.backup_id)}`}</p>
+        <p><strong>{plan.deadline ? formatKoreanDate(plan.deadline, { time: true }) : '마감 미입력'}</strong> (한국 시간) · {plan.submitter_id ? name(plan.submitter_id) : '담당자 미선택'}{plan.backup_id && ` · 예비 ${name(plan.backup_id)}`}</p>
         {plan.conditions.length > 0 && <ul>{plan.conditions.map(item => {
           const candidate = status.candidates.find(candidate => candidate.work_id === item.work_id && candidate.event_id === item.event_id)
           const details = [item.format?.toUpperCase(), item.filename && item.filename !== item.label && `이름 ${item.filename}`,
@@ -346,7 +338,7 @@ export function PlanEditor({ status, plan, setPlan, name, save, cancel, busy, st
             candidate ? candidateName(candidate) : item.event_id ? '연결한 결과가 최신이 아님' : (item.kind === 'file' || item.kind === 'link') && '결과는 나중에 연결']
           return <li key={item.id}>{[item.label || '이름 없는 항목', kinds[item.kind], ...details].filter(Boolean).join(' · ')}</li>
         })}</ul>}
-        {plan.source.trim() && <div><h4>제출 공지 원문</h4><p className="submission-source" role="region" aria-label="제출 공지 원문" tabIndex={0}>{plan.source}</p></div>}
+        {plan.source.trim() && <div><h4>안내 원문</h4><p className="submission-source" role="region" aria-label="안내 원문" tabIndex={0}>{plan.source}</p></div>}
         {issues.length > 0 && <div className="submission-error" role="alert">
           <p>아래 내용을 고친 뒤 저장해 주세요. 누르면 해당 입력으로 이동해요.</p>
           <ul>{issues.map((issue, index) => <li key={index}>
@@ -356,9 +348,9 @@ export function PlanEditor({ status, plan, setPlan, name, save, cancel, busy, st
         <label className="submission-checkbox">
           <input type="checkbox" checked={plan.source_verified} disabled={issues.length > 0}
             onChange={event => setPlan({ ...plan, source_verified: event.target.checked })} />
-          제출 공지 원문과 마감, 제출처, 낼 것과 담당자를 대조했어요.
+          안내 원문과 마감, 결과물과 담당자를 대조했어요.
         </label>
-        {saveBlocked && !busy && <p className="submission-muted">최신 제출 상태를 불러온 뒤 저장할 수 있어요.</p>}
+        {saveBlocked && !busy && <p className="submission-muted">최신 완료 상태를 불러온 뒤 저장할 수 있어요.</p>}
       </div>}
       {stepIssues.length > 0 && <div className="submission-error" role="alert">
         <p>다음 단계로 가기 전에 아래 내용을 확인해 주세요.</p>

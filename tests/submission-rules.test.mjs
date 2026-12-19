@@ -20,7 +20,11 @@ test('blocks blank text, invalid KST input, missing members and unsupported file
     conditions: [{ ...rules.newCondition('file', '보고서'), id: 'id', work_id: null, event_id: null }] }
   const issues = plan => rules.planIssues({ ...valid, ...plan }, ['leader'])
   assert.equal(issues({}).length, 0)
-  assert.equal(issues({ source: ' ', destination: ' ', deadline: '2026-02-30T23:59', submitter_id: 'former' }).length, 4)
+  assert.deepEqual(issues({ destination: '' }), [])
+  assert.equal(issues({ source: ' ', destination: ' ', deadline: '2026-02-30T23:59', submitter_id: 'former' }).length, 3)
+  assert.deepEqual(issues({ source: ' ', deadline: '2026-02-30T23:59', submitter_id: 'former' }), [
+    '안내 원문을 입력하세요.', '유효한 완료 마감을 한국 시간으로 입력하세요.', '현재 팀원 중 완료 담당자를 선택하세요.',
+  ])
   for (const changes of [{ label: ' ' }, { format: 'pptx' }, { filename: 'path/file.pdf' }, { max_bytes: NaN }, { event_id: 'event' }]) {
     assert.ok(issues({ conditions: [{ ...valid.conditions[0], ...changes }] }).length, JSON.stringify(changes))
   }
@@ -61,8 +65,8 @@ for (const separator of [', ', '\n']) {
     const source = ['팀별 PDF·PPTX 각 5MB 이하', '개인 소감문은 각자 제출', '마감 12/24 23:59', '제출처는 LMS 과제함'].join(separator)
     const draft = propose(source)
     assert.deepEqual(draft.conditions.map(({kind, label, format, max_bytes}) => ({kind, label, format, max_bytes})), [
-      {kind: 'file', label: 'PDF 제출 파일', format: 'pdf', max_bytes: 5_000_000},
-      {kind: 'team', label: 'PPTX 제출 파일', format: null, max_bytes: null},
+      {kind: 'file', label: 'PDF 완료 파일', format: 'pdf', max_bytes: 5_000_000},
+      {kind: 'team', label: 'PPTX 완료 파일', format: null, max_bytes: null},
       {kind: 'individual', label: '개인 소감문은 각자 제출', format: null, max_bytes: null},
     ])
     assert.equal(draft.destination, 'LMS 과제함')
@@ -224,9 +228,10 @@ test('plan editor marks the source as required and explains the draft', async ()
     save: () => {}, cancel: () => {}, busy: false, stale: false, saveBlocked: false, focusCondition: null,
     draftNote: '편집 내용을 초안으로 자동 저장하고 있어요.',
   }))
-  assert.match(html, /제출 공지 원문 \(필수\)/)
+  assert.match(html, /안내 원문 \(필수\)/)
   assert.match(html, /원문은 꼭 필요해요/)
   assert.match(html, /초안으로 자동 저장/)
   assert.match(html, /다음: 낼 것과 담당/)
+  assert.doesNotMatch(html, /제출|submission-destination/)
   assert.doesNotMatch(html, /니다/)
 })

@@ -83,7 +83,7 @@ function rectsOverlap(a, b) {
 async function verify() {
   check(innerWidth === width, `Expected viewport ${width}, got ${innerWidth}`)
   await until(() => $('.tp-task-tabs') && $('.tp-task-summary')?.innerText.includes('진행 단계')
-    && $('.tp-task-summary')?.innerText.includes('제출 조건') && $('.tp-task-summary')?.innerText.includes('먼저 끝낼 일'), 'Task detail did not finish loading')
+    && $('.tp-task-summary')?.innerText.includes('완료 조건') && $('.tp-task-summary')?.innerText.includes('먼저 끝낼 일'), 'Task detail did not finish loading')
   await until(() => $('.tp-next-action') || $('.tp-task-state')?.textContent === '완료', 'Next action did not settle')
   const tabs = [...document.querySelectorAll('.tp-task-tabs [role=tab]')]
   check(tabs.length === 4, 'Expected four detail tabs')

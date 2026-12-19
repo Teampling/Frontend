@@ -213,12 +213,11 @@ export function fileSizeSummary(size: number | null, max: number | null, source:
 export function planIssues(plan: Plan, members: string[]) {
   const issues: string[] = []
   const validText = (text: string, max: number) => text.trim() && !text.includes('\0') && text.trim().length <= max
-  if (!validText(plan.source, 20000)) issues.push('제출 공지 원문을 입력하세요.')
-  if (!submissionInstant(plan.deadline)) issues.push('유효한 제출 마감을 한국 시간으로 입력하세요.')
-  if (!validText(plan.destination, 500)) issues.push('실제 제출처를 입력하세요.')
-  if (!members.includes(plan.submitter_id)) issues.push('현재 팀원 중 제출 담당자를 선택하세요.')
+  if (!validText(plan.source, 20000)) issues.push('안내 원문을 입력하세요.')
+  if (!submissionInstant(plan.deadline)) issues.push('유효한 완료 마감을 한국 시간으로 입력하세요.')
+  if (!members.includes(plan.submitter_id)) issues.push('현재 팀원 중 완료 담당자를 선택하세요.')
   if (plan.backup_id && (plan.backup_id === plan.submitter_id || !members.includes(plan.backup_id))) issues.push('예비 담당자는 다른 팀원으로 선택하거나 지우세요.')
-  if (!plan.conditions.length || plan.conditions.length > submissionConditionLimit) issues.push('제출 항목을 1개 이상 30개 이하로 입력하세요.')
+  if (!plan.conditions.length || plan.conditions.length > submissionConditionLimit) issues.push('확인 항목을 1개 이상 30개 이하로 입력하세요.')
   plan.conditions.forEach((condition, index) => {
     const prefix = `항목 ${index + 1}: `
     if (!validText(condition.label, 200)) issues.push(prefix + '이름을 입력하세요.')
@@ -267,7 +266,7 @@ export function propose(source: string) {
     }
     if (personal) {
       other.push({ kind: 'individual', label: clause.slice(0, 200), source: clause,
-        note: isDeadline || isPlace ? '개인 제출 안내예요. 팀 마감이나 제출처로 옮기지 않았어요.' : '각 팀원이 자기 제출 내용을 직접 확인해요.' })
+        note: isDeadline || isPlace ? '개인 완료 안내예요. 팀 마감으로 옮기지 않았어요.' : '각 팀원이 자기 완료 내용을 직접 확인해요.' })
       continue
     }
     if (isDeadline) dates.push({ source: clause, value: deadlineIn(clause) })
@@ -282,7 +281,7 @@ export function propose(source: string) {
     const suffixes = [...new Set([...matches.map(match => match[1].toLowerCase()), ...names.map(match => match[2].toLowerCase())])]
     limits.push(...clauseLimits)
     if (suffixes.length > 1 && (alternative.test(clause) || /\b[a-z\d]+\s*\/\s*[a-z\d]+\b/i.test(clause))) {
-      other.push({ kind: 'team', label: `${suffixes.map(suffix => suffix.toUpperCase()).join(' / ')} 제출 형식 확인`, source: clause, note: '형식이 선택지인지 원문을 확인하세요. 필수 파일 형식은 지정하지 않았어요.' })
+      other.push({ kind: 'team', label: `${suffixes.map(suffix => suffix.toUpperCase()).join(' / ')} 완료 형식 확인`, source: clause, note: '형식이 선택지인지 원문을 확인하세요. 필수 파일 형식은 지정하지 않았어요.' })
     } else if (suffixes.length) {
       for (const suffix of suffixes) {
         const exact = [...new Set(names.filter(match => match[2].toLowerCase() === suffix).map(match => match[1].trim()))]
@@ -293,9 +292,9 @@ export function propose(source: string) {
         }
       }
     } else if (fileMention.test(clause)) {
-      other.push({ kind: 'team', label: '팀 제출 파일 확인', source: clause, note: '파일 형식이 확실하지 않아 직접 확인으로 제안해요.' })
+      other.push({ kind: 'team', label: '팀 완료 파일 확인', source: clause, note: '파일 형식이 확실하지 않아 직접 확인으로 제안해요.' })
     }
-    if (linkMention.test(clause)) other.push({ kind: 'link', label: '팀 제출 링크 접근 확인', source: clause })
+    if (linkMention.test(clause)) other.push({ kind: 'link', label: '팀 완료 링크 접근 확인', source: clause })
     if (!isDeadline && !isPlace && !suffixes.length && !fileMention.test(clause) && !linkMention.test(clause) && !clauseLimits.length && !/^(?:팀별|팀\s*단위|조별)\s*제출$/.test(clause)) {
       notices.push({ source: clause, note: '자동으로 옮기지 않은 내용이에요. 조건이 필요한지 원문을 확인하세요.' })
     }
@@ -317,7 +316,7 @@ export function propose(source: string) {
       return limit.perFile && (Boolean(filename) || files.filter(file => file.suffix === suffix).length === 1)
     })
     const limit = possible.length === 1 ? possible[0] : null
-    const label = filename ?? `${suffix.toUpperCase()} 제출 파일`
+    const label = filename ?? `${suffix.toUpperCase()} 완료 파일`
     if (format) {
       if (limit?.bytes) consumedLimits.add(limit)
       add({ ...newCondition('file', label), format, filename, max_bytes: limit?.bytes ?? null }, {
@@ -338,7 +337,9 @@ export function propose(source: string) {
     else notices.push({ source: '', note })
     return { value: '', source: '' }
   }
-  const deadline = pick(dates, '제출 마감을 확정할 수 없어요. 연도와 시각(한국 시간)을 직접 입력하세요.')
-  const destination = pick(places, '제출처를 확정할 수 없어요. 실제 제출하는 곳을 직접 입력하세요.')
+  const deadline = pick(dates, '완료 마감을 확정할 수 없어요. 연도와 시각(한국 시간)을 직접 입력하세요.')
+  // Destination is no longer part of the completion check UI; keep parsing it for compatibility without user notices.
+  const placeValues = new Set(places.map(item => item.value))
+  const destination = placeValues.size === 1 && places[0]?.value ? places[0] : { source: '', value: '' }
   return { deadline: deadline.value, deadlineSource: deadline.source, destination: destination.value, destinationSource: destination.source, conditions, evidence, notices }
 }

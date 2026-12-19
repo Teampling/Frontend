@@ -26,7 +26,7 @@ const projectTabs = [
   ['work', '할 일', '팀 할 일 목록과 담당자'],
   ['notices', '공지', '팀 공지'],
   ['resources', '자료', '할 일에 첨부된 파일'],
-  ['submission', '제출 점검', '제출 전에 파일과 조건 확인'],
+  ['submission', '완료 점검', '완료 전에 파일과 조건 확인'],
   ['rooms', '채팅', '단체 채팅과 1:1 대화'],
   ['members', '팀원', '팀원과 초대 관리'],
 ] as const
