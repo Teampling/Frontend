@@ -201,7 +201,7 @@ export function AuthPage() {
             </FormPanel>}
           </section>
         </main>
-        : <Landing />}
+        : <Landing onSignup={() => openAuth('signup')} />}
       <WorkspaceFooter onTop={() => window.scrollTo({ top: 0, behavior: 'smooth' })} />
     </div>
   </div>

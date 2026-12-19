@@ -182,16 +182,117 @@ function Tasks({ entries, calendar }: { entries: TaskEntry[]; calendar: boolean 
   </div>
 }
 
-export function Landing() {
+const weekdayShort = ['일', '월', '화', '수', '목', '금', '토']
+
+function FeatureTasks({ entries }: { entries: TaskEntry[] }) {
+  const today = teamDay()
+  const rows = ['poster', 'print', 'photos'].map(id => entries.find(entry => entry.task.id === id))
+    .filter((entry): entry is TaskEntry => Boolean(entry))
+  const week = Array.from({ length: 7 }, (_, offset) => shiftDay(today, offset))
+  const allTasks = entries.map(entry => entry.task)
+  return <div className="feature-ui">
+    <section className="feature-card feature-tasks-card" aria-label="할 일과 마감일 화면 예시">
+      <div className="feature-head">
+        <div><small>동네 기록 전시회</small><strong>할 일</strong></div>
+        <span className="feature-seg" aria-hidden="true"><span>보드</span><span data-active="true">목록</span></span>
+      </div>
+      <ul className="feature-tasks">
+        {rows.map(({ task, project }) => <li key={task.id}>
+          <div className="feature-task-title"><small>#{task.work_number}</small><strong>{task.title}</strong></div>
+          <div className="feature-task-meta">
+            <span className="feature-assignee"><Avatar name={assigneeNames(project, task)} />{assigneeNames(project, task)}</span>
+            <TaskDue task={task} />
+          </div>
+          <span className="preview-state" data-status={task.status}>{task.status}</span>
+        </li>)}
+      </ul>
+      <div className="feature-week" aria-label="이번 주 마감일">
+        <div className="feature-week-head"><span>이번 주 마감</span><span>앞으로 7일</span></div>
+        <ol>
+          {week.map(day => {
+            const date = new Date(day + 'T00:00:00Z')
+            const due = allTasks.some(task => task.due === day)
+            return <li key={day} data-today={day === today || undefined} data-due={due || undefined}>
+              <span>{weekdayShort[date.getUTCDay()]}</span><b>{date.getUTCDate()}</b><i aria-hidden="true" />
+            </li>
+          })}
+        </ol>
+      </div>
+    </section>
+  </div>
+}
+
+function FeatureRequests() {
+  return <div className="feature-ui" aria-label="팀원 요청과 자료 버전 화면 예시">
+    <section className="feature-card feature-request" aria-label="팀원 요청">
+      <div className="feature-head">
+        <div><small>전시 포스터 디자인</small><strong>팀원 요청</strong></div>
+      </div>
+      <div className="feature-kinds" aria-hidden="true"><span data-active="true">도움 요청</span><span>담당 변경 요청</span></div>
+      <dl className="feature-fields">
+        <div><dt>받는 팀원</dt><dd><span className="feature-assignee"><Avatar name="한지호" />한지호</span></dd></div>
+        <div><dt>도움이 필요한 내용</dt><dd>인쇄소에 보낼 최종 PDF가 맞는지 같이 확인해 주세요.</dd></div>
+      </dl>
+      <p className="feature-hint">도움을 수락해도 담당자는 바뀌지 않아요.</p>
+      <span className="feature-send" aria-hidden="true">도움 요청 보내기</span>
+    </section>
+    <section className="feature-card feature-files" aria-label="자료 버전">
+      <div className="feature-head">
+        <div><small>할 일에 첨부된 자료</small><strong>자료 버전</strong></div>
+      </div>
+      <ul className="feature-file-list">
+        <li><div><strong>포스터_v2.pdf</strong><span>한지호 · 오늘</span></div><b data-version="latest">v2 최종</b></li>
+        <li><div><strong>포스터_v1.pdf</strong><span>한지호 · 12월 18일</span></div><b data-version="old">v1</b></li>
+      </ul>
+    </section>
+  </div>
+}
+
+function FeatureChecks() {
+  const items = [
+    { title: '전시 사진 선정', file: '전시 사진.zip', note: '확인 완료', done: true },
+    { title: '전시 포스터 디자인', file: '포스터_v2.pdf', note: '확인 완료', done: true },
+    { title: '인쇄소에 최종본 전달', file: '인쇄용 PDF가 빠졌어요.', note: '파일 필요', done: false },
+  ]
+  return <div className="feature-ui" aria-label="완료 점검 화면 예시">
+    <section className="feature-card feature-checks" aria-label="완료 점검">
+      <div className="feature-head">
+        <div><small>동네 기록 전시회</small><strong>완료 점검 <span>2/3</span></strong></div>
+      </div>
+      <div className="feature-progress" role="progressbar" aria-label="완료 점검 3개 중 2개 확인" aria-valuemin={0} aria-valuemax={3} aria-valuenow={2}>
+        <i style={{ width: '66.7%' }} />
+      </div>
+      <ul className="feature-check-list">
+        {items.map(item => <li key={item.title} data-done={item.done || undefined}>
+          <span className="feature-check-mark" aria-hidden="true">{item.done ? '✓' : ''}</span>
+          <div><strong>{item.title}</strong><small>{item.file}</small></div>
+          <b>{item.note}</b>
+        </li>)}
+      </ul>
+    </section>
+  </div>
+}
+
+export function Landing({ onSignup }: { onSignup: () => void }) {
   const [tab, setTab] = useState<Tab>('할 일')
   const [project] = useState(exampleProject)
   const [entries] = useState(() => sortTasks(project.tasks.map(task => ({ project, task }))))
+  function scrollToPreview() {
+    const target = document.getElementById('landing-preview')
+    if (!target) return
+    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY - 20, behavior: reduceMotion ? 'auto' : 'smooth' })
+  }
   return <main className="landing-main">
     <div className="landing-intro">
       <h1 id="landing-title">우리 팀 프로젝트, <span>어디까지 왔지?</span></h1>
       <p>누가 어떤 일을 맡았는지 살펴보고, 마감 전에 빠진 자료를 확인해 보세요.</p>
+      <div className="landing-hero-actions">
+        <button type="button" className="landing-cta is-primary" onClick={onSignup}>지금 시작하기</button>
+        <button type="button" className="landing-cta is-secondary" onClick={scrollToPreview}>미리보기 둘러보기</button>
+      </div>
     </div>
-    <section className="landing-workspace" aria-label="프로젝트 미리보기">
+    <section id="landing-preview" className="landing-workspace" aria-label="프로젝트 미리보기">
       <header className="studio-cover">
         <div className="cover-title"><p>프로젝트 미리보기</p><h2>{project.name}</h2></div>
         <div className="cover-info">
@@ -205,6 +306,36 @@ export function Landing() {
       <div className="project-space">
         {tab === '자료' ? <Files /> : tab === '완료 점검' ? <Checks project={project} /> : <Tasks key={tab} calendar={tab === '달력'} entries={entries} />}
       </div>
+    </section>
+    <div className="landing-features">
+      <section className="feature-row" aria-labelledby="feature-tasks-title">
+        <div className="feature-copy">
+          <h2 id="feature-tasks-title"><span className="feature-num">01</span> · 할 일과 마감일</h2>
+          <p className="feature-lead">누가 무엇을 언제까지 끝내는지 한 화면에 펼쳐 둡니다.</p>
+          <p className="feature-body">할 일 · 진행 중 · 완료 세 상태로 목록과 보드를 오가며 보고, 담당자와 마감일을 같은 줄에 붙여 두어 오늘 손댈 일이 먼저 눈에 들어와요.</p>
+        </div>
+        <div className="feature-visual"><FeatureTasks entries={entries} /></div>
+      </section>
+      <section className="feature-row is-reversed" aria-labelledby="feature-requests-title">
+        <div className="feature-copy">
+          <h2 id="feature-requests-title"><span className="feature-num">02</span> · 팀원 요청과 자료 버전</h2>
+          <p className="feature-lead">막히면 도움 요청, 맡은 일이 바뀌면 담당 변경 요청으로 남깁니다.</p>
+          <p className="feature-body">요청은 할 일 안에 쌓이고, 상대가 수락하기 전까지 담당자는 그대로예요. 자료도 v1, v2 최종처럼 버전별로 모여 있어 어느 파일이 최신인지 헷갈리지 않습니다.</p>
+        </div>
+        <div className="feature-visual"><FeatureRequests /></div>
+      </section>
+      <section className="feature-row" aria-labelledby="feature-checks-title">
+        <div className="feature-copy">
+          <h2 id="feature-checks-title"><span className="feature-num">03</span> · 마감 전 완료 점검</h2>
+          <p className="feature-lead">제출 직전, 빠진 파일과 확인 항목을 한 번에 훑습니다.</p>
+          <p className="feature-body">완료 점검은 2/3처럼 진행률을 보여 주고, 파일이 없는 할 일과 최종본 확인이 필요한 항목을 따로 표시해요. 확인이 끝난 항목부터 차례대로 채워 나가면 됩니다.</p>
+        </div>
+        <div className="feature-visual"><FeatureChecks /></div>
+      </section>
+    </div>
+    <section className="landing-closing" aria-labelledby="landing-closing-title">
+      <h2 id="landing-closing-title">팀 프로젝트의 할 일부터 마감 점검까지, 지금 시작해 보세요.</h2>
+      <button type="button" className="landing-cta is-primary" onClick={onSignup}>무료로 시작하기</button>
     </section>
   </main>
 }
