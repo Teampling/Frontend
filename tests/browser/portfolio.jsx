@@ -33,7 +33,7 @@ const evidence = [
   { id: 'review:x', title: '목차', summary: '검토 승인' },
 ]
 window.fixtureMember = { member: { id: 'me', username: '민지', email: 'me@example.test' } }
-replaceSession({ access_token: 'fixture', refresh_token: 'fixture' })
+replaceSession({ access_token: 'fixture' })
 const ok = data => Response.json({ data })
 let failRead = true, denied = false, reloads = 0
 const reload = async () => { reloads++ }

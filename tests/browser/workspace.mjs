@@ -18,6 +18,8 @@ const { outputFiles } = await build({
   entryPoints: [`tests/browser/${suite}.jsx`], bundle: true, write: false, outfile: 'fixture.js', jsx: 'automatic',
   loader: { '.woff2': 'dataurl' }, external: ['/banners/*'], define: { 'import.meta.env': '{}' },
   plugins: [{ name: 'fixture-auth', setup(build) {
+    // The auth suite exercises the real AuthProvider against cookie-based session mocks.
+    if (suite === 'auth') return
     build.onResolve({ filter: /AuthProvider$/ }, () => ({ path: 'auth', namespace: 'fixture' }))
     build.onLoad({ filter: /.*/, namespace: 'fixture' }, () => ({ contents: 'export const useAuth = () => window.fixtureMember' }))
   } }],

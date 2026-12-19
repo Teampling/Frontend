@@ -2,22 +2,24 @@ import { ApiError, apiErrorFromResponse, codeMessages } from './errorMessage'
 
 export { ApiError, apiErrorFromResponse, apiErrorMessage, friendlyApiErrorMessage, polishKoreanMessage, safeKoreanMessage } from './errorMessage'
 
-export type SessionTokens = { access_token: string; refresh_token: string }
-const sessionKey = 'teampling-api-session'
+export type SessionTokens = { access_token: string }
+export const logoutKey = 'teampling-logout-pending'
+const legacySessionKey = 'teampling-api-session'
 let session: SessionTokens | null = null
 let sessionGeneration = 0
+let accountId: string | undefined
 try {
-  const saved: unknown = JSON.parse(sessionStorage.getItem(sessionKey) ?? 'null')
-  if (isSession(saved)) session = saved
-} catch { /* The session can still be used in memory. */ }
+  // Older builds kept refresh tokens in web storage. Drop any copy left behind.
+  sessionStorage.removeItem(legacySessionKey)
+  localStorage.removeItem(legacySessionKey)
+} catch { /* Storage can be unavailable; the session lives only in memory now. */ }
 
 const listeners = new Set<() => void>()
-let renewal: { session: SessionTokens; promise: Promise<SessionTokens> } | undefined
+let renewal: Promise<SessionTokens> | undefined
 
 function isSession(value: unknown): value is SessionTokens {
   return typeof value === 'object' && value !== null &&
-    'access_token' in value && typeof value.access_token === 'string' &&
-    'refresh_token' in value && typeof value.refresh_token === 'string'
+    'access_token' in value && typeof value.access_token === 'string' && value.access_token.length > 0
 }
 
 export function sessionTokens() {
@@ -26,15 +28,13 @@ export function sessionTokens() {
 
 export function replaceSession(next: SessionTokens | null) {
   sessionGeneration++
+  accountId = undefined
+  renewal = undefined
   applySession(next)
 }
 
 function applySession(next: SessionTokens | null) {
   session = next
-  try {
-    if (next) sessionStorage.setItem(sessionKey, JSON.stringify(next))
-    else sessionStorage.removeItem(sessionKey)
-  } catch { /* Session remains available in this page. */ }
   listeners.forEach(listener => listener())
 }
 
@@ -55,7 +55,8 @@ async function send(path: string, init?: RequestInit, token?: string) {
   if (!headers.has('Accept')) headers.set('Accept', 'application/json')
   if (token) headers.set('Authorization', 'Bearer ' + token)
   try {
-    return await fetch('/api' + path, { ...init, headers })
+    // The refresh token lives in an HttpOnly cookie; every API call carries it.
+    return await fetch('/api' + path, { ...init, headers, credentials: 'include' })
   } catch (error) {
     if (init?.signal?.aborted) throw error
     throw new ApiError(codeMessages.NETWORK_ERROR, 0, 'NETWORK_ERROR')
@@ -75,24 +76,114 @@ const anonymousPaths = new Set([
   '/members/password/reset/request', '/members/password/reset/confirm',
 ])
 
-function refreshSession(previous: SessionTokens): Promise<SessionTokens> {
-  if (renewal?.session === previous) return renewal.promise
-  const promise = (async () => {
+async function requestReissue(): Promise<SessionTokens> {
+  const next = await decode<unknown>(await send('/members/reissue', { method: 'POST' }))
+  if (!isSession(next)) throw new ApiError('로그인 응답을 읽을 수 없어요. 다시 로그인해 주세요.', 502)
+  return { access_token: next.access_token }
+}
+
+function memberId(value: unknown) {
+  if (!value || typeof value !== 'object' || !('id' in value) || typeof value.id !== 'string' || !value.id.trim()) {
+    throw new ApiError(codeMessages.INVALID_RESPONSE, 502, 'INVALID_RESPONSE')
+  }
+  return value.id
+}
+
+function accountChanged() {
+  return new ApiError('로그인 정보가 바뀌었어요. 다시 로그인해 주세요.', 401)
+}
+
+function renewAccessToken(): Promise<SessionTokens> {
+  if (renewal) return renewal
+  const generation = sessionGeneration
+  const run = (async () => {
     try {
-      const next = await decode<unknown>(await send('/members/reissue', jsonRequest('POST', { refresh_token: previous.refresh_token })))
-      if (!isSession(next)) throw new ApiError('로그인 응답을 읽을 수 없어요. 다시 로그인해 주세요.', 502)
-      if (session !== previous) throw new ApiError('로그인 정보가 바뀌었어요. 다시 로그인해 주세요.', 401)
+      if (logoutPending()) throw accountChanged()
+      const renewing = Boolean(session)
+      const expected = accountId
+      if (renewing && !expected) throw accountChanged()
+      const next = await requestReissue()
+      if (generation !== sessionGeneration) throw accountChanged()
+      if (renewing) {
+        // A different tab may have replaced the cookie. Never publish an unverified
+        // token or retry the original request (including writes) under that identity.
+        const candidate = await decode<unknown>(await send('/members/me', { cache: 'no-store' }, next.access_token))
+        if (generation !== sessionGeneration || memberId(candidate) !== expected) throw accountChanged()
+      }
+      if (logoutPending()) throw accountChanged()
       applySession(next)
       return next
     } catch (error) {
-      if (session === previous && error instanceof ApiError && [400, 401, 403].includes(error.status)) replaceSession(null)
+      if (generation === sessionGeneration && session && error instanceof ApiError && [400, 401, 403].includes(error.status)) {
+        replaceSession(null)
+      }
       throw error
-    } finally {
-      if (renewal?.session === previous) renewal = undefined
     }
   })()
-  renewal = { session: previous, promise }
-  return promise
+  renewal = run
+  const clear = () => { if (renewal === run) renewal = undefined }
+  run.then(clear, clear)
+  return run
+}
+
+// Only a logout intent is persistent, never the cookie, bearer or account id.
+let logoutLatched = false
+export function logoutPending() {
+  if (logoutLatched) return true
+  for (const key of ['localStorage', 'sessionStorage'] as const) {
+    try { if (globalThis[key].getItem(logoutKey) === '1') return true } catch { /* Try the other store. */ }
+  }
+  try { return history.state?.[logoutKey] === '1' } catch { return false }
+}
+
+function markLogout() {
+  logoutLatched = true
+  for (const key of ['localStorage', 'sessionStorage'] as const) {
+    try {
+      globalThis[key].setItem(logoutKey, '1')
+      return
+    } catch { /* Try the next fallback. */ }
+  }
+  // Keep a reload of this history entry locked even if both storage quotas are full.
+  try { history.replaceState({ ...history.state, [logoutKey]: '1' }, '') } catch { /* Memory still protects remounts. */ }
+}
+
+// A confirmation from another tab must not delete a newer shared logout marker.
+export function clearTabLogout() {
+  logoutLatched = false
+  try { sessionStorage.removeItem(logoutKey) } catch { /* Storage unavailable. */ }
+  try {
+    if (history.state?.[logoutKey] === '1') {
+      const state = { ...history.state }
+      delete state[logoutKey]
+      history.replaceState(state, '')
+    }
+  } catch { /* History unavailable. */ }
+}
+
+export async function endSession() {
+  markLogout()
+  const inFlight = renewal
+  const token = session?.access_token
+  replaceSession(null)
+  // Reissue may itself set a new cookie. Let it finish before clearing it.
+  if (inFlight) await inFlight.catch(() => {})
+  const response = await send('/members/logout', { method: 'POST' }, token)
+  if (!response.ok) await decode(response)
+  if (response.status !== 204) throw new ApiError(codeMessages.INVALID_RESPONSE, response.status, 'INVALID_RESPONSE')
+  try { localStorage.removeItem(logoutKey) } catch { /* Storage unavailable. */ }
+  clearTabLogout()
+}
+
+/** Restores a session from the HttpOnly refresh cookie. A missing or expired cookie returns null quietly. */
+export async function restoreSession(): Promise<SessionTokens | null> {
+  if (logoutPending()) return null
+  try {
+    return await renewAccessToken()
+  } catch (error) {
+    if (error instanceof ApiError && [400, 401, 403].includes(error.status)) return null
+    throw error
+  }
 }
 
 async function authorizedResponse(path: string, init?: RequestInit) {
@@ -100,7 +191,7 @@ async function authorizedResponse(path: string, init?: RequestInit) {
   const previous = anonymousPaths.has(path) ? null : session
   let response = await send(path, init, previous?.access_token)
   if (response.status === 401 && previous && session && generation === sessionGeneration) {
-    const renewed = session !== previous ? session : await refreshSession(previous)
+    const renewed = session !== previous ? session : await renewAccessToken()
     if (generation !== sessionGeneration) throw new ApiError('로그인 정보가 바뀌었어요. 다시 로그인해 주세요.', 401)
     response = await send(path, init, renewed.access_token)
     if (response.status === 401 && session === renewed) replaceSession(null)
@@ -116,7 +207,18 @@ export async function apiBlob(path: string, signal?: AbortSignal): Promise<Blob>
 }
 
 export async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
-  return decode<T>(await authorizedResponse(path, init))
+  const generation = sessionGeneration
+  const result = await decode<T>(await authorizedResponse(path, init))
+  if (path === '/members/me' && (!init?.method || init.method === 'GET')) {
+    if (generation !== sessionGeneration || !session) throw accountChanged()
+    const id = memberId(result)
+    if (accountId && id !== accountId) {
+      replaceSession(null)
+      throw accountChanged()
+    }
+    accountId = id
+  }
+  return result
 }
 
 export async function apiList<T>(path: string, options?: { size?: number; onPage?: (items: T[]) => void; signal?: AbortSignal }): Promise<T[]> {

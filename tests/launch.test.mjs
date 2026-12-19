@@ -22,12 +22,13 @@ test('file directory keeps versions distinct and puts the current approved artif
   assert.equal(fileGroups(files, '미등록').length, 0)
 })
 
-test('public signup gives contact and deletion instructions before any form step', async () => {
-  const { PublicGuide } = await load('src/app/PublicGuide.tsx')
-  const markup = renderToStaticMarkup(createElement(PublicGuide))
+test('public footer gives contact and deletion instructions in the shared dialog', async () => {
+  const { WorkspaceFooter } = await load('src/app/WorkspaceFooter.tsx')
+  const markup = renderToStaticMarkup(createElement(WorkspaceFooter, { onTop: () => {} }))
   assert.match(markup, /개인정보 처리 안내/)
-  assert.match(markup, /삭제 요청/)
-  assert.match(markup, /진행 예시 보기/)
+  assert.match(markup, /문의 및 삭제 요청/)
+  assert.match(markup, /<dialog[^>]*class="privacy-dialog"/)
+  assert.doesNotMatch(markup, /<details/)
   assert.doesNotMatch(markup, /@example|로그인 필요/)
 })
 

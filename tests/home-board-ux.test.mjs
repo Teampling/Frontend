@@ -15,7 +15,6 @@ const { outputFiles } = await build({
     export { ProjectList } from './src/projects/ProjectList'
     export { TeamInvites } from './src/projects/TeamInvites'
     export { ProjectSettings } from './src/projects/ProjectSettings'
-    export { PublicGuide } from './src/app/PublicGuide'
   `, resolveDir: process.cwd() },
   bundle: true, write: false, platform: 'node', format: 'cjs', packages: 'external',
   jsx: 'automatic', loader: { '.css': 'empty' }, define: { 'import.meta.env': '{}' },
@@ -156,8 +155,7 @@ test('destructive action explains scope without promising restoration', () => {
   assert.doesNotMatch(html, /팀장이 서버에서 프로젝트를 복구/)
 })
 
-test('public example and signed-in contact describe what actually opens', () => {
-  assert.match(render(ui.PublicGuide, {}), /진행 예시 보기/)
+test('signed-in contact describes what actually opens', () => {
   const html = render(ui.AppShell, { projects: [], name: '민', active: 'account', route: '#account' })
   assert.match(html, /문의 및 삭제 요청/)
   assert.doesNotMatch(html, /진행 예시 보기/)
