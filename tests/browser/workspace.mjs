@@ -25,9 +25,7 @@ const { outputFiles } = await build({
   } }],
 })
 const mark = await readFile('public/mark.svg')
-const walkMap = await readFile('public/walk-map.svg')
 const server = createServer(({ url }, res) => {
-  if (url === '/walk-map.svg') { res.writeHead(200, { 'Content-Type': 'image/svg+xml' }).end(walkMap); return }
   if (url === '/mark.svg') { res.writeHead(200, { 'Content-Type': 'image/svg+xml' }).end(mark); return }
   if (url === '/fixture.js' || url === '/fixture.css') {
     res.setHeader('Content-Type', url.endsWith('.js') ? 'application/javascript' : 'text/css')

@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { apiErrorMessage, apiRequest, replaceSession, restoreSession, sessionTokens, subscribeSession } from '../api/client'
+import { apiErrorMessage, apiRequest, clearTabLogout, endSession, logoutKey, logoutPending, replaceSession, restoreSession, sessionTokens, subscribeSession } from '../api/client'
 import { getMe } from '../api/members'
 import type { Account } from '../api/members'
 
@@ -10,6 +10,7 @@ type Auth = {
   member: Account | null
   accessToken: string | null
   loading: boolean
+  logoutFailed: boolean
   error: string
   login: (email: string, password: string) => Promise<void>
   logout: () => Promise<void>
@@ -31,6 +32,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState('')
   const generation = useRef(0)
   const intentionalLogout = useRef(false)
+  const [logoutFailed, setLogoutFailed] = useState(logoutPending)
 
   async function refresh() {
     const request = ++generation.current
@@ -70,8 +72,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setLoading(false)
       }
     }
-    void restore()
-    return unsubscribe
+    function syncLogout(event?: StorageEvent) {
+      if (event && event.key !== logoutKey) return
+      if (event?.newValue === null) clearTabLogout()
+      intentionalLogout.current = true
+      replaceSession(null)
+      intentionalLogout.current = false
+      setLogoutFailed(logoutPending())
+    }
+    window.addEventListener('storage', syncLogout)
+    if (logoutPending()) syncLogout()
+    else void restore()
+    return () => {
+      unsubscribe()
+      window.removeEventListener('storage', syncLogout)
+    }
   }, [])
 
   async function login(email: string, password: string) {
@@ -85,14 +100,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   async function logout() {
+    if (intentionalLogout.current) return
     intentionalLogout.current = true
     try {
-      await apiRequest<unknown>('/members/logout', { method: 'POST' }).catch(() => {})
+      const request = endSession()
+      setLoading(true)
+      await request
+      setLogoutFailed(false)
+    } catch {
+      setLogoutFailed(true)
     } finally {
-      replaceSession(null)
       intentionalLogout.current = false
+      setLoading(false)
     }
   }
 
-  return <AuthContext.Provider value={{ member, accessToken, loading, error, login, logout, refresh }}>{children}</AuthContext.Provider>
+  return <AuthContext.Provider value={{ member, accessToken, loading, error, logoutFailed, login, logout, refresh }}>{children}</AuthContext.Provider>
 }

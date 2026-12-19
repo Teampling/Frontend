@@ -83,7 +83,11 @@ async function verify() {
   const initial = days[0].ariaLabel
   prev.click();await until(() => $('.week-strip button').ariaLabel !== initial, 'previous week')
   next.click();await until(() => $('.week-strip button').ariaLabel === initial, 'next week')
-  if (!button('오늘')) { days[1].click(); await until(() => button('오늘'), 'today button') }
+  if (!button('오늘')) {
+    // Week navigation remounts the day buttons; click a live day other than today.
+    $('.week-strip button:not([aria-current=date])').click()
+    await until(() => button('오늘'), 'today button')
+  }
   button('오늘').click();await until(() => $('.week-strip [aria-current=date]').ariaPressed === 'true', 'today')
   check(all('.review-inbox').length === 2 && all('.review-inbox').every(el => el.getClientRects().length), 'hidden reviews')
   fits('home')

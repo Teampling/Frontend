@@ -13,9 +13,11 @@ type AuthView = 'landing' | AuthMode
 export function AuthPage() {
   const auth = useAuth()
   const invited = location.pathname === '/project/invite/accept' || location.hash.startsWith('#invite/')
-  // The logged-out home is the introduction only; sign-in and sign-up open as their own view.
-  const [view, setView] = useState<AuthView>(invited ? 'login' : 'landing')
-  const inAuth = view !== 'landing'
+  // A rejected initial profile check clears the token and remounts this page. Keep sign-in visible.
+  const [view, setView] = useState<AuthView>(invited || (auth.error && !auth.accessToken) ? 'login' : 'landing')
+  const retrySession = Boolean(auth.accessToken && !auth.member && auth.error)
+  const recovering = auth.logoutFailed || retrySession
+  const inAuth = view !== 'landing' || recovering
   const mode: AuthMode = view === 'landing' ? 'login' : view
   const signup = mode === 'signup'
   const reset = mode === 'reset'
@@ -51,11 +53,22 @@ export function AuthPage() {
     setView(next)
   }
 
-  function openAuth(next: AuthMode) {
+  const opener = useRef<'login' | 'signup' | null>(null)
+  function openAuth(next: 'login' | 'signup') {
     if (busy.current) return
-    clearForm()
-    setView(next)
+    opener.current = next
+    changeMode(next)
   }
+
+  useEffect(() => {
+    if (!opener.current || recovering) return
+    if (view === 'landing') {
+      document.querySelector<HTMLButtonElement>(`.landing-header .landing-${opener.current}`)?.focus()
+      opener.current = null
+    } else {
+      document.querySelector<HTMLInputElement>('.landing-auth input[name=email]')?.focus()
+    }
+  }, [view, recovering])
 
   function backToLanding() {
     if (busy.current) return
@@ -75,7 +88,6 @@ export function AuthPage() {
     setCodeSent(true)
   }
 
-  const retrySession = Boolean(auth.accessToken && !auth.member && auth.error)
   const step = !codeSent ? '2단계 중 1단계 · 이메일 입력' : reset ? '2단계 중 2단계 · 인증 코드와 새 비밀번호 입력'
     : verified ? '3단계 중 3단계 · 계정 정보 입력' : '3단계 중 2단계 · 이메일 인증'
   const pendingLabel = mode === 'login' ? '로그인 중' : !codeSent ? '인증 코드 보내는 중' : reset ? '비밀번호 바꾸는 중'
@@ -89,17 +101,24 @@ export function AuthPage() {
       <header className="landing-header">
         <a className="landing-brand" href={homeHref} onClick={event => {
           event.preventDefault()
-          if (inAuth) backToLanding()
+          if (inAuth && !recovering) backToLanding()
           else window.scrollTo({ top: 0, behavior: 'smooth' })
         }}><Brand /></a>
-        {inAuth
+        {recovering ? null : inAuth
           ? <button type="button" className="landing-back" onClick={backToLanding}><Icon name="back" size={15} />메인으로</button>
           : <nav className="landing-actions" aria-label="계정">
             <button type="button" className="landing-login" onClick={() => openAuth('login')}>로그인</button>
             <button type="button" className="landing-signup" onClick={() => openAuth('signup')}>회원가입</button>
           </nav>}
       </header>
-      {inAuth
+      {auth.logoutFailed ? <main className="landing-auth-main">
+        <section className="landing-auth">
+          <FormPanel title="로그아웃 확인">
+            <p role="alert">서버에서 로그아웃을 확인하지 못했어요. 연결을 확인한 뒤 다시 시도해 주세요.</p>
+            <button className="primary" type="button" onClick={auth.logout}>로그아웃 다시 시도</button>
+          </FormPanel>
+        </section>
+      </main> : inAuth
         ? <main className="landing-auth-main">
           <section className="landing-auth" aria-label="로그인 및 회원가입">
             {invited && <p className="landing-notice">초대받은 이메일로 로그인하면 초대 수락 화면으로 돌아가요.</p>}
@@ -112,7 +131,7 @@ export function AuthPage() {
               {retrySession ? <>
                 <p className="status-feedback is-error" role="alert">{auth.error}</p>
                 <button type="button" onClick={() => void auth.refresh().catch(() => {})}>로그인 상태 다시 확인</button>
-                <button type="button" onClick={auth.logout}>다시 로그인</button>
+                <button type="button" onClick={auth.logout}>로그아웃</button>
               </> : <form className="edit-form" onSubmit={event => {
                 event.preventDefault()
                 const formElement = event.currentTarget
