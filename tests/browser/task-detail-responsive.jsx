@@ -16,7 +16,7 @@ addEventListener('error', event => errors.push(event.message))
 addEventListener('unhandledrejection', event => errors.push(String(event.reason)))
 console.error = (...args) => errors.push(args.join(' '))
 window.fixtureMember = { member: { id: 'owner', username: '정욱' } }
-replaceSession({ access_token: 'fixture', refresh_token: 'fixture' })
+replaceSession({ access_token: 'fixture' })
 const width = Number(new URL(location.href).searchParams.get('width'))
 
 const people = [['owner', '정욱'], ['mario', '마리오'], ['luigi', '루이지'], ['yoshi', '요시']]

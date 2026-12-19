@@ -23,7 +23,7 @@ const project = { id: 'p', name: '도시경관 조사', due: '2026-12-30', tasks
 const task = { id: 'w', work_number: 1, title: '발표 자료', detail: '그래프 정리', author_id: user.id,
   start_date: teamDay(), end_date: teamDay(), due: teamDay(), all_day: true, assignee_ids: [user.id], state: 'doing', status: '진행 중' }
 const auth = window.fixtureMember = { member: user, refresh: async () => {}, logout: () => {} }
-replaceSession({ access_token: 'local', refresh_token: 'local' })
+replaceSession({ access_token: 'local' })
 const mine = [1, 2].map(n => ({ project, task: { id: 'w'+n, title: n === 1 ? '현장 사진 확인' : '분석 결과 읽기', due: teamDay(),
   status: '진행 중', review_status: 'requested', reviewer_id: 'me', assignee_ids: ['peer'] } }))
 const errors = [], writes = []

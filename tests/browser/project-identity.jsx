@@ -22,7 +22,7 @@ const root = createRoot($('#root'))
 const render = component => root.render(<div className="studio"><main>{component}</main></div>)
 const owner = { id: 'me', username: '지우' }
 window.fixtureMember = { member: owner, accessToken: 'fixture' }
-replaceSession({ access_token: 'fixture', refresh_token: 'fixture' })
+replaceSession({ access_token: 'fixture' })
 const project = { id: 'p', leader_id: 'me', name: '독서회', description: '한 학기', banner: 'fold', cover_id: 'version-a',
   start_date: '2026-10-01', due: '2026-12-30', member_records: [owner, { id: 'other', username: '현우' }], notices: [],
   tasks: ['진행 중', '완료'].map((status, i) => ({ status, title: '작품 비교 ' + i, id: String(i), due: '2026-12-28', assignee_ids: ['other'] })) }
