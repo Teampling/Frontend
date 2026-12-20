@@ -77,6 +77,12 @@
 .tp-personal-inbox strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .tp-personal-inbox a:is(:hover, :focus-visible) { background: var(--subtle); }
 .tp-personal-inbox a:focus-visible { outline: 2px solid var(--brick); outline-offset: -2px; }
+.tp-inbox-more {
+  width: 100%; min-height: 44px; border: 0; border-top: 1px solid var(--line);
+  background: transparent; color: var(--brick); border-radius: 0 0 12px 12px; font-weight: 650;
+}
+.tp-inbox-more:hover { background: var(--subtle); }
+.tp-inbox-more:focus-visible { outline: 2px solid var(--brick); outline-offset: -3px; }
 .tp-inbox-kind { color: var(--muted); font-weight: 650; font-size: .82rem; }
 .tp-personal-inbox .tp-inbox-action {
   grid-column: 2; grid-row: 1 / 4; display: flex; align-self: center; align-items: center; gap: .25rem;

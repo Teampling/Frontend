@@ -31,10 +31,10 @@
   margin: 0;
   padding: clamp(12px, 2.5vw, 24px);
   border: 1px solid var(--submission-border);
-  border-radius: 6px;
+  border-radius: 12px;
   background: #fff;
 }
-.submission-overview { border-block-start: 3px solid var(--submission-orange); display: grid; gap: 14px; }
+.submission-overview { display: grid; gap: 16px; }
 .submission-panel, .submission-editor, .submission-fields, .submission-condition {
   display: grid;
   gap: 14px;
@@ -105,7 +105,7 @@
   justify-content: space-between;
   align-items: start;
   gap: 10px 20px;
-  padding: 12px 0;
+  padding: 18px 0;
   border-top: 1px solid var(--submission-border);
 }
 .submission-checks li:first-child { border-top: 0; padding-top: 0; }
@@ -115,7 +115,34 @@
 .submission-message:empty { display: none; }
 .submission-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; border-top: 1px solid var(--submission-border); padding-top: 10px; }
 .submission-countdown { display: block; color: #625d55; font-size: .88rem; font-weight: 400; }
-.submission-conclusion { font-weight: 650; font-size: 1.02rem; }
+.submission-conclusion { font-weight: 750; font-size: clamp(1.12rem, 2.5vw, 1.42rem); letter-spacing: -.04em; text-wrap: pretty; }
+.check-progress { height: 7px; border-radius: 1rem; background: #eee9e2; overflow: hidden; }
+.check-progress > span { display: block; height: 100%; border-radius: inherit; background: var(--brick); }
+.submission-summary { border-bottom: 1px solid var(--submission-border); padding-bottom: 1rem; }
+.submission-tally dd { font-variant-numeric: tabular-nums; }
+.submission-checks li:last-child { padding-bottom: 0; }
+.check-heading { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.check-heading h3 { flex: 1 1 9rem; letter-spacing: -.02em; }
+.check-state { font-weight: 700; font-size: .82rem; color: #58534e; background: #f1efeb; border-radius: .4rem; padding: .25rem .55rem; }
+[data-check='pending'] .check-state { background: var(--brick-tint); color: #8a3212; }
+[data-check='passed'] .check-state { color: var(--sage-ink); background: var(--sage); }
+.submission-checks li::before {
+  content: ''; width: 1.3rem; height: 1.3rem; border-radius: .38rem;
+  border: 1.5px solid #b4aba0; margin-top: .18rem;
+}
+.submission-checks li[data-check='passed']::before {
+  content: '✓' / ''; color: white; background: var(--sage-ink); border-color: var(--sage-ink);
+  display: grid; place-items: center; font-size: .82rem; font-weight: 800;
+}
+.submission-checks .submission-issue { margin-top: .2rem; color: #8a3212; font-weight: 650; }
+.submission-checks .submission-hint { font-size: .9rem; }
+@media (max-width: 560px) {
+  .submission-checks li { column-gap: .6rem; }
+  .submission-checks li > div { flex-basis: calc(100% - 2.2rem); }
+  .submission-checks li > button { margin-left: 2rem; }
+  .submission-summary > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem; align-items: baseline; }
+  .submission-summary dd { margin: 0 0 0 auto; text-align: right; }
+}
 .submission-count { color: #625d55; font-size: .8rem; font-weight: 400; justify-self: end; }
 .submission-condition legend { padding-inline: 6px; font-size: .9rem; font-weight: 700; color: #625d55; }
 .submission-condition-head {

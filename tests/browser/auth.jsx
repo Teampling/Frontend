@@ -113,10 +113,17 @@ function settleLanding() {
   check(loginRect.height >= 44 && signupRect.height >= 44, 'header button target')
   check(headerRect.height <= 90, 'header height ' + headerRect.height)
   const introRect = $('#landing-title').getBoundingClientRect(), previewRect = $('.landing-workspace').getBoundingClientRect()
+  const pitch = $('.landing-pitch').getBoundingClientRect()
+  check(width > 900 ? pitch.left > introRect.right : pitch.top >= introRect.bottom, 'responsive hero hierarchy')
+  check(Math.round(introRect.height / parseFloat(getComputedStyle($('#landing-title')).lineHeight)) === 2, 'two-line headline')
+  const [start, jump] = all('.landing-hero-actions button').map(el => el.getBoundingClientRect())
+  check(start.height >= 44 && jump.height >= 44 && start.top === jump.top && start.right <= jump.left, 'CTA row')
+  check($('.st-list .st-row').getBoundingClientRect().bottom <= innerHeight, 'first task visible')
   check(previewRect.top >= introRect.bottom && previewRect.right <= width + 1 && previewRect.left >= 0, 'workspace placement')
   check(!$('.landing-main img, .landing-main svg') && $('.st-list .st-assignees .avatar'), 'workspace without illustrations')
   check(['할 일', '진행 중', '완료'].every(label => all('.st-list .preview-state').some(el => el.textContent === label)), 'real task states')
   check(!$('.landing-main').textContent.includes('검토 요청'), 'invalid state')
+  check($('.st-list .st-review-next')?.textContent === '검토 대기', 'compact review label')
   for (const el of all('.project-links button, .st-list .st-row, .st-tools button, .preview-state')) {
     const rect = el.getBoundingClientRect()
     check(rect.left >= 0 && rect.right <= width + 1 && el.scrollWidth <= el.clientWidth + 1, 'clipped ' + el.textContent)
@@ -154,6 +161,17 @@ async function verify() {
   check(!storageWrites.length, 'web storage writes ' + storageWrites)
 
   const initialRequests = requests.length
+  for (const selector of ['.landing-hero-actions .is-primary', '.landing-closing .is-primary']) {
+    $(selector).focus()
+    $(selector).click()
+    await until(() => $('input[name=email]') && document.activeElement === $('input[name=email]'), 'CTA email focus')
+    check($('.auth-step').textContent.includes('2단계 중 1단계'), 'CTA signup')
+    $('.landing-back').click()
+    await until(() => $(selector) && document.activeElement === $(selector), 'CTA return focus ' + selector)
+  }
+  $('.landing-hero-actions .is-secondary').click()
+  await until(() => document.activeElement === $('.project-links [aria-pressed=true]'), 'preview keyboard destination')
+  check(!location.hash && requests.length === initialRequests, 'CTA navigation must stay local')
   async function choose(label, ready) {
     const control = all('.landing-main button').find(el => el.textContent.trim() === label && el.getClientRects().length)
     check(control && control.getBoundingClientRect().height >= 44, 'control ' + label)
@@ -169,6 +187,14 @@ async function verify() {
   await until(() => all('.st-list .st-row').length === 1 && $('.st-list .preview-state').textContent === '완료', 'filter completed')
   await choose('필터 해제', () => all('.st-list .st-row').length > 1)
   await choose('보드', () => $('.st-card'))
+  const lanes = all('.st-board > section')
+  check(lanes.length === 4 && lanes.every(lane => {
+    const heading = lane.querySelector('h2')
+    return heading.getClientRects().length && heading.innerText.includes(lane.dataset.boardStatus) &&
+      Number(heading.querySelector('small')?.textContent) === lane.querySelectorAll('.st-card').length
+  }), 'visible board headings and counts')
+  check(lanes[2].dataset.boardStatus === '검토 대기' && lanes[2].innerText.includes('전시 포스터 디자인') &&
+    lanes[2].querySelector('.preview-state')?.innerText === '진행 중', 'review queue separate from progress')
   await choose('목록', () => $('.st-list'))
   const detail = () => all('.preview-detail').find(el => el.getClientRects().length)
   await choose('작품 설명문 교정', () => detail()?.querySelector('h3').textContent === '작품 설명문 교정')
@@ -186,11 +212,14 @@ async function verify() {
   await choose('달력', () => $('.st-calendar'))
   await choose('자료', () => $('.project-space').textContent.includes('포스터_v2.pdf'))
   check($('.project-files .project-file-filters input'), 'file search missing')
-  await choose('이전 버전 보기', () => $('.project-space').textContent.includes('포스터_v1.pdf'))
+  check($('.project-file-more')?.textContent.includes('포스터_v1.pdf') && $('.project-space').textContent.includes('2번째 업로드'), 'grouped uploads')
+  type($('.project-file-filters input'), '포스터_v1')
+  await until(() => !$('.project-space').textContent.includes('포스터_v2.pdf') && $('.project-space').textContent.includes('포스터_v1.pdf'), 'older upload by name')
   type($('.project-file-filters input'), '전시 사진')
   await until(() => !$('.project-space').textContent.includes('포스터_v2.pdf') && $('.project-space').textContent.includes('전시 사진.zip'), 'file search')
   await choose('완료 점검', () => $('.project-space').textContent.includes('인쇄용 PDF'))
   check($('.submission-summary')?.textContent.includes('1/3 확인 완료'), 'completion summary')
+  check($('.project-space [role=progressbar]')?.ariaValueNow === '1' && $('.feature-checks [role=progressbar]')?.ariaValueNow === '1', 'consistent example progress')
   await choose('할 일', () => $('.st-list'))
   check(requests.length === initialRequests && !location.hash, 'preview leaked to live workspace')
   settleLanding()
