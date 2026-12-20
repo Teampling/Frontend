@@ -11,10 +11,19 @@ type RouteEntry = {
 }
 
 let profileIsDirty: (() => boolean) | undefined
+let leavingPortfolio: ((hash: string) => boolean) | undefined
 
 export function registerProfileNavigationGuard(isDirty: () => boolean) {
   profileIsDirty = isDirty
   return () => { if (profileIsDirty === isDirty) profileIsDirty = undefined }
+}
+
+// Focus changes keep the same editor. All other exits share the router's history rollback.
+export function registerPortfolioNavigationGuard() {
+  const project = location.hash.split('/').slice(0, 3).join('/')
+  const leaves = (hash: string) => hash !== project && !hash.startsWith(project + '/')
+  leavingPortfolio = leaves
+  return () => { if (leavingPortfolio === leaves) leavingPortfolio = undefined }
 }
 
 function readEntry(): RouteEntry | undefined {
@@ -39,7 +48,12 @@ function routeHash(entry: RouteEntry) {
   return entry.hash || '#home'
 }
 
+function accountTab(hash: string) {
+  return hash === '#account' || hash === '#account/settings'
+}
+
 function siblingDetail(from: string, to: string) {
+  if (accountTab(from) && accountTab(to)) return true
   const group = (hash: string) => /^#project\/[^/]+\/(?:rooms|work)\/(?!member-)[^/]+$/.test(hash)
     ? hash.slice(0, hash.lastIndexOf('/')) : undefined
   return Boolean(group(from) && group(from) === group(to))
@@ -87,7 +101,7 @@ export function useHashRoute() {
       const explicitReturn = from.origin && hash === routeHash(from.origin) ? from.origin : undefined
       const roomList = /^#project\/([^/]+)\/rooms\/([^/]+)$/.exec(from.hash)
       const roomFocus = roomList && hash === `#project/${roomList[1]}/rooms` ? `project-room-${roomList[1]}/${roomList[2]}` : undefined
-      const tracksOrigin = openedLink || hash === '#account' || /^#project\/[^/]+\/rooms\/[^/]+$/.test(hash)
+      const tracksOrigin = openedLink || accountTab(hash) || /^#project\/[^/]+\/rooms\/[^/]+$/.test(hash)
       const origin = siblingDetail(from.hash, hash) ? from.origin : tracksOrigin ? from : undefined
       const next = state ?? {
         index: from.index + 1,
@@ -98,8 +112,10 @@ export function useHashRoute() {
         origin: explicitReturn ? explicitReturn.origin : origin,
       }
       if (!state) saveEntry(next)
-      if (from.hash === '#account' && hash !== from.hash && profileIsDirty?.() &&
-          !confirm('저장하지 않은 변경 사항을 버릴까요?')) {
+      const prompt = accountTab(from.hash) && hash !== from.hash && profileIsDirty?.()
+        ? '저장하지 않은 변경 사항을 버릴까요?'
+        : leavingPortfolio?.(hash) ? '작성 중인 포트폴리오를 버리고 이동할까요?' : undefined
+      if (prompt && !confirm(prompt)) {
         rollback = true
         history.go(from.index - next.index)
         return

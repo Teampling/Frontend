@@ -46,6 +46,20 @@ test('picker lists each team once and uses the signed-in member’s recent order
   }
 })
 
+test('the account link shows the member photo or the same person icon as mobile navigation', () => {
+  function account(photo) {
+    const html = renderToStaticMarkup(createElement(AppShell, { projects, route: '#account', active: 'account', name: '지우', photo }))
+    return [...html.matchAll(/<a [^>]*href="#account".*?<\/a>/gs)].map(match => match[0])
+  }
+  const [profile, mobile] = account('')
+  assert.match(profile, /aria-label="지우님 내 정보" aria-current="page"/)
+  assert.match(profile, /<svg [^>]*aria-hidden="true"/)
+  assert.equal(profile.match(/<path d="([^"]+)"/)[1], mobile.match(/<path d="([^"]+)"/)[1])
+  const [withPhoto] = account('/member.png')
+  assert.match(withPhoto, /<img [^>]*src="\/member.png"[^>]*alt=""/)
+  assert.doesNotMatch(withPhoto, /<svg/)
+})
+
 test('search filters within ranked groups and omits empty groups', () => {
   assert.deepEqual(groupProjectMatches(projects, recent, '  STUDIO  ').map(group => group.projects.map(project => project.id)),
     [['pinned-recent'], ['newest', 'older'], ['other']])

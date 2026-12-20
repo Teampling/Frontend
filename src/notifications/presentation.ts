@@ -146,9 +146,7 @@ export async function trackRead(id: string, pending: Set<string>, write: () => P
     settled(id, failed)
   }
 }
-// Display-filter categories for the notification settings. Hiding a category
-// only filters this list on this device; the unread badge and the server's
-// records are untouched, and the panel says so.
+// Account preferences filter the list, not delivery, the badge or bulk reads.
 export const notificationCategories = [
   { id: 'notice', label: '공지' },
   { id: 'work', label: '할 일' },

@@ -94,6 +94,45 @@ test('a different account from the shared cookie is never published or used to r
   } finally { unsubscribe() }
 })
 
+test('a later peer login vetoes withdrawal even before the storage event reaches the deleting tab', async () => {
+  const previous = globalThis.localStorage
+  const shared = new Map(), writes = []
+  globalThis.localStorage = {
+    getItem: key => shared.get(key) ?? null,
+    setItem(key, value) { shared.set(key, value); writes.push([key, value]) },
+    removeItem: key => shared.delete(key),
+  }
+  try {
+    const a = loadClient(), b = loadClient()
+    const reading = Promise.withResolvers(), body = Promise.withResolvers()
+    const calls = mockFetch(call => {
+      if (call.url === '/api/members/me') return ok({ id: 'first-member' })
+      if (call.method === 'DELETE') return { ok: true, status: 200, json() { reading.resolve(); return body.promise } }
+      if (call.url === '/api/members/login') return ok({ access_token: 'new-access', refresh_token: 'cookie-only' })
+      if (call.url === '/api/members/logout') return new Response(null, { status: 204 })
+      return unauthorized()
+    })
+    a.replaceSession({ access_token: 'old-access' })
+    await a.apiRequest('/members/me')
+    const pending = a.withWithdrawal('first-member', () => a.apiRequest('/members/first-member', { method: 'DELETE' }), () => void a.endSession())
+    await reading.promise
+    await assert.rejects(a.apiRequest('/notifications/count/unread'), { status: 401 })
+    assert.equal(calls.at(-1).url, '/api/members/reissue')
+    assert.ok(a.sessionTokens())
+    const tokens = await b.apiRequest('/members/login', { method: 'POST' })
+    b.replaceSession({ access_token: tokens.access_token })
+    body.resolve({ data: null })
+    await assert.rejects(pending, { status: 401 })
+    assert.equal(a.sessionTokens(), null)
+    assert.equal(b.sessionTokens()?.access_token, 'new-access')
+    assert.equal(calls.some(call => call.url.endsWith('/logout')), false)
+    assert.equal(a.logoutPending() || b.logoutPending(), false)
+    assert.equal(writes.length, 1)
+    assert.equal(writes[0][0], 'teampling-login-change')
+    assert.match(writes[0][1], /^[a-f0-9-]{36}$/)
+  } finally { globalThis.localStorage = previous }
+})
+
 test('an expired access token is renewed through the cookie, shared across concurrent 401s, and retried', async () => {
   client.replaceSession({ access_token: 'old' })
   let reissues = 0

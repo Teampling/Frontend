@@ -27,11 +27,13 @@ const { outputFiles } = await build({
       contents: (await readFile(path, 'utf8')).replace("from 'react'", "from 'test-hooks'").replaceAll("'../api/messaging'", "'test-messaging'").replace("'../shared/storage'", "'test-storage'"),
       loader: path.endsWith('.tsx') ? 'tsx' : 'ts',
     }))
-    builder.onResolve({ filter: /^(test-hooks|.*AuthProvider|test-messaging|test-storage)$/ }, ({ path }) =>
+    builder.onResolve({ filter: /^(test-hooks|.*AuthProvider|test-messaging|test-storage|\.\/useNotificationSettings)$/ }, ({ path }) =>
       ({ path, namespace: 'fixture' }))
     builder.onLoad({ filter: /.*/, namespace: 'fixture' }, ({ path }) => ({
       contents: path === 'test-hooks'
         ? 'export const { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo } = globalThis.hotfixHooks'
+        : path === './useNotificationSettings'
+        ? 'export const useNotificationSettings = () => ({ current: { hidden_categories: [], unread_only: false, version: 0 } })'
         : path === 'test-storage'
         ? 'import { useState } from "test-hooks"; export const useListState = (_, fallback) => useState(fallback); export const useStored = (_, fallback) => useState(fallback)'
         : path === 'test-messaging'

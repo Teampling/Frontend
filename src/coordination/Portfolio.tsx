@@ -1,9 +1,8 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { createPortal } from 'react-dom'
 import type { Offline, Person, Save, Snapshot } from './api'
-import type { Evidence } from './evidence'
-import { portfolioText, selectedEvidence } from './evidence'
+import { selectedEvidence } from './evidence'
+import { PortfolioBuilder } from './PortfolioBuilder'
 
 const offlineStatus = { pending: '팀원 확인 대기', confirmed: '팀원 확인 완료', correction: '수정 요청' }
 
@@ -38,7 +37,7 @@ function OfflineForm({ people, save, saving, item, close }: {
       <button disabled={!canSubmit}>{item ? '수정하고 다시 팀원 확인 요청' : '저장하고 팀원 확인 요청'}</button>
       {close && <button type="button" disabled={saving} onClick={() => {
         if (!dirty || window.confirm('작성 중인 내용이 사라져요. 편집을 닫을까요?')) close()
-      }}>편집 취소</button>}
+      }}>{item ? '편집 취소' : '기록 추가 닫기'}</button>}
     </div>
   </form>
 }
@@ -67,32 +66,8 @@ function OfflineReview({ item, save, saving }: { item: Offline; save: Save; savi
   </div>
 }
 
-function PortfolioPreview({ projectName, chosen, remove, clear, saving }: {
-  projectName: string; chosen: Evidence[]; remove: (id: string) => void; clear: () => void; saving: boolean
-}) {
-  const project = portfolioText(projectName) || '프로젝트'
-  const records = (print: boolean) => <ul>{chosen.map(row => <li key={row.id}>
-    <div><strong>{row.title}</strong><p>{row.summary}</p></div>
-    {!print && <button type="button" aria-label={`${row.title} 빼기`} onClick={() => remove(row.id)}>빼기</button>}
-  </li>)}</ul>
-  return <section className="portfolio-preview" aria-label="포트폴리오 미리보기">
-    <h3>미리보기 <span role="status">{chosen.length}개 선택</span></h3>
-    {chosen.length ? <><h4>{project}</h4>{records(false)}</> : <p>내보낼 기록을 선택하면 여기에 표시돼요.</p>}
-    <div className="tp-coord-actions">
-      <button type="button" disabled={!chosen.length || saving} onClick={() => window.print()}>
-        선택한 {chosen.length}개 인쇄 / PDF 저장
-      </button>
-      {!!chosen.length && <button type="button" onClick={clear}>선택 해제</button>}
-    </div>
-    <small>공유 전에 개인정보가 남아 있는지 확인해 주세요. 페이지 주소를 숨기려면 인쇄 설정에서 머리글과 바닥글을 꺼 주세요.</small>
-    {/* Keep the same masked selection for the browser's print shortcut, even with an open editor. */}
-    {typeof document !== 'undefined' && createPortal(<article className="tp-coord-print">
-      {chosen.length ? <><h1>내가 한 일</h1><p>{project}</p>{records(true)}</> : <p>내보낼 기록을 선택해 주세요.</p>}
-    </article>, document.body)}
-  </section>
-}
-
-export function Portfolio({ projectName, data, memberId, save, saving }: {
+export function Portfolio({ projectName, projectRole, description, period, data, memberId, save, saving }: {
+  description?: string; period?: string; projectRole?: string
   projectName: string; data: Snapshot; memberId: string; save: Save; saving: boolean
 }) {
   const [selection, setSelection] = useState<Set<string>>(() => new Set())
@@ -122,10 +97,11 @@ export function Portfolio({ projectName, data, memberId, save, saving }: {
     })
   }
   return <section className="tp-coord-section portfolio-records">
-    <h2>내가 한 일</h2>
-    <div className="portfolio-builder">
+    <PortfolioBuilder projectName={projectName} projectRole={projectRole} description={description} period={period} chosen={chosen}
+      remove={id => select(id, false)} clear={() => setSelection(new Set())} saving={saving}>
       <div className="portfolio-picker">
-        <h3>내보낼 기록 선택</h3>
+        <h3>내가 한 일</h3>
+        <p>내보낼 기록 선택</p>
         {groups.length ? groups.map(group => <section key={group.title} aria-label={group.title}>
           <h4>{group.title}</h4>
           <ul className="tp-coord-picks">{group.rows.map(row => <li key={row.id}>
@@ -139,12 +115,10 @@ export function Portfolio({ projectName, data, memberId, save, saving }: {
           <ul className="tp-coord-list">{authored.map(item => <li key={item.id}>{item.title} · {item.summary}</li>)}</ul>
         </details>}
       </div>
-      <PortfolioPreview projectName={projectName} chosen={chosen} remove={id => select(id, false)}
-        clear={() => setSelection(new Set())} saving={saving} />
-    </div>
-    <div className="tp-coord-actions"><button type="button" disabled={saving} aria-expanded={adding} onClick={() => setAdding(open => !open)}>
+    </PortfolioBuilder>
+    {(!adding || !peers.length) && <div className="tp-coord-actions"><button type="button" disabled={saving} aria-expanded={adding} onClick={() => setAdding(open => !open)}>
       {adding ? '기록 추가 닫기' : '앱 밖에서 한 일 추가'}
-    </button></div>
+    </button></div>}
     {adding && (peers.length ? <OfflineForm people={peers} save={save} saving={saving} close={() => setAdding(false)} /> :
       <p className="tp-coord-empty">기록을 확인할 팀원이 프로젝트에 참여하면 추가할 수 있어요.</p>)}
     {!!offline.length && <>

@@ -1,0 +1,30 @@
+.notification-panel a.notification-settings { display: flex; align-items: center; min-height: 44px; font-weight: 600; }
+.account-tabs { display: flex; gap: 1.5rem; border-bottom: 1px solid var(--line); }
+.account-tabs a { display: inline-flex; align-items: center; min-height: 46px; border-bottom: 2px solid transparent; color: var(--muted); }
+.account-tabs a[aria-current] { border-color: var(--brick); color: var(--ink); font-weight: 700; }
+.profile-layout:has(.account-tabs) { grid-template-areas: 'tabs tabs' 'editor links' 'editor account' 'editor .'; grid-template-rows: auto auto auto 1fr; margin-top: 0; }
+.profile-layout .account-tabs { grid-area: tabs; }
+.account-settings { max-width: 42rem; margin-top: 1.8rem; }
+.account-settings section, .account-settings form { display: grid; gap: 1rem; }
+.account-settings h2 { font-size: 1.12rem; }
+.account-settings fieldset { margin: 0; padding: 0; border: 0; min-width: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.account-settings legend { font-weight: 650; padding: 0; margin-bottom: .5rem; }
+.account-settings label { display: flex; align-items: center; gap: .6rem; min-height: 44px; cursor: pointer; }
+.account-settings input[type=checkbox] { width: 1.15rem; height: 1.15rem; accent-color: var(--brick); flex: none; margin: 0; }
+.account-settings button { min-height: 44px; justify-self: start; }
+.account-settings .muted { line-height: 1.7; }
+.account-withdrawal { margin-top: 1.3rem; border-top: 1px solid var(--line); padding-top: 1.5rem; }
+.account-withdrawal > button { color: #a6261d; border-color: #ca988f; }
+.account-withdrawal dialog { width: min(28rem, calc(100vw - 2rem)); border: 0; padding: 1.4rem; border-radius: .9rem; color: var(--ink); }
+.account-withdrawal dialog[open] { display: grid; gap: 1rem; }
+.account-withdrawal dialog::backdrop { background: #19191f66; }
+.account-withdrawal label { font-size: .94rem; }
+.account-withdrawal label:has(input[type=text]) { display: grid; cursor: text; }
+.account-withdrawal .actions { display: flex; flex-wrap: wrap; gap: .6rem; justify-content: end; }
+.confirm-withdrawal:not(:disabled) { color: white; background: #a6261d; border-color: #a6261d; }
+@media (max-width: 800px) {
+  .profile-layout:has(.account-tabs) { grid-template-areas: 'tabs' 'links' 'editor' 'account'; }
+}
+@media (max-width: 360px) {
+  .account-settings fieldset { grid-template-columns: minmax(0,1fr); }
+}

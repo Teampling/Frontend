@@ -19,7 +19,12 @@ async function until(test, why) {
 const user = { id: 'me', username: '정욱', email: 'member@example.test' }
 const errors = [], requests = [], storageWrites = []
 const nativeSetItem = Storage.prototype.setItem
-Storage.prototype.setItem = function (key, value) { storageWrites.push(key); return nativeSetItem.call(this, key, value) }
+Storage.prototype.setItem = function (key, value) {
+  if (this !== localStorage || !(key === 'teampling-login-change' && /^[a-f0-9-]{36}$/.test(value) ||
+    key === 'teampling-logout-pending' && value === '1')) errors.push('unexpected auth storage write')
+  storageWrites.push(key)
+  return nativeSetItem.call(this, key, value)
+}
 
 let accessToken = 'token-1'
 let cookieValid = false
@@ -243,7 +248,8 @@ async function verify() {
   const loginCall = requests.find(call => call.url === '/api/members/login')
   check(loginCall && loginCall.credentials === 'include', 'login call')
   check(requests.some(call => call.url === '/api/members/me' && call.auth === 'Bearer token-1'), 'me authorized')
-  check(!storageWrites.length, 'storage after login')
+  check(storageWrites.join() === 'teampling-login-change', 'only an opaque change signal after login')
+  const firstLogin = localStorage.getItem('teampling-login-change')
   check(!errors.length, errors.join(';'))
 
   // Logout asks the server to clear the cookie, then returns to the landing without an error.
@@ -277,7 +283,8 @@ async function verify() {
   check(reissues === before + 1, 'reissue after 401')
   const retried = requests.slice(-3)
   check(retried.some(call => call.url === '/api/members/me' && call.auth === 'Bearer token-2'), 'retried with fresh token')
-  check(storageWrites.every(key => key === 'teampling-logout-pending') && !errors.length, errors.join(';') || 'storage writes')
+  check(storageWrites.join() === 'teampling-login-change,teampling-logout-pending,teampling-login-change' &&
+    localStorage.getItem('teampling-login-change') !== firstLogin && !errors.length, errors.join(';') || 'only explicit login rotates the signal')
 
   // Losing connectivity may leave the server cookie valid. A fresh mount must not restore it.
   failLogout = true

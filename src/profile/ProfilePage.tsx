@@ -6,12 +6,14 @@ import { registerProfileNavigationGuard } from '../app/useHashRoute'
 import { Avatar } from '../shared/ui/Avatar'
 import { Icon } from '../shared/ui/Icon'
 import { ProfilePortfolio } from './ProfilePortfolio'
+import { AccountSettings } from './AccountSettings'
 import type { PortfolioProps } from './ProfilePortfolio'
 import './portfolio.css'
+import './account.css'
 
-type Props = PortfolioProps & { returnTo?: string; portfolio?: boolean }
+type Props = PortfolioProps & { returnTo?: string; portfolio?: boolean; settings?: boolean; onWithdrawn?: () => void }
 
-export function ProfilePage({ returnTo, portfolio, ...props }: Props) {
+export function ProfilePage({ returnTo, portfolio, settings, onWithdrawn, ...props }: Props) {
   const [dirty, setDirty] = useState(false)
   const dirtyRef = useRef(false)
   useLayoutEffect(() => registerProfileNavigationGuard(() => dirtyRef.current), [])
@@ -84,10 +86,16 @@ export function ProfilePage({ returnTo, portfolio, ...props }: Props) {
     form.querySelector<HTMLInputElement>('input[name=username]')?.focus()
   }
 
+  const tabs = <nav className="account-tabs" aria-label="내 정보">
+    <a href="#account" aria-current={!settings ? 'page' : undefined}>프로필</a>
+    <a href="#account/settings" aria-current={settings ? 'page' : undefined}>설정</a>
+  </nav>
+  if (settings) return <>{tabs}<AccountSettings onDirty={markDirty} onWithdrawn={onWithdrawn} /></>
   return <div className="profile-layout">
+    {tabs}
     <aside className="profile-links" aria-label="내 활동">
       <a className="profile-portfolio-link" href="#account/portfolio">
-        <strong>기여 포트폴리오</strong><Icon name="arrow" />
+        <strong>포트폴리오 만들기</strong><Icon name="arrow" />
         <span>프로젝트별로 내가 한 일을 골라 PDF로 저장해요.</span>
       </a>
     </aside>
@@ -163,7 +171,7 @@ export function ProfilePage({ returnTo, portfolio, ...props }: Props) {
     </form>
     </section>
     <section className="account-actions"><h2>계정 관리</h2>
-      <p className="muted">탈퇴는 가입한 이메일로 요청해 주세요.</p>
+      <p className="muted">알림 설정과 회원 탈퇴는 설정 탭에서 관리해요.</p>
       <button type="button" onClick={() => {
         document.querySelector<HTMLButtonElement>('[data-open-privacy]')?.click()
       }}>계정 삭제 방법 보기</button>

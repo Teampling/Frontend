@@ -130,6 +130,22 @@ test('chat origin and tab survive Back and Forward; return waits for the async r
   assert.equal(app.render().returnTo, '#chat')
 })
 
+test('switching profile and settings keeps the previous workspace as the return destination', () => {
+  const app = workspace('#projects')
+  app.render()
+  for (const hash of ['#account', '#account/settings', '#account', '#account/settings']) {
+    app.location.hash = hash
+    assert.equal(app.render().returnTo, '#projects')
+  }
+  app.registerProfileNavigationGuard(() => true)
+  app.history.go(-1)
+  assert.equal(app.render().route, '#account/settings')
+  assert.equal(app.prompts, 1)
+  app.accept()
+  app.history.go(-1)
+  assert.equal(app.render().returnTo, '#projects')
+})
+
 test('dirty profile cancels Back and a programmatic hash change, then allows confirmed navigation', () => {
   const app = workspace()
   app.render()
@@ -148,6 +164,38 @@ test('dirty profile cancels Back and a programmatic hash change, then allows con
   assert.equal(app.render().route, '#projects')
   assert.equal(app.prompts, 3)
   release()
+})
+
+test('dirty portfolio guards project boundaries without replacing the profile guard', () => {
+  const app = workspace('#account')
+  app.render()
+  let dirty = false
+  app.registerProfileNavigationGuard(() => dirty)
+  const project = '#account/portfolio/p'
+  app.location.hash = project
+  app.render()
+  const release = app.registerPortfolioNavigationGuard()
+  app.location.hash = project + '/review'
+  assert.equal(app.render().detail, 'review')
+  app.history.go(-1)
+  assert.equal(app.prompts, 0)
+  app.location.hash = project + '2'
+  assert.equal(app.render().route, project)
+  assert.equal(app.location.hash, project)
+  assert.equal(app.prompts, 1)
+  release()
+  app.history.go(-1)
+  assert.equal(app.render().route, '#account')
+  dirty = true
+  app.history.go(1)
+  assert.equal(app.render().route, '#account')
+  assert.equal(app.prompts, 2)
+  app.accept()
+  app.history.go(1)
+  assert.equal(app.render().route, project)
+  app.history.go(1)
+  assert.equal(app.render().route, project + '2')
+  assert.equal(app.prompts, 3)
 })
 
 test('replacing the creation URL keeps history distance correct when dirty Back is cancelled', () => {
