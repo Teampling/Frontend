@@ -122,6 +122,36 @@ test('home distinguishes review due today from assigned work and never renders t
   assert.match(assigned, /위의 검토할 일 외에 오늘 마감하는 내 담당 일이 없어요/)
 })
 
+function homeOn(day, mine) {
+  const previous = globalThis.sessionStorage
+  globalThis.sessionStorage = { getItem: key => key === `teampling-navigation-desk-date-me-${today}` ? JSON.stringify(day) : null }
+  try {
+    return render(ui.HomeDashboard, { projects: [project], mine, memberId: 'me', today, notices: [] })
+  } finally { globalThis.sessionStorage = previous }
+}
+
+test('home deadline headings describe the actual disjoint ranges around the selected day', () => {
+  const mine = [18, 17, 16, 15, 14, 13, 12, 11, 10].map(n => entry(n, { due: `2026-12-${n}` }))
+  mine.push(entry(99, { due: '2026-12-15', status: '완료' }), entry(98, { due: '' }))
+  const overdue = ['기한이 지난 일 · 4개', [10, 11, 12, 13]]
+  for (const [day, start, groups] of [
+    [14, '내일 12월 15일 (화)부터', [['오늘 마감', [14]], overdue, ['다가오는 마감', [15, 16, 17, 18]]]],
+    [11, '오늘 12월 14일 (월)부터', [['12월 11일 (금) 마감', [11]], ['12월 12일 (토)부터 어제까지 마감 · 2개', [12, 13]], ['다가오는 마감', [14, 15, 16, 17, 18]]]],
+    [17, '12월 18일 (금)부터', [['12월 17일 (목) 마감', [17]], overdue, ['오늘부터 12월 16일 (수)까지 마감 · 3개', [14, 15, 16]], ['다가오는 마감', [18]]]],
+    [15, '12월 16일 (수)부터', [['12월 15일 (화) 마감', [15]], overdue, ['오늘 마감 · 1개', [14]], ['다가오는 마감', [16, 17, 18]]]],
+    [12, '오늘 12월 14일 (월)부터', [['12월 12일 (토) 마감', [12]], ['어제 마감 · 1개', [13]], ['다가오는 마감', [14, 15, 16, 17, 18]]]],
+  ]) {
+    const html = homeOn(`2026-12-${day}`, mine).split('class="desk-columns"')[1].split('<aside>')[0]
+    const sections = html.split(/<h[23][^>]*>/).slice(1)
+    assert.deepEqual(sections.map(section => [section.split('</h')[0],
+      [...section.matchAll(/href="#project\/p\/work\/t(\d+)"/g)].map(match => Number(match[1]))]), groups, `selected ${day}`)
+    assert.ok(sections.at(-1).includes(start), start)
+    assert.match(sections.at(-1), /href="#tasks\/all"/)
+  }
+  assert.match(homeOn(today, []), /내일부터 마감하는 내 담당 일이 없어요/)
+  assert.match(homeOn('2026-12-31', []), /2027년 1월 1일 \(금\)부터 마감하는 내 담당 일이 없어요/)
+})
+
 test('workspace navigation takes users to a fresh all-related-work view', () => {
   const html = render(ui.AppShell, { projects: [], name: '민', active: 'home', route: '#home' })
   const links = html.match(/<nav class="mobile-nav".*?<\/nav>/s)?.[0]

@@ -9,6 +9,7 @@ import { teamDay } from '../tasks/taskDates'
 import { useAuth } from '../app/AuthProvider'
 import type { Project } from '../data'
 import { ChatView } from '../chat/ChatView'
+import { NoticeReceipt } from '../notices/NoticeReceipt'
 import { NoticeView } from '../notices/NoticeView'
 import { previewAttention, prioritizeDeadlines } from '../shared/deadlines'
 import { projectUrl } from '../shared/navigation'
@@ -61,7 +62,13 @@ function ProjectOverview({ project, onOpen, tasksReady, noticesReady }: { projec
           : <p role="status">할 일 마감을 확인하는 중이에요.</p>}
     </section>
     <section className="project-section"><Heading title="공지"><a href={projectUrl(project, 'notices')}>전체 보기</a></Heading>
-      {project.notices.length ? [...project.notices].sort((a, b) => Number(b.pinned) - Number(a.pinned)).slice(0, 2).map(notice => <a className="summary-row" key={notice.id} id={'notice-link-' + project.id + '/' + notice.id} href={projectUrl(project, 'notices/' + notice.id)} onClick={onOpen}><strong className="text-preview">{notice.title}</strong><small className="text-preview">{notice.detail}</small></a>)
+      {project.notices.length ? [...project.notices].sort((a, b) => Number(b.pinned) - Number(a.pinned)).slice(0, 2).map(notice =>
+        <a className="summary-row" key={notice.id} id={'notice-link-' + project.id + '/' + notice.id}
+          href={projectUrl(project, 'notices/' + notice.id)} onClick={onOpen}>
+          <NoticeReceipt item={notice} />
+          <strong className="text-preview">{notice.title}</strong>
+          <small className="text-preview">{notice.detail}</small>
+        </a>)
         : noticesReady ? <Empty action={<a href={projectUrl(project, 'notices')}>공지 작성하기</a>}>등록된 공지가 없어요.</Empty>
         : <p role="status">공지를 확인하는 중이에요.</p>}
     </section>

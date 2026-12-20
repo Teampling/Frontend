@@ -16,6 +16,7 @@ import { taskLabel } from './taskReview'
 import { TaskEditor } from './TaskEditor'
 import { matchesTaskRelation, sortTasks, type TaskRelation, type TaskSort } from './taskList'
 import './taskCollection.css'
+import './kanban.css'
 
 type Props = {
   entries: TaskEntry[]; project?: Project; reload: () => Promise<void>; onTaskLink: RouteLinkClick; memberFilter?: string
@@ -46,10 +47,13 @@ function TaskCollection({ entries, project, reload, onTaskLink, memberFilter, sc
   const [creating, setCreating] = useState(false)
   const [feedback, setFeedback] = useState('')
   const [moving, setMoving] = useState('')
-  const [drag, setDrag] = useState<TaskEntry>()
+  const [dragKey, setDragKey] = useState<string>()
   const [target, setTarget] = useState<Lane>()
+  const addOrigin = useRef<'lane' | 'toolbar' | null>(null)
+  const laneAdd = useRef<HTMLButtonElement>(null)
   const addButton = useRef<HTMLButtonElement>(null)
   const search = useRef<HTMLInputElement>(null)
+  const movedCard = useRef<string | null>(null)
   const lock = useRef(false)
   const { query, relation } = filters
   const searching = Boolean(query.trim())
@@ -64,8 +68,11 @@ function TaskCollection({ entries, project, reload, onTaskLink, memberFilter, sc
     (!status || status === laneOf(task)) && (!searching || query.trim().split(/\s+/).every(term =>
       /^#\d+$/.test(term) ? taskLabel(task, '') === term
         : searchMatches(term, task.title, task.detail ?? '', owner.name, assigneeNames(owner, task))))), sort)
+  const drag = dragKey ? visible.find(({ project, task }) => taskKey(project, task) === dragKey) : undefined
   const groups = lanes.map(name => ({ name, items: visible.filter(({ task }) => laneOf(task) === name) }))
-  const active = status || lane || lanes[0]
+  const active = status || lane || groups.find(group => group.items.length)?.name || lanes[0]
+  const canStartHere = !!project && !searching && !status && !member
+  const showEmpty = !visible.length && !(view === 'board' && canStartHere)
   const teamWork = projects?.length === 1 ? projectUrl(projects[0], 'work') : '#projects'
   function apply(change: Partial<Filters>) {
     setFilters({ ...filters, ...change })
@@ -93,9 +100,26 @@ function TaskCollection({ entries, project, reload, onTaskLink, memberFilter, sc
   }, [allRoute, memberId])
   useLayoutEffect(() => { if (panel === 'search') search.current?.focus() }, [panel])
 
+  useLayoutEffect(() => {
+    if (creating || !addOrigin.current) return
+    if (addOrigin.current === 'lane' && laneAdd.current) laneAdd.current.focus()
+    else addButton.current?.focus()
+    addOrigin.current = null
+  }, [creating])
+
+  useLayoutEffect(() => {
+    if (moving || !movedCard.current) return
+    const link = document.getElementById(movedCard.current)
+    movedCard.current = null
+    if (view !== 'board' || !link) return
+    link.focus({ preventScroll: true })
+    link.scrollIntoView({ block: 'nearest' })
+  }, [moving, view])
+
   async function changeTask({ project: owner, task }: TaskEntry, next: Status) {
     if (lock.current || task.status === next || !canMove(task, memberId, next)) return
     lock.current = true
+    const origin = document.activeElement
     setMoving(taskKey(owner, task))
     setFeedback('')
     let saved = false
@@ -104,13 +128,19 @@ function TaskCollection({ entries, project, reload, onTaskLink, memberFilter, sc
       saved = true
       window.dispatchEvent(new Event('teampling:activity'))
       await reload()
-      const destination = laneOf({ ...task, status: next })
+      setFeedback(`‘${task.title}’ 진행 단계 → ${statusLabel(next)}${task.review_status === 'requested' ? ' · 검토 요청 유지' : ''}`)
+      const canFollow = () => document.activeElement === origin || document.activeElement === document.body
+      if (!canFollow()) return
       if (displayedView === 'board' && !status) {
+        const destination = laneOf({ ...task, status: next })
         setLane(destination)
         setLimits(prev => ({ ...prev, [destination]: Math.max(prev[destination] ?? 8, visible.length) }))
       }
-      setFeedback(`‘${task.title}’ 진행 단계 → ${statusLabel(next)}${task.review_status === 'requested' ? ' · 검토 요청 유지' : ''}`)
-      requestAnimationFrame(() => document.getElementById(taskLinkId(owner, task))?.focus({ preventScroll: true }))
+      const linkId = taskLinkId(owner, task)
+      if (displayedView === 'board') movedCard.current = linkId
+      else requestAnimationFrame(() => {
+        if (canFollow()) document.getElementById(linkId)?.focus({ preventScroll: true })
+      })
     } catch (error) {
       setFeedback(saved ? '저장했지만 화면을 새로 불러오지 못했어요.' : error instanceof Error ? error.message : '상태를 변경하지 못했어요.')
     } finally {
@@ -118,15 +148,15 @@ function TaskCollection({ entries, project, reload, onTaskLink, memberFilter, sc
       setMoving('')
     }
   }
-  function endDrag() { setDrag(undefined); setTarget(undefined) }
+  function endDrag() { setDragKey(undefined); setTarget(undefined) }
   function item(entry: TaskEntry) {
     const key = taskKey(entry.project, entry.task)
     return <TaskCard key={key} entry={entry} view={displayedView} personal={!project}
-      memberId={memberId} pending={moving === key} onTaskLink={onTaskLink}
+      memberId={memberId} moveLocked={!!moving} pending={moving === key} dragging={dragKey === key} onTaskLink={onTaskLink}
       onMove={next => void changeTask(entry, next)} onDrag={e => {
         e.dataTransfer.setData('text/plain', key)
         e.dataTransfer.effectAllowed = 'move'
-        setDrag(entry)
+        setDragKey(key)
       }} endDrag={endDrag} />
   }
   function page(rows: TaskEntry[], name: string, size: number) {
@@ -144,15 +174,18 @@ function TaskCollection({ entries, project, reload, onTaskLink, memberFilter, sc
         onMore={() => setLimits(prev => ({ ...prev, [name]: shown + size }))} />}
     </>
   }
-  function close() {
-    setCreating(false)
-    requestAnimationFrame(() => addButton.current?.focus())
+  function create(origin: 'lane' | 'toolbar') {
+    addOrigin.current = origin
+    setCreating(true)
   }
+  function close() { setCreating(false) }
   if (!project && projects?.length === 0) return <section className="st-tasks" aria-label="할 일">
     <div className="st-empty"><p>참여 중인 프로젝트가 없어요.</p>
       <a href="#projects/new">새 프로젝트 만들기</a><p>초대받았다면 가입한 이메일의 초대장을 확인하세요.</p></div>
   </section>
   if (creating && project) return <TaskEditor project={project} onClose={close} onSaved={async () => {
+    // The first planned task replaces the empty lane's add button on reload.
+    addOrigin.current = 'toolbar'
     close()
     try { await reload() } catch { setFeedback('할 일을 저장했지만 화면을 새로 불러오지 못했어요.') }
   }} />
@@ -170,7 +203,7 @@ function TaskCollection({ entries, project, reload, onTaskLink, memberFilter, sc
         aria-expanded={panel === 'filter'} onClick={() => setPanel(panel === 'filter' ? '' : 'filter')}>
         <Icon name="filter" size={17} /><span>{defaultInbox ? '내가 맡은 일' : '필터'}</span>
       </button>
-      {project && <button className="st-primary" ref={addButton} aria-label="할 일 추가" onClick={() => setCreating(true)}><Icon name="plus" size={18} /><span>할 일 추가</span></button>}
+      {project && <button className="st-primary" ref={addButton} aria-label="할 일 추가" onClick={() => create('toolbar')}><Icon name="plus" size={18} /><span>할 일 추가</span></button>}
     </div>
     {panel === 'search' && <><SearchField label="할 일 검색" placeholder="제목·내용·#번호·프로젝트·담당자" inputRef={search} value={query} onChange={changeQuery} />
       <p className="st-search-help">제목, 내용, 프로젝트, 담당자 이름으로 찾아요. 번호로 찾으려면 #12처럼 입력해요. 검색해도 보던 화면과 필터는 그대로예요.</p></>}
@@ -201,7 +234,7 @@ function TaskCollection({ entries, project, reload, onTaskLink, memberFilter, sc
     </div>}
     {feedback && <p role="status">{feedback}</p>}
     {project && coordination && <TaskDependencyList data={coordination} project={project} taskIds={visible.map(({ task }) => task.id)} onOpen={onTaskLink} />}
-    {!visible.length && <div className="st-empty">
+    {showEmpty && <div className="st-empty">
       {searching ? <>검색어와 일치하는 할 일이 없어요.
         {panel !== 'search' && <button type="button" onClick={() => { changeQuery(''); setPanel('search') }}>검색 해제</button>}</>
         : defaultInbox ? <>내가 맡은 할 일이 없어요. <a href={teamWork}>팀 할 일 보기</a>
@@ -210,22 +243,49 @@ function TaskCollection({ entries, project, reload, onTaskLink, memberFilter, sc
         : project ? <>아직 등록한 할 일이 없어요. 위의 ‘할 일 추가’로 시작하세요.</>
         : <>나와 관련된 할 일이 없어요. <a href={teamWork}>팀 할 일 보기</a></>}
     </div>}
-    {!visible.length ? null : displayedView === 'list' ? page(visible, searching ? '검색' : '할 일', 15) : view === 'cal' ? <TaskCalendar scope={scope} entries={visible} renderTask={item} searching={searching} /> : <>
+    {!showEmpty && displayedView === 'list' && page(visible, searching ? '검색' : '할 일', 15)}
+    {!showEmpty && view === 'cal' && <TaskCalendar scope={scope} entries={visible} renderTask={item} searching={searching} />}
+    {!showEmpty && view === 'board' && <div className="st-kanban" role="group" aria-label="칸반 보드">
       <div className="st-tabs" role="group" aria-label="상태별 할 일">{groups.map(({ name, items }) =>
         <button key={name} aria-pressed={active === name} onClick={() => { if (status) apply({ status: '' }); setLane(name) }}>{laneLabel(name)}<span>{items.length}</span></button>)}</div>
-      <div className="st-board" aria-label="칸반 보드">
+      <div className="st-board">
         {groups.map(({ name, items }) => {
+          // Review is a queue, not an API stage. Requested cards can change stage without leaving it.
           const next = statuses.find(value => statusLabel(value) === name)
-          const accepts = drag && next && drag.task.status !== next && canMove(drag.task, memberId, next)
+          const accepts = drag && next && !moving && drag.task.status !== next && canMove(drag.task, memberId, next)
           return <section key={name} data-board-status={name} data-active={active === name} data-target={target === name}
-            onDragOver={e => { if (accepts) e.preventDefault(); setTarget(accepts ? name : undefined) }}
-            onDrop={e => { e.preventDefault(); if (drag && next && accepts) void changeTask(drag, next); endDrag() }}>
-            <h2><i aria-hidden="true">{name === '완료' && <Icon name="check" size={12} />}</i>{laneLabel(name)} <small>{items.length}</small></h2>
-            {name === '검토 요청' && !items.length && <p className="st-lane-hint">할 일 상세에서 검토 요청을 보내면 여기에 표시돼요.</p>}
-            {items.length ? page(items, name, 8) : name !== '검토 요청' && <p className="st-empty">할 일이 없어요.</p>}
+            aria-label={`${laneLabel(name)} ${items.length}건`}
+            data-accepts={accepts}
+            onDragOver={e => {
+              if (!accepts) return
+              e.preventDefault()
+              e.dataTransfer.dropEffect = 'move'
+              setTarget(name)
+            }}
+            onDragLeave={e => {
+              if (e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)) return
+              setTarget(current => current === name ? undefined : current)
+            }}
+            onDrop={e => {
+              e.preventDefault()
+              if (drag && next && accepts) void changeTask(drag, next)
+              endDrag()
+            }}>
+            <h2><i aria-hidden="true">{name === '완료' && <Icon name="check" size={12} />}</i>{laneLabel(name)} <small>{items.length}</small>
+              {accepts && target === name && <span>{drag.task.review_status === 'requested' ? '단계만 변경' : '여기에 놓기'}</span>}
+            </h2>
+            {items.length ? page(items, name, 8) : <div className="st-lane-hint">
+              {name !== '검토 요청' && <strong>할 일이 없어요.</strong>}
+              {name === '시작 전' && (canStartHere
+                ? <button type="button" ref={laneAdd} onClick={() => create('lane')}><Icon name="plus" size={16} />할 일 추가</button>
+                : '아직 시작하지 않은 일이 여기에 표시돼요.')}
+              {name === '진행 중' && '진행 중으로 바꾼 일이 여기에 모여요.'}
+              {name === '검토 요청' && '할 일 상세에서 검토 요청을 보내면 여기에 표시돼요.'}
+              {name === '완료' && '완료로 바꾼 일이 여기에 모여요.'}
+            </div>}
           </section>
         })}
       </div>
-    </>}
+    </div>}
   </section>
 }
