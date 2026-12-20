@@ -36,6 +36,10 @@ const people = [['owner', '지우'], ['worker', '태민'], ['reviewer', '서윤'
 const project = { id: 'p', name: '발표', leader_id: 'owner', member_records: people,
   tasks: [{ ...work, status: '진행 중', due: '2026-12-16' }] }
 const requests = [{ id: 'unrelated', kind: 'help', work_id: 'other', sender_id: 'owner', recipient_id: 'worker', status: 'pending', remaining: '다른 일의 비공개 요청' }]
+const extra = ['pending', 'accepted'].flatMap(status => Array.from({ length: 5 }, (_, i) => ({
+  id: `${status}-${i}`, kind: 'help', status, project_id: 'p', project_name: '발표', work_id: 'w',
+  work_title: `자료 확인 ${i + 1}`, sender_name: '태민', assignee_names: ['태민'],
+})))
 const ok = data => Response.json({ data })
 let failed = false
 window.fetch = async (url, init) => {
@@ -45,8 +49,8 @@ window.fetch = async (url, init) => {
     if (path === '/submission') return ok({ plan: null, checks: [] })
     if (path === '/work/w/activity') return ok({ events: [], checklist: [] })
     if (path === '/work/w/revisions') return ok([])
-    if (path === '/coordination/inbox') return ok(requests.filter(r => r.recipient_id === member.member.id && r.status === 'pending')
-      .map(r => ({ ...r, project_id: 'p', project_name: '발표', work_title: work.title, sender_name: '태민', assignee_names: ['태민'] })))
+    if (path === '/coordination/inbox') return ok([...extra, ...requests.filter(r => r.recipient_id === member.member.id && r.status === 'pending')
+      .map(r => ({ ...r, project_id: 'p', project_name: '발표', work_title: work.title, sender_name: '태민', assignee_names: ['태민'] }))])
     if (path === '/coordination') return failed ? Response.json({}, { status: 403 }) : ok({ people: people.map(p => ({ id: p.id, name: p.username })),
       works: [work], dependencies: [], evidence: [], requests, offline: [] })
   }
@@ -104,6 +108,23 @@ async function verify() {
   await until(() => $('#coordination-r2'), 'outgoing transfer')
   check(writes[1].kind === 'transfer' && writes[1].work_id === 'w' && writes[1].recipient_id === 'guest', 'wrong transfer')
   open('reviewer', '#tasks')
+  const section = title => $(`.tp-personal-inbox section[aria-label="${title}"]`)
+  const pending = await until(() => section('받은 요청함'), 'pending section')
+  const accepted = section('도와주기로 한 일')
+  const count = node => node.querySelectorAll('li').length
+  const more = node => $('button[aria-expanded]', node)
+  check(count(pending) === 3 && count(accepted) === 3 && !$('#personal-request-r1'), 'three per section')
+  check(pending.innerText.includes('답할 요청 6개') && accepted.innerText.includes('수락 5개'), 'totals')
+  fits()
+  if (new URL(location.href).searchParams.has('capture')) return
+  more(accepted).focus()
+  more(accepted).click()
+  await until(() => count(accepted) === 5 && more(accepted).ariaExpanded === 'true', 'show accepted')
+  check(document.activeElement === $('#personal-help-accepted-3'), 'focus first newly shown link')
+  check(count(pending) === 3 && $('#personal-help-accepted-4').hash === '#project/p/work/w', 'independent help links')
+  more(accepted).click()
+  await until(() => count(accepted) === 3 && more(accepted).ariaExpanded === 'false', 'collapse')
+  more(pending).click()
   const link = await until(() => $('#personal-request-r1'), 'inbox')
   link.click()
   await until(() => document.activeElement?.id === 'coordination-r1', 'no focused request')

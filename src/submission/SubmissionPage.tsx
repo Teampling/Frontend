@@ -8,7 +8,7 @@ import { candidateName, checkGuide, issueLabels, kinds, PlanEditor } from './Pla
 import { observeVisibleRefresh } from './freshness'
 import { useListState } from '../shared/storage'
 import { formatKoreanDate } from '../tasks/taskDates'
-import './submission.css'
+import { CheckProgress } from './CheckProgress'
 
 type Props = { project: Project; memberId: string; reload: () => Promise<void> }
 
@@ -218,6 +218,7 @@ function SubmissionView({ project, memberId, reload }: Props) {
     }
   }
   const hasDraft = Boolean(savedDraft && status && savedDraft.revision === status.revision && !editor)
+  const currentChecks = !checking && !stale
   const pendingIds = new Set(status?.checks.filter(check => check.issue).map(check => check.id))
   const passedCount = status ? status.checks.filter(check => !check.issue).length : 0
   const checkCount = status?.checks.length ?? 0
@@ -228,8 +229,9 @@ function SubmissionView({ project, memberId, reload }: Props) {
     : stale ? '최신 상태를 불러오지 못했어요. 마지막으로 확인한 내용이에요.'
       : status?.ready && status.report?.current ? '모든 항목을 확인했고, 최종 완료 기록도 남겼어요.'
         : status?.ready ? '모든 항목을 확인했어요. 완료 담당자가 최종 기록을 남겨 주세요.'
-          : pendingIds.size ? `확인 필요한 항목이 ${pendingIds.size}개 있어요.`
-            : '완료 담당자와 확인할 항목을 정리해 주세요.'
+          : pendingIds.size ? `확인할 항목이 ${pendingIds.size}개 남았어요.`
+            : checkCount ? '항목 확인은 끝났지만 아직 완료 준비가 되지 않았어요.'
+              : '완료 담당자와 확인할 항목을 정리해 주세요.'
   return <section className="submission-page" aria-labelledby="submission-heading">
     <header className="submission-head">
       <h1 id="submission-heading">완료 점검</h1>
@@ -242,11 +244,12 @@ function SubmissionView({ project, memberId, reload }: Props) {
       {hasDraft && <p className="submission-muted" role="status">작성 중인 완료 조건 초안이 있어요. 수정을 열면 이어서 쓸 수 있어요.</p>}
       {plan && <section className="submission-overview" aria-label="완료 요약">
         <p className="submission-conclusion">{conclusion}</p>
+        {currentChecks && <CheckProgress passed={passedCount} total={checkCount} />}
         <dl className="submission-summary">
           <div><dt>완료 마감</dt><dd><strong><time dateTime={plan.deadline}>{formatKoreanDate(plan.deadline, { time: true })}</time></strong>
             <span className="submission-countdown">한국 시간 · {timeRemaining(plan.deadline)}</span></dd></div>
           <div><dt>완료 담당자</dt><dd><strong>{name(plan.submitter_id)}</strong>{plan.backup_id && ` · 예비 ${name(plan.backup_id)}`}</dd></div>
-          <div><dt>진행 상태</dt><dd>
+          <div className="submission-tally"><dt>진행 상태</dt><dd>
             {checking ? '확인 중…' : stale ? '최신 상태 확인 필요' : !checkCount ? '확인할 항목이 없어요' : <>
               {passedCount}/{checkCount} 확인 완료 · <span className={status.ready ? 'submission-ready' : 'submission-needs'}>{status.ready ? '준비 완료' : '확인 필요'}</span>
             </>}
@@ -297,15 +300,20 @@ function SubmissionView({ project, memberId, reload }: Props) {
             const size = condition.kind === 'file' && fileSizeSummary(candidate?.size ?? null, condition.max_bytes, plan.source)
             const specs = [condition.filename && `이름 ${condition.filename}`, condition.format && `형식 ${condition.format.toUpperCase()}`].filter(Boolean).join(' · ')
             const resultLabel = condition.kind === 'file' ? '최신 파일 선택' : '최신 링크 선택'
-            return <li key={condition.id}>
+            const state = !currentChecks ? 'unknown' : check.issue ? 'pending' : 'passed'
+            return <li key={condition.id} data-check={state}>
               <div>
-                <h3>{condition.label}</h3>
-                <p>{kinds[condition.kind]} · {check.issue ? '확인 필요' : '확인 완료'}</p>
-                {check.issue && <p className="submission-hint">{checkGuide[condition.kind]}</p>}
+                <div className="check-heading">
+                  <h3>{condition.label}</h3>
+                  <span className="check-state">{checking ? '확인 중' : stale ? '최신 상태 확인 필요' : check.issue ? '확인 필요' : '확인 완료'}</span>
+                </div>
+                <p>{kinds[condition.kind]}</p>
+                {currentChecks && check.issue && check.issue !== 'confirmation' &&
+                  <p className="submission-issue">{issueLabels[check.issue] ?? '확인이 필요해요.'}</p>}
+                {currentChecks && check.issue && <p className="submission-hint">{checkGuide[condition.kind]}</p>}
                 {candidate && <p>{candidateName(candidate)}</p>}
                 {specs && <p>{specs}</p>}
                 {size && <p>{size}</p>}
-                {check.issue && check.issue !== 'confirmation' && <p>{issueLabels[check.issue] ?? '확인이 필요해요.'}</p>}
                 {!checking && !stale && needsResult && (status.can_edit ? editor ?
                   <p>편집 중인 조건은 위 ‘조건 수정’에서 최신 결과를 고르세요.</p> :
                   <button type="button" className="submission-secondary" disabled={blocked} onClick={() => openEditor(condition.id)}>{resultLabel}</button>

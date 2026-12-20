@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { apiErrorMessage } from '../api/client'
 import { confirmPasswordReset, register, requestPasswordReset, requestSignupCode, verifySignupCode } from '../api/members'
 import { WorkspaceFooter } from './WorkspaceFooter'
@@ -53,17 +53,17 @@ export function AuthPage() {
     setView(next)
   }
 
-  const opener = useRef<'login' | 'signup' | null>(null)
-  function openAuth(next: 'login' | 'signup') {
+  const opener = useRef<string | null>(null)
+  function openAuth(next: 'login' | 'signup', trigger = `.landing-header .landing-${next}`) {
     if (busy.current) return
-    opener.current = next
+    opener.current = trigger
     changeMode(next)
   }
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!opener.current || recovering) return
     if (view === 'landing') {
-      document.querySelector<HTMLButtonElement>(`.landing-header .landing-${opener.current}`)?.focus()
+      document.querySelector<HTMLButtonElement>(opener.current)?.focus()
       opener.current = null
     } else {
       document.querySelector<HTMLInputElement>('.landing-auth input[name=email]')?.focus()
@@ -201,7 +201,7 @@ export function AuthPage() {
             </FormPanel>}
           </section>
         </main>
-        : <Landing onSignup={() => openAuth('signup')} />}
+        : <Landing onSignup={source => openAuth('signup', `.${source} .is-primary`)} />}
       <WorkspaceFooter onTop={() => window.scrollTo({ top: 0, behavior: 'smooth' })} />
     </div>
   </div>

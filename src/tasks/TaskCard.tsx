@@ -64,8 +64,8 @@ export function TaskCard(props: CardProps) {
     ? <StatusPicker task={task} memberId={memberId} pending={live.moveLocked} onChange={live.onMove} compact={view === 'board'} stage={inReview} />
     : <span>{taskStatusLabel(task)}</span>
   const reviewSummary = inReview && <small className="st-review-next" data-review={task.review_status}>
-    {requested ? '승인 후에만 완료할 수 있어요.' : '수정한 뒤 다시 검토를 요청해야 해요.'}
-    {requested && movable && ' 진행 단계를 바꿔도 검토 요청은 유지돼요.'}
+    {preview ? taskStatusLabel(task) : requested ? '승인 후에만 완료할 수 있어요.' : '수정한 뒤 다시 검토를 요청해야 해요.'}
+    {!preview && requested && movable && ' 진행 단계를 바꿔도 검토 요청은 유지돼요.'}
   </small>
   const people = <span className="st-assignees" title={names}>
     {ids.slice(0, 3).map(id => <Avatar key={id} name={memberLabel(project, id)} src={project.member_records?.find(m => m.id === id)?.profile_url} />)}

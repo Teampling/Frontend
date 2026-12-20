@@ -30,10 +30,10 @@ function fits() {
 replaceSession({ access_token: 'fixture' })
 let status = { members: ['lead', 'me'], can_edit: true, plan: null, revision: 1, candidates: [], checks: [],
   ready: false, can_report: false, can_download: false, snapshot: 'snap-1', report: null }
-let putBody = null
+let putBody = null, unavailable = false
 window.fetch = async (url, init) => {
   const method = init?.method ?? 'GET'
-  if (url.endsWith('/submission') && method === 'GET') return Response.json({ data: status })
+  if (url.endsWith('/submission') && method === 'GET') return unavailable ? Response.json({}, { status: 503 }) : Response.json({ data: status })
   if (url.endsWith('/submission') && method === 'PUT') {
     putBody = JSON.parse(init.body)
     const { revision, ...plan } = putBody
@@ -88,6 +88,7 @@ async function run() {
   check(summary.innerText.includes('완료 마감') && summary.innerText.includes('완료 담당자')
     && summary.innerText.includes('진행 상태') && summary.innerText.includes('수동 완료 기록'), '요약 항목')
   check(summary.innerText.includes('2/2 확인 완료') && summary.innerText.includes('확인 필요'), '진행 상태')
+  check(find('[role=progressbar]')?.ariaValueNow === '2' && !find('.submission-ready'), 'passed checks do not imply ready')
   check(button('조건 수정') && button('파일 ZIP 받기') && button('최종 완료 기록하기'), '주요 버튼 묶음')
   check(!document.body.innerText.includes('제출'), '제출 용어 잔존 없음')
   fits()
@@ -113,6 +114,21 @@ async function run() {
   check(!button('조건 수정') && !find('#submission-note'), '팀원 권한')
   check(!document.body.innerText.includes('제출'), '제출 용어 잔존 없음')
   fits()
-  parent.report('PASS', JSON.stringify({ width }))
+  const progress = () => find('.submission-overview [role=progressbar]')
+  check(progress()?.ariaValueNow === '1' && progress().ariaValueMax === '2', 'live progress')
+  check(Math.abs(progress().firstElementChild.offsetWidth * 2 - progress().clientWidth) <= 1, 'progress width')
+  const badges = () => [...document.querySelectorAll('.submission-checks .check-state')].map(b => b.innerText.trim())
+  check(badges().join(',') === '확인 필요,확인 완료', 'explicit item labels')
+  if (new URL(location.href).searchParams.has('capture')) return
+  unavailable = true
+  button('상태 새로고침').click()
+  await until(() => find('.submission-summary')?.innerText.includes('최신 상태 확인 필요'), 'failed refresh')
+  check(!progress() && !badges().includes('확인 완료'), 'no stale success')
+  unavailable = false
+  status = { ...status, ready: true, checks: status.checks.map(item => ({ ...item, issue: null })) }
+  button('상태 새로고침').click()
+  await until(() => progress()?.ariaValueNow === '2' && find('.submission-ready'), 'recovered')
+  check(badges().join(',') === '확인 완료,확인 완료' && !button('최종 완료 기록하기'), 'team member cannot report')
+  parent.report('PASS', JSON.stringify({ width, progress: true, recovery: true }))
 }
 run().catch(error => parent.report('FAIL', String(error)))
