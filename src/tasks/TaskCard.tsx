@@ -33,7 +33,7 @@ export function StatusPicker({ task, memberId, pending, onChange, compact, stage
 }
 
 type CardProps = { entry: TaskEntry; view: 'board' | 'list' | 'cal' } & ({
-  preview?: never; personal: boolean; memberId?: string; pending: boolean
+  preview?: never; personal: boolean; memberId?: string; moveLocked: boolean; pending: boolean; dragging?: boolean
   onTaskLink: RouteLinkClick; onMove: (status: Status) => void; onDrag: (event: DragEvent) => void; endDrag: () => void
 } | {
   preview: { selected: boolean; open: () => void }
@@ -61,7 +61,7 @@ export function TaskCard(props: CardProps) {
     {action && <span className="st-review-cta">{action}</span>}
   </a>
   const status = preview ? <span className="preview-state" data-status={task.status}>{task.status}</span> : live && movable
-    ? <StatusPicker task={task} memberId={memberId} pending={live.pending} onChange={live.onMove} compact={view === 'board'} stage={inReview} />
+    ? <StatusPicker task={task} memberId={memberId} pending={live.moveLocked} onChange={live.onMove} compact={view === 'board'} stage={inReview} />
     : <span>{taskStatusLabel(task)}</span>
   const reviewSummary = inReview && <small className="st-review-next" data-review={task.review_status}>
     {requested ? '승인 후에만 완료할 수 있어요.' : '수정한 뒤 다시 검토를 요청해야 해요.'}
@@ -88,12 +88,15 @@ export function TaskCard(props: CardProps) {
     <div>{rowTitle}</div>
     <TaskDue task={task} />{people}<div>{inReview && movable && <small className="st-row-review">{taskStatusLabel(task)}</small>}{status}{reviewSummary}</div>
   </article>
-  return <article className="st-card" data-lane={lane} draggable={!!live && movable && !live.pending} onDragStart={live?.onDrag} onDragEnd={live?.endDrag}>
+  const draggable = !!live && movable && !live.moveLocked
+  return <article className="st-card" data-lane={lane} draggable={draggable} data-dragging={live?.dragging || undefined} aria-busy={live?.pending || undefined}
+    onDragStart={draggable ? live.onDrag : undefined} onDragEnd={live?.endDrag}>
     {!preview && task.preview_id && <TaskThumbnail projectId={project.id} workId={task.id} attachmentId={task.preview_id} />}
     <div className="st-body">
       <div className="st-meta">
         <span>{personal ? project.name : author ? `${author.username} 작성` : '할 일'}</span>
         {(label !== '할 일' || personal || author) && <small>{label}</small>}
+        {draggable && <i aria-hidden="true" className="st-grip" />}
         {(preview || movable) && status}
       </div>
       <h3>{title}</h3>

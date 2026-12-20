@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { Notice, Project } from '../data'
 import { listProjectMembers } from '../api/projects'
+import { NoticeReceipt } from '../notices/NoticeReceipt'
 import { PersonalInbox } from '../coordination/PersonalInbox'
 import { projectDeadlineLabel } from '../projects/projectDeadline'
 import { projectUrl, type RouteLinkClick } from '../shared/navigation'
@@ -16,6 +17,7 @@ import { TaskDue } from '../tasks/TaskCard'
 import { TaskThumbnail } from '../tasks/TaskThumbnail'
 import { laneOf, memberLabel, reviewWaiting, taskLinkId, taskStatusLabel, taskUrl, type TaskEntry } from '../tasks/model'
 import { useProjectFeed } from './useProjectFeed'
+import './home-deadlines.css'
 
 type Props = {
   projects: Project[]; mine: TaskEntry[]; workLoading: boolean; onOpen: RouteLinkClick
@@ -59,7 +61,6 @@ export function NewTask({ projects, reload }: Pick<Props, 'projects' | 'reload'>
 const filters = { mine: '내가 맡은 일', sent: '내가 부탁한 일', unassigned: '담당 지정 필요', review: '내가 검토할 일' }
 const emptyByFilter = { mine: '내 담당 일이', sent: '내가 부탁한 일이', unassigned: '담당을 정해야 할 일이', review: '내가 검토할 일이' }
 const days = ['일', '월', '화', '수', '목', '금', '토']
-const dateLabel = formatDayLabel
 
 export function HomeDashboard({ projects, mine, workLoading, onOpen, notices, noticesLoading, noticesError,
   retryNotices, memberId, today, reload }: Props) {
@@ -79,15 +80,21 @@ export function HomeDashboard({ projects, mine, workLoading, onOpen, notices, no
     ? needsReview(task, memberId) : !needsReview(task, memberId) && assignment(task, memberId) === filter))
     .sort((a, b) => a.task.due.localeCompare(b.task.due))
   const first = shiftDay(day, -new Date(day).getUTCDay())
-  const overdue = pending.filter(({ task }) => task.due && task.due < today)
+  const dateLabel = (date: string) => formatDayLabel(date, date.slice(0, 4) !== today.slice(0, 4))
   const selected = pending.filter(({ task }) => task.due === day)
-  const between = pending.filter(({ task }) => day > today
-    ? task.due >= today && task.due < day
-    : task.due > day && task.due < today)
-  const betweenLabel = day > today ? `오늘부터 ${dateLabel(shiftDay(day, -1))}까지 마감`
-    : `${dateLabel(shiftDay(day, 1))}부터 어제까지 마감`
-  const later = pending.filter(({ task }) => task.due > day && task.due >= today)
-  const laterLabel = day > today ? `${dateLabel(day)} 이후 마감` : '오늘부터의 마감'
+  // Looking back starts at the selected date; otherwise keep all overdue work in view.
+  const overdue = day < today ? [] : pending.filter(({ task }) => task.due && task.due < today)
+  const afterSelection = shiftDay(day, 1)
+  const betweenStart = day > today ? today : afterSelection
+  const betweenEnd = shiftDay(day > today ? day : today, -1)
+  const between = pending.filter(({ task }) => task.due >= betweenStart && task.due <= betweenEnd)
+  const betweenLabel = day > today
+    ? (betweenStart === betweenEnd ? '오늘 마감' : `오늘부터 ${dateLabel(betweenEnd)}까지 마감`)
+    : (betweenStart === betweenEnd ? '어제 마감' : `${dateLabel(betweenStart)}부터 어제까지 마감`)
+  const laterStart = day < today ? today : afterSelection
+  const later = pending.filter(({ task }) => task.due >= laterStart)
+  const relativeStart = day < today ? '오늘' : day === today ? '내일' : ''
+  const laterLabel = `${relativeStart || dateLabel(laterStart)}부터 마감`
   function rows(items: TaskEntry[], group: string) {
     const key = `${day}/${filter}/${group}`
     const limit = expanded[key] ?? 6
@@ -140,8 +147,9 @@ export function HomeDashboard({ projects, mine, workLoading, onOpen, notices, no
       {reviews.length > 3 && <button type="button" className="desk-more" aria-expanded={reviewOpen}
         onClick={() => setReviewOpen(!reviewOpen)}>{reviewOpen ? '세 건만 보기' : `검토할 일 ${reviews.length - 3}개 더 보기`}</button>}
     </section>}
-    <div className="desk-columns"><section>
-      <div className="desk-heading"><h2>{day === today ? '오늘 마감' : `${dateLabel(day)} 마감`}</h2>{day === today && <small>{dateLabel(day)}</small>}
+    <div className="desk-columns"><section className="desk-deadlines">
+      <div className="desk-heading">
+        <div><h2>{day === today ? '오늘 마감' : `${dateLabel(day)} 마감`}</h2>{day === today && <small>{dateLabel(day)}</small>}</div>
         <label className="desk-filter">보기 기준
           <select value={filter} onChange={e => setFilter(e.target.value as keyof typeof filters)}>
             {Object.entries(filters).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
@@ -150,10 +158,13 @@ export function HomeDashboard({ projects, mine, workLoading, onOpen, notices, no
         {selected.length ? rows(selected, '선택한 날') : <p className="muted">
           {reviewListedAbove && '위의 검토할 일 외에 '}{day === today ? '오늘' : '이날'} 마감하는 {emptyByFilter[filter]} 없어요.
         </p>}
-        {overdue.length > 0 && day >= today && <><h3 className="late-heading">기한이 지난 일 · {overdue.length}</h3>{rows(overdue, '기한이 지난 일')}</>}
-        {between.length > 0 && <><h3 className="late-heading">{betweenLabel} · {between.length}</h3>{rows(between, betweenLabel)}</>}
-        <div className="desk-heading next"><h2>{laterLabel}</h2><small>{later.length}</small><a href="#tasks/all">전체 보기 <Icon name="right" size={15} /></a></div>
-        {later.length ? rows(later, laterLabel) : <p className="muted">{laterLabel}인 {emptyByFilter[filter]} 없어요.</p>}
+        {overdue.length > 0 && <><h3 className="late-heading">기한이 지난 일 · {overdue.length}개</h3>{rows(overdue, '기한이 지난 일')}</>}
+        {between.length > 0 && <><h3 className={day < today ? 'late-heading' : undefined}>{betweenLabel} · {between.length}개</h3>{rows(between, betweenLabel)}</>}
+        <div className="desk-heading next">
+          <div><h2>다가오는 마감</h2><small>{relativeStart && `${relativeStart} `}{dateLabel(laterStart)}부터 · {later.length}개</small></div>
+          <a href="#tasks/all">전체 보기 <Icon name="right" size={15} /></a>
+        </div>
+        {later.length ? rows(later, laterLabel) : <p className="muted">{laterLabel}하는 {emptyByFilter[filter]} 없어요.</p>}
       </>}
     </section><aside>
       <div className="desk-heading"><h2>내 프로젝트</h2><a href="#projects">전체 보기 <Icon name="right" size={15} /></a></div>
@@ -166,7 +177,8 @@ export function HomeDashboard({ projects, mine, workLoading, onOpen, notices, no
       {!notices.length && !noticesError && <small>{noticesLoading ? '공지 확인 중…' : <>등록된 공지가 없어요. <a href="#projects">프로젝트에서 공지 쓰기</a></>}</small>}
       {notices.map(({projectId, notice}) => <a key={notice.id} className="desk-note" id={'notice-link-' + projectId + '/' + notice.id}
         href={`#project/${projectId}/notices/${notice.id}`} onClick={onOpen}>
-        <small>{projects.find(p => p.id === projectId)?.name}{notice.requires_ack && !notice.acknowledged && ' · 읽음 확인 필요'}</small>
+        <small>{projects.find(p => p.id === projectId)?.name}</small>
+        <NoticeReceipt item={notice} />
         <strong>{notice.title}</strong>
       </a>)}
     </aside></div>

@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { needsReceipt, NoticeReceipt } from './NoticeReceipt'
 import { SmartText } from '../shared/ui/SmartText'
 import { acknowledge, remind, deleteNotice, saveNotice } from '../api/notices'
 import { ApiError, apiErrorMessage } from '../api/client'
@@ -13,6 +14,7 @@ import { FormPanel, readFields } from '../shared/ui/FormFields'
 import { More, SearchField, searchMatches } from '../shared/ui/ListControls'
 
 type ActionError = { message: string; retryLabel: string; retry: () => void }
+const noticeChanged = '공지 내용이 바뀌었어요. 새 내용을 읽고 다시 확인해 주세요.'
 
 export function NoticeView({ project, selected, reload, onOpen, returnTo }: { project: Project; selected?: string; returnTo?: string; reload: () => Promise<void>; onOpen: RouteLinkClick }) {
   const memberId = useAuth().member?.id
@@ -34,12 +36,21 @@ export function NoticeView({ project, selected, reload, onOpen, returnTo }: { pr
     editorTrigger.current?.focus()
   }
 
-  const [noticeLimit, setNoticeLimit] = useListState('notices-' + project.id, 10)
-  const [search, setSearch] = useListState('notice-query-' + memberId + '/' + project.id, '')
-  const [message, setMessage] = useState('')
-  const notices = project.notices.filter(n => selected || searchMatches(search, n.title, n.detail ?? ''))
+  const listKey = memberId + '/' + project.id
+  const [noticeLimit, setNoticeLimit] = useListState('notices-' + listKey, 10)
+  const [search, setSearch] = useListState('notice-query-' + listKey, '')
+  const [requiredOnly, setRequiredOnly] = useListState('notice-required-' + listKey, false)
+  const [feedback, setFeedback] = useState<string | { noticeId: string; revision?: number }>('')
+  const requiredCount = project.notices.filter(needsReceipt).length
+  const filtering = requiredOnly && requiredCount > 0
+  const notices = project.notices
+    .filter(n => selected || !filtering || needsReceipt(n))
+    .filter(n => selected || searchMatches(search, n.title, n.detail ?? ''))
     .sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned))
   const selectedNotice = notices.find(notice => notice.id === selected)
+  const message = typeof feedback === 'string' ? feedback : selectedNotice?.id === feedback.noticeId && (
+    selectedNotice.content_revision === feedback.revision ? '읽음 확인을 보냈어요.' : noticeChanged
+  )
   const isLeader = Boolean(memberId && project.leader_id === memberId)
   const editor = editorOpen && isLeader ? (selected ? selectedNotice : 'new') : undefined
   const shown = notices.slice(0, noticeLimit)
@@ -51,7 +62,7 @@ export function NoticeView({ project, selected, reload, onOpen, returnTo }: { pr
   async function mutate(request: () => Promise<unknown>, retryLabel: string, afterSave?: () => void, preserveDraft = false) {
     if (submitting.current) return
     submitting.current = true
-    setMessage('')
+    setFeedback('')
     setPending(true)
     setSaveError(undefined)
     let saved = false
@@ -65,7 +76,7 @@ export function NoticeView({ project, selected, reload, onOpen, returnTo }: { pr
       if (error instanceof ApiError && error.status === 409 && error.code === 'NOTICE_CHANGED') {
         try {
           await reload()
-          setMessage('공지 내용이 바뀌었어요. 새 내용을 읽고 다시 확인해 주세요.')
+          setFeedback(noticeChanged)
         } catch {
           setSaveError({
             message: '공지 내용이 바뀌었지만 새로 불러오지 못했어요.',
@@ -95,6 +106,10 @@ export function NoticeView({ project, selected, reload, onOpen, returnTo }: { pr
     {!selected && project.notices.length > 0 && <>
       <SearchField label="공지 검색" placeholder="공지 제목이나 내용으로 찾기" value={search}
         onChange={value => { setSearch(value); setNoticeLimit(10) }} />
+      {requiredCount > 0 && <button type="button" className="notice-ack-filter" aria-pressed={filtering}
+        onClick={() => { setRequiredOnly(!filtering); setNoticeLimit(10) }}>
+        읽음 확인이 필요한 공지만 보기 <strong>{requiredCount}건</strong>
+      </button>}
       {search.trim() && <p className="muted" role="status">검색 결과 {notices.length}개</p>}
     </>}
     {message && <p role="status">{message}</p>}
@@ -130,13 +145,17 @@ export function NoticeView({ project, selected, reload, onOpen, returnTo }: { pr
       <h2>{selectedNotice.title}</h2>
       <NoticeMeta item={selectedNotice} />
       <p><SmartText text={selectedNotice.detail ?? ''} /></p>
-      {!editor && selectedNotice.requires_ack && <div className="actions">
-        {!selectedNotice.acknowledged && <button disabled={pending} className="primary" onClick={() => void mutate(
-          () => acknowledge(project.id, selectedNotice), '확인 다시 보내기', undefined, true)}>확인했어요</button>}
-        {isLeader && <button disabled={pending} onClick={() => void mutate(async () => {
+      {!editor && needsReceipt(selectedNotice) && <div className="notice-action">
+        <span>내용을 읽었다면 확인 버튼을 눌러 주세요.</span>
+        <button disabled={pending} className="primary notice-confirm" onClick={() => void mutate(
+          () => acknowledge(project.id, selectedNotice), '확인 다시 보내기',
+          () => setFeedback({ noticeId: selectedNotice.id, revision: selectedNotice.content_revision }), true)}>읽음 확인 보내기</button>
+      </div>}
+      {isLeader && !editor && selectedNotice.requires_ack && <div className="actions">
+        <button disabled={pending} onClick={() => void mutate(async () => {
           const { count } = await remind(project.id, selectedNotice.id)
-          setMessage(count ? `미확인 팀원 ${count}명에게 알림을 요청했어요.` : '모두 확인했어요.')
-        }, '다시 알리기 다시 시도', undefined, true)}>미확인 팀원에게 다시 알리기</button>}
+          setFeedback(count ? `미확인 팀원 ${count}명에게 알림을 요청했어요.` : '모두 확인했어요.')
+        }, '다시 알리기 다시 시도', undefined, true)}>미확인 팀원에게 다시 알리기</button>
       </div>}
       {isLeader && !editor && <div className="actions">
         <button ref={editorTrigger} onClick={event => openEditor(event.currentTarget)}>수정</button>
@@ -168,7 +187,7 @@ function NoticeMeta({ item }: { item: Project['notices'][number] }) {
   const time = item.updated_at || item.created_at
   return <span className="notice-meta">
     {item.pinned && <b>고정</b>}
-    {item.requires_ack && <b>{item.acknowledged ? '확인 완료' : '확인 필요'}</b>}
+    <NoticeReceipt item={item} />
     {time && <time dateTime={time}>{formatDateTimeLabel(time)}{changed && ' 수정'}</time>}
   </span>
 }

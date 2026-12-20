@@ -1,0 +1,102 @@
+/* The landing demo also uses .st-board and .st-card. Only TaskView owns this wrapper. */
+.st-kanban .st-board { align-items: stretch; gap: 12px; }
+.st-kanban .st-board > section {
+  background: var(--lane-bg, #eef0f3);
+  padding: 10px;
+  min-height: 240px;
+}
+.st-kanban [data-board-status="진행 중"] { --lane-bg: #fff3e9; --lane-mark: #da5816; }
+.st-kanban [data-board-status="검토 요청"] { --lane-bg: #f6f2ed; --lane-mark: #98501e; }
+.st-kanban [data-board-status="완료"] { --lane-bg: #e9ebee; --lane-mark: var(--st-ink); }
+.st-kanban .st-board h2 { padding: 3px 4px 12px; gap: 7px; font-size: 16px; }
+.st-kanban .st-board h2 i { border-color: var(--lane-mark, #737780); }
+.st-kanban [data-board-status="진행 중"] h2 i { background: linear-gradient(90deg, var(--lane-mark) 50%, white 50%); }
+.st-kanban :is([data-board-status="검토 요청"], [data-board-status="완료"]) h2 i { background: var(--lane-mark); }
+.st-kanban .st-board h2 small {
+  min-width: 24px;
+  padding: 2px 6px;
+  border-radius: 8px;
+  background: white;
+  color: var(--st-ink);
+  font-size: 13px;
+  font-weight: 650;
+  text-align: center;
+}
+
+.st-kanban .st-lane-hint {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 20px 14px;
+  border: 1px dashed #b4b5bb;
+  border-radius: 10px;
+  background: #ffffff80;
+  text-align: center;
+  word-break: keep-all;
+}
+.st-kanban .st-lane-hint strong { color: var(--st-ink); font-weight: 600; }
+
+.st-kanban .st-card { margin-bottom: 10px; border-radius: 10px; }
+.st-kanban .st-card:last-child { margin-bottom: 0; }
+.st-kanban .st-card .st-body { padding: 10px 12px 12px; }
+.st-kanban .st-card h3 { margin-top: 4px; font-size: 16px; }
+.st-kanban .st-card p { margin-top: 4px; font-size: 13px; }
+.st-kanban .st-meta { gap: 6px; flex-wrap: nowrap; }
+.st-kanban .st-meta > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-kanban .st-grip {
+  order: -2;
+  flex: 0 0 10px;
+  height: 15px;
+  background: radial-gradient(circle, #888b93 1px, transparent 1.5px) 0 0 / 5px 5px;
+}
+.st-kanban .st-meta small { order: -1; font-weight: 650; font-variant-numeric: tabular-nums; }
+.st-kanban .st-card .st-move select {
+  width: 6.5em;
+  padding: 4px 6px;
+  border-radius: 9px;
+  background: var(--lane-bg, var(--st-surface));
+  color: var(--st-ink);
+  font-size: 13px;
+}
+.st-kanban .st-card .st-review-cta { display: inline-block; margin: 0 0 0 6px; text-decoration: underline; text-underline-offset: 3px; }
+.st-kanban .st-progress { margin-top: 9px; }
+.st-kanban .st-progress progress { accent-color: #e7601a; }
+.st-kanban .st-progress progress::-webkit-progress-value { background: #e7601a; }
+.st-kanban .st-card .st-foot { margin-top: 10px; gap: 6px 9px; }
+.st-kanban .st-foot .avatar { width: 23px; height: 23px; background: #efeff1; color: var(--st-ink); }
+.st-kanban .st-foot time { word-break: keep-all; }
+
+.st-kanban .st-card[draggable=true] a::after { cursor: grab; }
+.st-kanban .st-card:hover { border-color: #aaadb5; box-shadow: 0 3px 9px #20212614; }
+.st-kanban .st-card:focus-within, .st-kanban .st-card:has([aria-current=page]) {
+  border-color: #bb420e;
+  box-shadow: 0 0 0 2px #e7601a38;
+  background: white;
+}
+.st-kanban .st-card a { scroll-margin-block: 90px; }
+.st-kanban .st-card a:focus-visible { outline: none; }
+.st-kanban .st-card a:focus-visible::after, .st-kanban :is(select, button):focus-visible { outline-color: var(--brick); }
+.st-kanban .st-move select:enabled:hover { border-color: var(--brick); }
+
+.st-kanban .st-card[aria-busy=true] { opacity: .7; border-color: var(--brick); }
+.st-kanban .st-card[aria-busy=true] select { cursor: wait; }
+.st-kanban .st-card[data-dragging=true] { opacity: .52; border: 1px dashed var(--brick); }
+.st-kanban .st-board [data-accepts=true] { outline: 1px dashed #bb642f; outline-offset: -2px; }
+.st-kanban .st-board [data-target=true] { outline: 2px solid var(--brick); background: #ffe2ca; }
+.st-kanban .st-board h2 span { margin-left: auto; color: #8f330f; font-size: 12px; }
+
+@container tasks (max-width: 660px) {
+  .st-kanban .st-grip { display: none; }
+  .st-kanban .st-tabs { gap: 4px; margin-block: 6px 10px; }
+  .st-kanban .st-tabs > button[aria-pressed] {
+    flex: 1 1 0;
+    flex-direction: column;
+    gap: 0;
+    padding: 5px 0;
+    background: var(--st-surface);
+    font-size: 13px;
+  }
+  .st-kanban .st-tabs > button[aria-pressed=true] { background: var(--st-ink); color: white; }
+  .st-kanban .st-board > section { min-height: 0; }
+  .st-kanban .st-board > section + section { margin-top: 10px; }
+}
