@@ -23,7 +23,7 @@ test('logged-out home shows the introduction only, with sign-in buttons in the h
   globalThis.location = { pathname: '/', hash: '' }
   const html = renderToStaticMarkup(createElement(mod.exports.AuthPage))
   const main = html.split('<main class="landing-main">')[1].split('</main>')[0]
-  assert.match(main, /팀 프로젝트/)
+  assert.match(main, /복잡한 설정 없이 팀을 열고 첫 할 일을 올려 보세요\. 아래에서 바로 체험할 수 있어요\./)
   assert.doesNotMatch(main, /<img|<svg|<table|href="#project/)
   assert.doesNotMatch(main.replace(/<[^>]+>/g, ''), /검토 요청/)
   assert.match(main, /검토 대기/)
@@ -50,7 +50,8 @@ test('landing shows hero actions, a three-part zigzag showcase with real UI slic
   const html = renderToStaticMarkup(createElement(mod.exports.AuthPage))
   const main = html.split('<main class="landing-main">')[1].split('</main>')[0]
   const intro = main.split('<section id="landing-preview"')[0]
-  assert.match(intro, /일은 나눠서,<span>마무리는 함께\.<\/span>/)
+  assert.match(intro, /누가 뭘 맡았는지,<span>더 묻지 않아도 되도록\.<\/span>/)
+  assert.match(intro, /복잡한 설정 없이 팀을 열고 첫 할 일을 올려 보세요\. 아래에서 바로 체험할 수 있어요\./)
   assert.match(intro, /<button type="button" class="landing-cta is-primary">지금 시작하기<\/button>/)
   assert.match(intro, /<button type="button" class="landing-cta is-secondary">예시 둘러보기<\/button>/)
   assert.match(main, /<section id="landing-preview" class="landing-workspace" aria-label="프로젝트 미리보기">/)
@@ -69,7 +70,14 @@ test('landing shows hero actions, a three-part zigzag showcase with real UI slic
   assert.match(rows[0], /<time[^>]*data-deadline="today"/)
   assert.doesNotMatch(main, /무료로|v2 최종|이번 주 마감|12월 18일|제출 직전/)
   assert.match(rows[1], /도움[\s\S]*담당자[\s\S]*담당 변경[\s\S]*수락/)
-  assert.match(rows[2], /팀장[\s\S]*완료 담당자/)
+  assert.match(rows[2], /팀장[\s\S]*최종 완료/)
+  const copy = main.replace(/<[^>]+>/g, '').replace(/&#x27;/g, "'")
+  assert.ok(copy.includes('오늘 마감인 일, 단톡방 뒤지지 않아도 바로 보입니다.'))
+  assert.ok(copy.includes("목록과 달력에서 담당자와 남은 마감을 확인하고, 검토가 필요한 일은 보드의 '검토 대기'에 따로 모아 둡니다."))
+  assert.ok(copy.includes('잠깐 봐달라는 요청과 넘겨줄 일을 섞지 않습니다.'))
+  assert.ok(copy.includes("도움이 필요하면 '도움 요청', 담당자를 바꿀 땐 '담당 변경 요청'으로 나눕니다. 첨부 파일도 업로드 버전과 검토 상태가 남아 최종본을 헷갈리지 않습니다."))
+  assert.ok(copy.includes('파일만 올라왔다고 끝난 게 아니니까.'))
+  assert.ok(copy.includes('팀장이 정한 완료 조건에 맞춰 빠진 파일과 남은 승인을 한눈에 체크합니다. 조건을 모두 채우면 담당자가 최종 완료를 기록합니다.'))
   // 02: request kinds and file version badges
   assert.match(rows[1], /feature-request[\s\S]*도움 요청[\s\S]*담당 변경 요청/)
   assert.match(rows[1], /포스터_v2\.pdf[\s\S]*2번째 업로드[\s\S]*포스터_v1\.pdf[\s\S]*>1번째 업로드</)
@@ -79,6 +87,7 @@ test('landing shows hero actions, a three-part zigzag showcase with real UI slic
   assert.match(rows[2], /인쇄용 PDF가 빠졌어요\.[\s\S]*파일 필요/)
   assert.equal((rows[2].match(/data-done="true"/g) ?? []).length, 1)
   const closing = main.split('<section class="landing-closing"')[1]
+  assert.match(closing, /<h2 id="landing-closing-title">지금 팀 공간을 만들고, 첫 할 일을 올려 보세요\.<\/h2>/)
   assert.match(closing, /<button type="button" class="landing-cta is-primary">회원가입하고 시작하기<\/button>/)
   assert.ok(main.indexOf('landing-closing') > main.indexOf('landing-features'))
 })

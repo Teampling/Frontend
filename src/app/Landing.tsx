@@ -305,9 +305,9 @@ export function Landing({ onSignup }: { onSignup: (source: 'landing-hero-actions
   }
   return <main className="landing-main">
     <div className="landing-intro">
-      <h1 id="landing-title">일은 나눠서,<span>마무리는 함께.</span></h1>
+      <h1 id="landing-title">누가 뭘 맡았는지,<span>더 묻지 않아도 되도록.</span></h1>
       <div className="landing-pitch">
-        <p>팀 프로젝트의 담당자와 마감일을 한눈에 보고, 빠진 파일과 남은 검토를 함께 확인하세요.</p>
+        <p>복잡한 설정 없이 팀을 열고 첫 할 일을 올려 보세요. 아래에서 바로 체험할 수 있어요.</p>
         <div className="landing-hero-actions">
           <button type="button" className="landing-cta is-primary" onClick={() => onSignup('landing-hero-actions')}>지금 시작하기</button>
           <button type="button" className="landing-cta is-secondary" onClick={scrollToPreview}>예시 둘러보기</button>
@@ -333,30 +333,30 @@ export function Landing({ onSignup }: { onSignup: (source: 'landing-hero-actions
       <section className="feature-row" aria-labelledby="feature-tasks-title">
         <div className="feature-copy">
           <h2 id="feature-tasks-title"><span className="feature-num">01</span> · 할 일과 마감일</h2>
-          <p className="feature-lead">오늘 마감인 포스터, 누가 맡았지?</p>
-          <p className="feature-body">목록에서 담당자와 마감일을, 달력에서 한 주의 일정을 확인하세요. 보드에서는 팀원의 검토를 기다리는 일이 ‘검토 대기’에 따로 모여요.</p>
+          <p className="feature-lead">오늘 마감인 일, 단톡방 뒤지지 않아도 바로 보입니다.</p>
+          <p className="feature-body">목록과 달력에서 담당자와 남은 마감을 확인하고, 검토가 필요한 일은 보드의 '검토 대기'에 따로 모아 둡니다.</p>
         </div>
         <div className="feature-visual"><FeatureTasks entries={entries} /></div>
       </section>
       <section className="feature-row is-reversed" aria-labelledby="feature-requests-title">
         <div className="feature-copy">
           <h2 id="feature-requests-title"><span className="feature-num">02</span> · 팀원 요청과 첨부 자료</h2>
-          <p className="feature-lead">같이 볼 일과 넘겨줄 일을 구분하세요.</p>
-          <p className="feature-body">도움 요청을 수락해도 담당자는 그대로예요. 담당 변경 요청을 수락한 팀원은 그 일을 넘겨받아요. 자료 탭에서는 같은 할 일의 파일을 업로드 순서와 검토 상태로 구분할 수 있어요.</p>
+          <p className="feature-lead">잠깐 봐달라는 요청과 넘겨줄 일을 섞지 않습니다.</p>
+          <p className="feature-body">도움이 필요하면 '도움 요청', 담당자를 바꿀 땐 '담당 변경 요청'으로 나눕니다. 첨부 파일도 업로드 버전과 검토 상태가 남아 최종본을 헷갈리지 않습니다.</p>
         </div>
         <div className="feature-visual"><FeatureRequests /></div>
       </section>
       <section className="feature-row" aria-labelledby="feature-checks-title">
         <div className="feature-copy">
           <h2 id="feature-checks-title"><span className="feature-num">03</span> · 마감 전 완료 점검</h2>
-          <p className="feature-lead">파일을 올렸어도 승인이 남아 있을 수 있어요.</p>
-          <p className="feature-body">팀장이 완료 조건을 정하면 연결된 파일의 형식이나 검토 승인 여부를 확인할 수 있어요. 모든 조건을 충족하면 완료 담당자나 예비 담당자가 최종 기록을 남겨요.</p>
+          <p className="feature-lead">파일만 올라왔다고 끝난 게 아니니까.</p>
+          <p className="feature-body">팀장이 정한 완료 조건에 맞춰 빠진 파일과 남은 승인을 한눈에 체크합니다. 조건을 모두 채우면 담당자가 최종 완료를 기록합니다.</p>
         </div>
         <div className="feature-visual"><FeatureChecks /></div>
       </section>
     </div>
     <section className="landing-closing" aria-labelledby="landing-closing-title">
-      <h2 id="landing-closing-title">우리 팀의 첫 할 일을 정해 보세요.</h2>
+      <h2 id="landing-closing-title">지금 팀 공간을 만들고, 첫 할 일을 올려 보세요.</h2>
       <button type="button" className="landing-cta is-primary" onClick={() => onSignup('landing-closing')}>회원가입하고 시작하기</button>
     </section>
   </main>
