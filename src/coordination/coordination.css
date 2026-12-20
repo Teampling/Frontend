@@ -97,17 +97,6 @@
 .tp-coord-empty, .tp-coord-feedback { background: #faf6f1; padding: .65rem .8rem; }
 .tp-coord-feedback { margin-bottom: .75rem !important; position: sticky; top: .5rem; z-index: 3; }
 .tp-coord-count { color: #6b6560; font-size: .8rem; font-weight: 400; justify-self: end; }
-.tp-coord-print { display: none; }
-@media print {
-  body:has(> .tp-coord-print) > :not(.tp-coord-print) { display: none !important; }
-  body:has(> .tp-coord-print) { background: white !important; margin: 0; overflow: visible !important; }
-  .tp-coord-print { display: block; color: #222; font: 11pt/1.5 system-ui, sans-serif; padding: 12mm; overflow-wrap: anywhere; }
-  .tp-coord-print h1 { font-size: 21pt; margin: 0; }
-  .tp-coord-print h2 { font-size: 12pt; margin: 0; }
-  .tp-coord-print ul { padding: 0; list-style: none; }
-  .tp-coord-print li { break-inside: avoid; border-top: 1pt solid #aaa; padding: 3mm 0; }
-  .tp-coord-print li p { margin: 1mm 0 0; }
-}
 .tp-coordination .tp-coord { display: grid; gap: .6rem; padding: 0; color: inherit; --coord-line: var(--line); }
 .tp-coordination .tp-coord-section { border-top: 1px solid var(--line); padding-top: .9rem; }
 .tp-coordination .tp-coord-actions button { font-weight: 600; border-color: var(--line); }

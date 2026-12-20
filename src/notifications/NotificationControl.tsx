@@ -3,25 +3,23 @@ import type { MouseEvent } from 'react'
 import { useAuth } from '../app/AuthProvider'
 import { apiErrorMessage } from '../api/client'
 import { formatDateTimeLabel } from '../shared/deadlines'
-import { useStored } from '../shared/storage'
+import { useNotificationSettings } from './useNotificationSettings'
 import { countNotifications, listNotifications, readNotifications } from '../api/messaging'
 import type { Notification } from '../api/messaging'
 import { useLiveSocket } from '../chat/useLiveSocket'
 import { Empty } from '../shared/ui/Content'
 import { LoadingSkeleton } from '../shared/ui/LoadingSkeleton'
 import type { Project } from '../data'
-import { describeNotification, groupAlerts, mergeNotificationPage, notificationCategories, openAlert, removedProjectId, trackRead, visibleNotifications } from './presentation'
+import { describeNotification, groupAlerts, mergeNotificationPage, openAlert, removedProjectId, trackRead, visibleNotifications } from './presentation'
 
 export function NotificationControl({ route, projects = [], onProjectRemoved, onReconcileProjects }: {
   route: string; projects?: Project[]; onProjectRemoved?: (id: string) => Promise<void>; onReconcileProjects?: () => void
 }) {
   const { accessToken, member } = useAuth()
-  const [hiddenCategories, setHiddenCategories] = useStored<string[]>(
-    'notification-hidden-categories-' + (member?.id ?? ''), [],
-    value => Array.isArray(value) ? value.filter(item => typeof item === 'string') : [],
-  )
   const [lastUpdated, setLastUpdated] = useState<Date>()
   const [open, setOpen] = useState(route === '#notifications')
+  const settings = useNotificationSettings(open ? member?.id : undefined)
+  const ready = open && !!settings.current
   const [items, setItems] = useState<Notification[]>([])
   const [unread, setUnread] = useState(0)
   const [nextPage, setNextPage] = useState<number>()
@@ -39,7 +37,9 @@ export function NotificationControl({ route, projects = [], onProjectRemoved, on
   const activeReads = useRef(new Set<string>())
   const [failed, setFailed] = useState<string[]>([])
   const [revision, setRevision] = useState(0)
-  const [unreadOnly, setUnreadOnly] = useState(false)
+  const [override, setOverride] = useState<boolean>()
+  const unreadOnly = override ?? settings.current?.unread_only ?? false
+  useLayoutEffect(() => { if (!open) setOverride(undefined) }, [open])
   const retryTimers = useRef(new Map<string, number>())
   const mounted = useRef(false)
   useEffect(() => {
@@ -50,7 +50,7 @@ export function NotificationControl({ route, projects = [], onProjectRemoved, on
     }
   }, [])
 
-  const showSkeleton = open && !listLoaded && !items.length && !error
+  const showSkeleton = open && !listLoaded && !items.length && !error && !settings.failed
 
   const refresh = useCallback(async (quiet = false) => {
     request.current?.abort()
@@ -64,10 +64,10 @@ export function NotificationControl({ route, projects = [], onProjectRemoved, on
       setNextPage(undefined)
       setListLoaded(false)
     }
-    setLoading(open)
+    setLoading(ready)
     setError('')
     setMoreError(false)
-    if (!open || !unreadOnly) {
+    if (!ready || !unreadOnly) {
       // The badge stays independent when the list cannot provide the unread total.
       void countNotifications(controller.signal).then(count => {
         if (!controller.signal.aborted) { setUnread(count.count); setLastUpdated(new Date()) }
@@ -75,7 +75,7 @@ export function NotificationControl({ route, projects = [], onProjectRemoved, on
         if (!controller.signal.aborted) setError(previous => previous || '안 읽은 알림 수를 불러오지 못했어요.')
       })
     }
-    if (!open) return
+    if (!ready) return
 
     try {
       const through = loadedPages.current
@@ -105,7 +105,7 @@ export function NotificationControl({ route, projects = [], onProjectRemoved, on
     } finally {
       if (!controller.signal.aborted) setLoading(false)
     }
-  }, [open, unreadOnly])
+  }, [ready, unreadOnly])
 
   async function loadMore() {
     if (nextPage === undefined || loading || moreRequest.current) return
@@ -248,7 +248,7 @@ export function NotificationControl({ route, projects = [], onProjectRemoved, on
   }
 
   const filtered = items.filter(item => !unreadOnly || !item.is_read)
-  const visible = visibleNotifications(filtered, hiddenCategories)
+  const visible = visibleNotifications(filtered, settings.current?.hidden_categories ?? [])
   const hiddenCount = filtered.length - visible.length
   const connectionText = socket.connection === 'ready'
     ? '실시간 알림 연결됨' + (lastUpdated ? ` · 마지막 갱신 ${formatDateTimeLabel(lastUpdated.toISOString())}` : '')
@@ -265,7 +265,6 @@ export function NotificationControl({ route, projects = [], onProjectRemoved, on
       <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
         <path d="M18 8a6 6 0 0 0-12 0c0 6-3 6-3 8h18c0-2-3-2-3-8M10 20a2 2 0 0 0 4 0" />
       </svg>
-      <span className="notification-toggle-label">알림</span>
       {unread > 0 && <span className="notification-badge" aria-hidden="true">{unread > 99 ? '99+' : unread}</span>}
     </button>
     {open && <section id="notification-panel" className="notification-panel" aria-labelledby="notification-panel-title">
@@ -277,36 +276,31 @@ export function NotificationControl({ route, projects = [], onProjectRemoved, on
         }}>닫기</button>
       </div>
       <div className="toolbar">
-        {[false, true].map(only => <button key={String(only)} type="button" aria-pressed={only === unreadOnly} onClick={() => {
+        {[false, true].map(only => <button key={String(only)} type="button" disabled={!ready} aria-pressed={ready && only === unreadOnly} onClick={() => {
           if (only === unreadOnly) return
-          setUnreadOnly(only)
+          setOverride(only)
         }}>{only ? '안 읽음' : '전체'}</button>)}
-        <button type="button" disabled={!unread || reading || loading} onClick={() => void mark('')}>모두 읽음</button>
+        <button type="button" disabled={!ready || !unread || reading || loading} onClick={() => void mark('')}>모두 읽음</button>
       </div>
       <p className="muted notification-connection" role="status">{connectionText}
         {socket.connection !== 'ready' && socket.connection !== 'connecting' &&
           <button type="button" onClick={socket.reconnect}>지금 다시 연결</button>}
       </p>
-      <details className="notification-settings">
-        <summary>알림 설정</summary>
-        <p className="muted">이 기기의 목록에서만 숨겨요. 안 읽은 개수에는 포함되고, 모두 읽음을 누르면 숨긴 알림도 읽음 처리돼요.</p>
-        {notificationCategories.map(category => <label key={category.id}>
-          <input type="checkbox" checked={!hiddenCategories.includes(category.id)} onChange={event => {
-            setHiddenCategories(current => event.target.checked
-              ? current.filter(id => id !== category.id)
-              : [...current, category.id])
-          }} />{category.label} 표시
-        </label>)}
-      </details>
+      <a className="notification-settings" href="#account/settings" onClick={event => {
+        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+        setOpen(false)
+        if (route === '#account/settings') document.querySelector<HTMLElement>('main')?.focus()
+      }}>알림 설정 →</a>
       <div className="notification-list" tabIndex={0} role="region" aria-label="알림 목록" aria-busy={loading && !showSkeleton}>
+        {settings.failed && <p role="alert" className="status-feedback is-error">알림 설정을 불러오지 못했어요.
+          <button type="button" onClick={() => void settings.reload()}>설정 다시 불러오기</button></p>}
         {showSkeleton && <LoadingSkeleton rows={3} label="알림을 불러오는 중이에요." />}
         {error && <p role="alert" className="status-feedback is-error">{error} <button type="button" onClick={() => void refresh(true)}>알림 다시 불러오기</button></p>}
         {failed.length > 0 && <p role="alert" className="status-feedback is-error">읽음 처리를 완료하지 못했어요. <button type="button" disabled={reading}
           onClick={() => failed.forEach(id => void mark(id, false))}>읽음 다시 시도</button></p>}
-        {hiddenCount > 0 && <p className="muted" role="status">숨긴 종류 알림 {hiddenCount}건은 표시하지 않아요.
-          <button type="button" onClick={() => setHiddenCategories([])}>모두 표시</button></p>}
+        {hiddenCount > 0 && <p className="muted" role="status">숨긴 알림 {hiddenCount}건도 ‘모두 읽음’에 포함돼요.</p>}
         {listLoaded && !error && !visible.length && (hiddenCount > 0
-          ? <Empty action={<button type="button" onClick={() => setHiddenCategories([])}>모두 표시</button>}>표시할 알림이 없어요. 숨긴 종류를 확인해 주세요.</Empty>
+          ? <Empty>표시할 알림이 없어요. 알림 설정에서 숨긴 종류를 확인해 주세요.</Empty>
           : <Empty>{unreadOnly ? '안 읽은 알림이 없어요.' : '알림이 없어요. 새 소식이 오면 여기에 표시돼요.'}</Empty>)}
         {groupAlerts(visible).map(([first, ...rest]) =>
           <div key={first.notification_id} className="alert-group">

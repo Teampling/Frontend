@@ -1,0 +1,76 @@
+/* Keep the same icon targets across desktop and compact layouts. */
+.studio .topbar .topbar-actions { gap: .35rem; }
+.studio .topbar-actions :is(.jump-trigger, .notification-toggle, .topbar-profile) {
+  justify-content: center;
+  min-height: 44px;
+  min-width: 44px;
+  width: 46px;
+  padding: 0;
+  border: 0;
+  border-radius: .55rem;
+  background: transparent;
+  color: var(--ink);
+}
+.topbar-actions .notification-toggle svg { width: 22px; height: 22px; }
+.topbar-actions .notification-badge { border-radius: .5rem; top: -2px; right: -3px; }
+.topbar-actions .topbar-profile img { border-radius: 50%; object-fit: cover; }
+.studio .topbar-actions :is(.jump-trigger, .notification-toggle, .topbar-profile):is(:hover, [aria-expanded=true], [aria-current=page]) {
+  text-decoration: none;
+  background: var(--brick-tint);
+  color: var(--brick);
+}
+.studio .topbar .topbar-actions :focus-visible { outline-color: var(--brick); }
+
+/* Only results scroll, so the field stays put while filtering or navigating. */
+.topbar dialog.jump {
+  --inset: clamp(1rem, 4vw, 1.5rem);
+  --divider: #e9e2d9;
+  width: min(35rem, calc(100% - 1.5rem));
+  max-height: min(40rem, 80dvh);
+  margin: min(12dvh, 8rem) auto auto;
+  padding: 0;
+  overflow: hidden;
+  background: #fffdf9;
+  color: #302b26;
+}
+.topbar .jump[open] { display: flex; flex-direction: column; }
+.topbar .jump::backdrop { background: rgb(37 31 25 / 38%); }
+.jump .jump-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: .65rem calc(var(--inset) - .7rem) .5rem var(--inset);
+}
+.jump-heading h2 { font-size: 1.2rem; }
+.jump-heading button { width: 44px; height: 44px; padding: 0; background: transparent; border: 0; }
+.jump-heading button:hover { background: var(--brick-tint); }
+.jump .jump-search { position: relative; margin: 0 var(--inset) .25rem; }
+.jump-search svg { position: absolute; left: .85rem; color: #6b625b; }
+.jump .jump-search input { padding-left: 2.6rem; font-size: 1rem; border-color: #cfc6bb; }
+.jump .jump-search input:focus { outline: 2px solid var(--brick); outline-offset: -1px; }
+.jump .jump-results {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: .25rem calc(var(--inset) - .65rem) .85rem;
+}
+.jump .jump-group + .jump-group { margin-top: .45rem; border-color: var(--divider); }
+.jump-group h3 { padding: .9rem .65rem .25rem; font-size: .83rem; color: var(--brick); }
+.jump .jump-group a { justify-content: space-between; gap: .75rem; padding: .55rem .65rem; border-radius: .5rem; }
+.jump .jump-group a:is(:focus-visible, :hover) { background: var(--brick-tint); }
+.jump-group a > span { min-width: 0; }
+.jump-group :is(strong, small) { display: block; }
+.jump-group small { margin-top: .12rem; color: #675f57; }
+.jump-group svg { color: #81776c; }
+.jump .jump-keys {
+  display: flex;
+  gap: 1.25rem;
+  padding: .75rem var(--inset);
+  border-top: 1px solid var(--divider);
+  color: #675f57;
+  font-size: .8rem;
+}
+.jump-keys kbd { font: inherit; font-weight: 650; color: var(--ink); }
+@media (max-width: 600px), (max-height: 520px) {
+  .topbar dialog.jump { margin-top: 1rem; max-height: calc(100dvh - 2rem); }
+  .jump .jump-keys { display: none; }
+}

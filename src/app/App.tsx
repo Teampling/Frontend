@@ -40,7 +40,7 @@ function LoadError({ message, retry, label }: { message: string; retry: () => Pr
   return message ? <div role="alert" className="status-feedback is-error">{message} <button type="button" onClick={() => void retry().catch(() => {})}>{label}</button></div> : null
 }
 
-function Workspace({ member }: { member: Account }) {
+function Workspace({ member, onWithdrawn }: { member: Account; onWithdrawn: () => void }) {
   const { route, page, id, tab, detail, subdetail, heading, rememberLink, returnTo } = useHashRoute()
   const inviteToken = location.pathname === '/project/invite/accept'
     ? new URLSearchParams(location.search).get('token') ?? '' : undefined
@@ -151,7 +151,8 @@ function Workspace({ member }: { member: Account }) {
     {visiblePage === 'tasks' && ready && work.loading && !work.data && <LoadingSkeleton label="내 할 일을 불러오는 중이에요." />}
     {visiblePage === 'tasks' && work.data && <TaskView key={route} entries={entries} reload={reload} onTaskLink={rememberLink} />}
     {ready && visiblePage === 'chat' && <ChatDirectory projects={projects} onOpen={rememberLink} />}
-    {visiblePage === 'account' && (!portfolio || ready) && <ProfilePage returnTo={returnTo} projects={projects}
+    {visiblePage === 'account' && (!portfolio || ready) && <ProfilePage key={id ?? 'profile'} settings={id === 'settings'}
+      onWithdrawn={onWithdrawn} returnTo={returnTo} projects={projects}
       portfolio={portfolio} projectId={portfolio && tab !== 'overview' ? tab : undefined} focusId={detail} reload={reload} />}
     {!navigation.some(([key]) => key === visiblePage) && visiblePage !== 'project' && visiblePage !== 'invite' &&
       <Empty action={<a href="#home">홈으로 이동</a>}>페이지를 찾을 수 없어요.</Empty>}
@@ -162,8 +163,11 @@ function Workspace({ member }: { member: Account }) {
 
 function Session() {
   const { member, loading } = useAuth()
+  const [withdrawn, setWithdrawn] = useState(false)
+  useEffect(() => { if (member) setWithdrawn(false) }, [member])
   if (loading) return <main><p role="status">로그인 상태를 확인하는 중이에요.</p></main>
-  return member ? <Workspace key={member.id} member={member} /> : <AuthPage />
+  if (member) return <Workspace key={member.id} member={member} onWithdrawn={() => setWithdrawn(true)} />
+  return <>{withdrawn && <p className="status-feedback" role="status">회원 탈퇴가 완료됐어요. 계정이 비활성화됐어요.</p>}<AuthPage /></>
 }
 
 export function App() {

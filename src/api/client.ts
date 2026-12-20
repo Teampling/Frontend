@@ -1,13 +1,16 @@
+import { localId } from '../data'
 import { ApiError, apiErrorFromResponse, codeMessages } from './errorMessage'
 
 export { ApiError, apiErrorFromResponse, apiErrorMessage, friendlyApiErrorMessage, polishKoreanMessage, safeKoreanMessage } from './errorMessage'
 
 export type SessionTokens = { access_token: string }
 export const logoutKey = 'teampling-logout-pending'
+const loginKey = 'teampling-login-change'
 const legacySessionKey = 'teampling-api-session'
 let session: SessionTokens | null = null
 let sessionGeneration = 0
 let accountId: string | undefined
+let withdrawal: { expired: boolean } | undefined
 try {
   // Older builds kept refresh tokens in web storage. Drop any copy left behind.
   sessionStorage.removeItem(legacySessionKey)
@@ -28,6 +31,7 @@ export function sessionTokens() {
 
 export function replaceSession(next: SessionTokens | null) {
   sessionGeneration++
+  withdrawal = undefined
   accountId = undefined
   renewal = undefined
   applySession(next)
@@ -93,7 +97,66 @@ function accountChanged() {
   return new ApiError('로그인 정보가 바뀌었어요. 다시 로그인해 주세요.', 401)
 }
 
+// Deactivation can invalidate polling before the DELETE acknowledgement arrives.
+// Only defer automatic expiry; explicit replacement invalidates this operation immediately.
+function expireSession() {
+  if (withdrawal && !logoutPending()) withdrawal.expired = true
+  else replaceSession(null)
+}
+
+function loginChange() {
+  try { return localStorage.getItem(loginKey) } catch { return null }
+}
+
+function loginChannel() {
+  try { return new BroadcastChannel(loginKey) } catch { return null }
+}
+
+function signalLogin() {
+  try { localStorage.setItem(loginKey, localId()) } catch {
+    // Storage may be readable but full. Notify active withdrawals without any identity data.
+    const channel = loginChannel()
+    channel?.postMessage('login')
+    channel?.close()
+  }
+}
+
+export async function withWithdrawal(memberId: string, remove: () => Promise<void>, onConfirmed?: () => void) {
+  if (!session || accountId !== memberId || withdrawal || logoutPending()) throw accountChanged()
+  const pending = { expired: false }
+  const initialLogin = loginChange()
+  // A new login owns the shared cookie. Retire only the deleting tab's session.
+  function invalidate() {
+    if (withdrawal === pending) replaceSession(null)
+  }
+  function checkLogin(event?: StorageEvent) {
+    if ((!event || event.key === loginKey) && loginChange() !== initialLogin) invalidate()
+  }
+  withdrawal = pending
+  const channel = loginChannel()
+  if (channel) channel.onmessage = invalidate
+  globalThis.addEventListener?.('storage', checkLogin)
+  try {
+    await remove()
+    // An in-flight cookie renewal may still reveal a different member.
+    if (withdrawal === pending && renewal) await renewal.catch(() => {})
+    // The storage event may still be queued when the DELETE body resolves.
+    checkLogin()
+    if (withdrawal !== pending || logoutPending()) throw accountChanged()
+    // Start logout synchronously with the final identity check.
+    onConfirmed?.()
+  } finally {
+    channel?.close()
+    globalThis.removeEventListener?.('storage', checkLogin)
+    if (withdrawal === pending) {
+      withdrawal = undefined
+      if (pending.expired) replaceSession(null)
+    }
+  }
+}
+
 function renewAccessToken(): Promise<SessionTokens> {
+  if (withdrawal?.expired) return Promise.reject(accountChanged())
   if (renewal) return renewal
   const generation = sessionGeneration
   const run = (async () => {
@@ -108,14 +171,19 @@ function renewAccessToken(): Promise<SessionTokens> {
         // A different tab may have replaced the cookie. Never publish an unverified
         // token or retry the original request (including writes) under that identity.
         const candidate = await decode<unknown>(await send('/members/me', { cache: 'no-store' }, next.access_token))
-        if (generation !== sessionGeneration || memberId(candidate) !== expected) throw accountChanged()
+        if (generation !== sessionGeneration) throw accountChanged()
+        if (memberId(candidate) !== expected) {
+          replaceSession(null)
+          throw accountChanged()
+        }
       }
       if (logoutPending()) throw accountChanged()
       applySession(next)
       return next
     } catch (error) {
       if (generation === sessionGeneration && session && error instanceof ApiError && [400, 401, 403].includes(error.status)) {
-        replaceSession(null)
+        if (error.status === 401) expireSession()
+        else replaceSession(null)
       }
       throw error
     }
@@ -126,7 +194,7 @@ function renewAccessToken(): Promise<SessionTokens> {
   return run
 }
 
-// Only a logout intent is persistent, never the cookie, bearer or account id.
+// Only logout intent and an opaque login change marker persist, never credentials or account IDs.
 let logoutLatched = false
 export function logoutPending() {
   if (logoutLatched) return true
@@ -189,12 +257,13 @@ export async function restoreSession(): Promise<SessionTokens | null> {
 async function authorizedResponse(path: string, init?: RequestInit) {
   const generation = sessionGeneration
   const previous = anonymousPaths.has(path) ? null : session
+  if (previous && withdrawal?.expired) throw accountChanged()
   let response = await send(path, init, previous?.access_token)
   if (response.status === 401 && previous && session && generation === sessionGeneration) {
     const renewed = session !== previous ? session : await renewAccessToken()
     if (generation !== sessionGeneration) throw new ApiError('로그인 정보가 바뀌었어요. 다시 로그인해 주세요.', 401)
     response = await send(path, init, renewed.access_token)
-    if (response.status === 401 && session === renewed) replaceSession(null)
+    if (response.status === 401 && session === renewed && generation === sessionGeneration) expireSession()
   }
   if (previous && generation !== sessionGeneration && response.status !== 401) throw new ApiError('로그인 정보가 바뀌었어요. 다시 로그인해 주세요.', 401)
   return response
@@ -206,11 +275,22 @@ export async function apiBlob(path: string, signal?: AbortSignal): Promise<Blob>
   return response.blob()
 }
 
-export async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
+export async function apiRequest<T>(path: string, init?: RequestInit, expectedStatus?: number): Promise<T> {
   const generation = sessionGeneration
-  const result = await decode<T>(await authorizedResponse(path, init))
+  const response = await authorizedResponse(path, init)
+  if (path === '/members/login' && init?.method === 'POST' && response.ok) {
+    // The response headers already changed the cookie; don't wait for JSON or /me.
+    signalLogin()
+  }
+  const result = await decode<T>(response)
+  // Reading the body is asynchronous too. A previous account's response must not
+  // publish settings or complete withdrawal under a replacement session.
+  if (generation !== sessionGeneration && !anonymousPaths.has(path)) throw accountChanged()
+  if (expectedStatus !== undefined && response.status !== expectedStatus) {
+    throw new ApiError(codeMessages.INVALID_RESPONSE, response.status, 'INVALID_RESPONSE')
+  }
   if (path === '/members/me' && (!init?.method || init.method === 'GET')) {
-    if (generation !== sessionGeneration || !session) throw accountChanged()
+    if (!session) throw accountChanged()
     const id = memberId(result)
     if (accountId && id !== accountId) {
       replaceSession(null)

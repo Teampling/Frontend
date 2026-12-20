@@ -19,7 +19,9 @@ const width = innerWidth
 const errors = [], reads = [], writes = []
 addEventListener('error', event => errors.push(event.message))
 addEventListener('unhandledrejection', event => errors.push(String(event.reason)))
-const projects = [{ id: 'p', name: '전시 https://internal.test/file' }, { id: 'q', name: '독서회' }]
+const projects = [{ id: 'p', name: '동네 기록 전시 https://internal.test/file', leader_id: 'peer',
+  start_date: '2026-03-02', end_date: '2026-05-31', description: '골목의 변화를 사진과 글로 소개하는 전시입니다. https://internal.test/brief' },
+  { id: 'q', name: '독서회' }]
 const people = [{ id: 'me', name: '민지' }, { id: 'peer', name: '지우' }]
 const offline = [{ id: 'review', owner_id: 'peer', reviewer_id: 'me', title: '면담 진행', summary: '인터뷰 기록',
   version: 1, status: 'pending', correction: '' }]
@@ -92,6 +94,10 @@ async function verifyRecords(preview, picks) {
   check(!$('[name=reviewer_id] [value=me]'), 'self-review possible')
   check(button('저장하고 팀원 확인 요청').disabled, 'incomplete record submit available')
   fill('title', '자료 조사')
+  window.confirm = () => false
+  button('기록 추가 닫기').click()
+  await new Promise(resolve => setTimeout(resolve, 15))
+  check($('[name=title]')?.value === '자료 조사', 'offline draft discarded without confirmation')
   fill('summary', '현장 답사 me@example.test 010-1234-5678')
   fill('reviewer_id', 'peer')
   await until(() => !button('저장하고 팀원 확인 요청').disabled, 'complete form')
@@ -134,7 +140,28 @@ async function verifyRecords(preview, picks) {
     ['PATCH', '/offline/check/review', { action: 'confirm', version: 1 }],
   ]), 'offline payloads')
 }
+async function verifyDraftGuard() {
+  const project = '#account/portfolio/p'
+  const field = $('[name=portfolioAction]')
+  const draft = field.value
+  const before = reads.length
+  let prompts = 0
+  window.confirm = () => { prompts++; return false }
+  history.back()
+  await until(() => history.state?.teamplingRoute?.hash === project, 'Back to same project')
+  check(!prompts && field.isConnected, 'same-project Back prompted or reset draft')
+  history.back()
+  await until(() => prompts === 1 && location.hash === project, 'dirty Back to picker was not blocked once')
+  location.hash = '#account/portfolio/q'
+  await until(() => prompts === 2 && location.hash === project, 'dirty project hash was not blocked once')
+  history.forward()
+  await until(() => prompts === 3 && location.hash === project, 'dirty Forward was not blocked once')
+  location.hash = project + '/check'
+  await until(() => document.activeElement.id === 'coordination-check', 'dirty same-project focus')
+  check(prompts === 3 && reads.length === before && field.isConnected && field.value === draft, 'dirty guard lost draft or reloaded project')
+}
 async function verify() {
+  if (width < 500) Object.defineProperty(window, 'navigation', { value: undefined })
   history.replaceState(null, '', '#account')
   createRoot($('#root')).render(<Account />)
   await until(() => $('[name=username]') && button('로그아웃'), 'existing account settings')
@@ -147,11 +174,17 @@ async function verify() {
   await until(() => $('a[href="#account/portfolio/p"]'), 'project picker')
   check($('a[href="#account/portfolio/q"]') && !reads.length && !$('[name=username]'), 'project first')
   check(prompts === 1, 'profile changes discarded silently')
+  check($('.profile-portfolio h2')?.textContent === '포트폴리오 만들기', 'portfolio builder title')
+  check($('a[href="#account/portfolio/p"]').innerText.includes('2026.03.02 – 2026.05.31'), 'project dates missing')
+  check(!/undefined|Invalid|2026/.test($('a[href="#account/portfolio/q"]').innerText), 'unknown dates invented')
+  check(document.documentElement.scrollWidth <= document.documentElement.clientWidth, 'project picker overflow')
   $('a[href="#account"]').click()
   await until(() => $('[name=username]')?.value === '민지' && button('저장').disabled, 'discarded settings still dirty')
   location.hash = '#account/portfolio/missing'
   await until(() => $('[role=alert]'), 'missing project')
   check(!reads.length, 'unknown project requested')
+  location.hash = '#account/portfolio'
+  await until(() => !$('[role=alert]') && $('a[href="#account/portfolio/p"]'), 'return to picker')
   $('a[href="#account/portfolio/p"]').click()
   const retry = await until(() => button('다시 불러오기'), 'retry')
   failRead = false
@@ -185,15 +218,88 @@ async function verify() {
   style.textContent = printCSS
   document.head.append(style)
   check(!$('#root').getClientRects().length && $('.tp-coord-print').getClientRects().length, 'browser print exposes account')
+  const paper = $('.tp-coord-print')
+  check([...style.sheet.cssRules].some(rule => rule instanceof CSSPageRule && rule.selectorText === getComputedStyle(paper).page &&
+    rule.style.getPropertyValue('size').toLowerCase().includes('a4')), 'portfolio must use a scoped A4 page')
+  check(getComputedStyle($('li', paper)).breakInside === 'avoid', 'evidence row split across pages')
   style.remove()
+  check($('.portfolio-period input').offsetWidth < 32 && $('.portfolio-period').offsetHeight >= 44, 'period control not touch-friendly')
+  check(![...preview.querySelectorAll('button')].some(item => item.offsetHeight < 44), 'small preview touch targets')
   button('선택 해제').click()
   await until(() => !preview.querySelector('li') && !picks()[0].checked, 'clear selection')
   picks()[0].click()
   await until(() => preview.querySelector('li'), 'restore selection')
-  if (location.search.includes('capture')) { window.scrollTo(0, 0); return }
+  check(preview.innerText.includes('「표지」 작업에 결과물을 등록했습니다.'), 'no grounded contribution draft')
+  check(!/민지|골목|2026|팀원|결과와 변화/.test(preview.innerText), 'unrequested project fields or outcome')
+  check($('[name=portfolioAction]').value.includes('표지'), 'draft not editable')
+  check(button('팀원으로 입력'), 'missing optional project role')
+  button('팀원으로 입력').click()
+  await until(() => preview.innerText.includes('팀원'), 'actual project role not included')
+  fill('portfolioAuthor', '편집자 me@example.test')
+  await until(() => paper.textContent.includes('편집자') && !paper.textContent.includes('example'), 'author opt-in or masking')
+  fill('portfolioAuthor', '')
+  button('프로젝트 소개 불러오기').click()
+  $('[name=portfolioPeriod]').click()
+  await until(() => preview.innerText.includes('골목') && preview.innerText.includes('2026.03.02 – 2026.05.31'), 'opt-in project fields')
+  check(!preview.innerText.includes('internal'), 'project brief URL leaked')
+  fill('portfolioContext', '동네의 변화를 기록한 사진과 인터뷰를 한 권의 전시 도록으로 엮는 프로젝트입니다. https://private.test')
+  fill('portfolioRole', '도록 편집과 표지 디자인')
+  fill('portfolioAction', '사진의 촬영 시점을 기준으로 표지 시안을 나누고, 전시 주제가 드러나는 컷을 골라 제목과 배치했습니다. me@example.test')
+  const technology = 'Node.js와 Next.js를 사용해 웹을 개발했습니다.'
+  const relative = '[자료 [문서 `]`](docs(v2)?token=PRIVATE)](draft?key=PRIVATE)'
+  fill('portfolioResult', `선정한 사진에 전시 제목과 기간을 넣은 표지 시안을 도록 편집용으로 전달했습니다. [문서](https://team.test/design(v2)?token=PRIVATE) ${relative} ${technology} 010-1234-5678`)
+  await until(() => preview.innerText.includes('전달했습니다.'), 'edited narrative preview')
+  button('선택한 1개 인쇄 / PDF 저장').click()
+  check(/동네의 변화를[\s\S]*도록 편집과 표지 디자인[\s\S]*촬영 시점[\s\S]*전달했습니다\.[\s\S]*결과물 등록/.test(printed.textContent), 'printed story order')
+  check(!/private|internal|010|example|지우|민지|목차|면담|할 일 작성만|골목/.test(printed.textContent + preview.textContent), 'private story data leaked')
+  for (const sheet of [printed, preview]) {
+    check(!/token|PRIVATE|team\.test|docs\(v2\)|draft\?/.test(sheet.textContent), 'private link tail leaked')
+    check(sheet.textContent.includes('전달했습니다. 문서 자료 문서 `]`'), 'link labels lost')
+    check(sheet.textContent.includes(technology), 'technology names removed from story')
+  }
+  check(!writes.length && document.documentElement.scrollWidth <= document.documentElement.clientWidth, 'editor writes or overflow')
+  if (width < 500) {
+    const jump = button('PDF 미리보기로 이동')
+    check(jump?.offsetHeight >= 44, 'no mobile jump to preview')
+    jump.click()
+    check(document.activeElement === preview && preview.getBoundingClientRect().top < innerHeight, 'preview not in focus')
+  } else {
+    check(button('선택한 1개 인쇄 / PDF 저장').getBoundingClientRect().bottom <= preview.getBoundingClientRect().bottom,
+      'PDF save hidden below internal scroll')
+  }
+  if (location.search.includes('capture')) { if (width >= 500) window.scrollTo(0, 0); return }
+  const unload = new Event('beforeunload', { cancelable: true })
+  check(!window.dispatchEvent(unload), 'unsaved story not protected on reload')
+  const previousConfirm = window.confirm
+  await verifyDraftGuard()
+  window.confirm = () => { prompts++; return false }
+  $('.profile-portfolio a[href="#account/portfolio"]').click()
+  await until(() => prompts === 2 && location.hash === '#account/portfolio/p/check', 'unsaved portfolio silently discarded')
+  check($('[name=portfolioAction]').value.includes('촬영 시점'), 'cancelled exit lost edits')
+  window.confirm = previousConfirm
+  picks()[1].click()
+  await until(() => preview.innerText.includes('목차'), 'added second record after editing')
+  picks()[0].click()
+  await until(() => !picks()[0].checked, 'removed first record after editing')
+  check(!/표지 시안|촬영 시점|전달했습니다/.test(preview.textContent + paper.textContent), 'removed evidence in edited narrative')
+  check($('[name=portfolioAction]').value.includes('촬영 시점') && button('수정한 글 반영'), 'draft lost after selection change')
+  picks()[0].click()
+  picks()[1].click()
+  await until(() => paper.textContent.includes('촬영 시점') && !paper.textContent.includes('목차'), 'restore edits for original evidence')
+  picks()[1].click()
+  await until(() => !!button('수정한 글 반영'), 'selection mismatch prompt')
+  fill('portfolioAction', '목차 초안 검토')
+  picks()[1].click()
+  await until(() => !picks()[1].checked, 'remove review')
+  check(!paper.textContent.includes('목차'), 'editing a held draft silently reattached it to its previous evidence')
+  fill('portfolioAction', '표지 사진 편집')
+  button('수정한 글 반영').click()
+  await until(() => paper.textContent.includes('표지 사진 편집'), 'explicit re-approval')
   await verifyRecords(preview, picks)
+  window.confirm = previousConfirm
   location.hash = '#account/portfolio/q'
   await until(() => $('.tp-coord-picks')?.innerText.includes('독서 기록'), 'project change')
+  check(prompts === 3, 'accepted project change did not prompt exactly once')
   check(!picks()[0].checked && !document.body.textContent.includes('표지'), 'cross-project leak')
   picks()[0].click()
   await until(() => $('.tp-coord-print')?.textContent.includes('독서 기록'), 'second project print selection')
