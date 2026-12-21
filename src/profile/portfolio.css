@@ -285,6 +285,38 @@
 }
 .portfolio-preview .pf-remove:hover { color: var(--brick); background: var(--brick-tint); border-color: #F1D6C3; }
 
+/* Inline editing on the screen preview — click any headline or block to fix it in place. */
+.portfolio-preview .pf-inline-hint { display: block; font-size: .82rem; line-height: 1.5; color: var(--muted); }
+.portfolio-preview .pf-editable,
+.portfolio-preview .pf-editable-block {
+  cursor: text; border-radius: .3em; box-shadow: inset 0 0 0 1px transparent;
+  transition: box-shadow .12s, background-color .12s; outline: none;
+}
+.portfolio-preview .pf-editable:hover,
+.portfolio-preview .pf-editable-block:hover { box-shadow: inset 0 0 0 1px #F1D6C3; background-color: #FFF7F1; }
+.portfolio-preview .pf-editable:focus-visible,
+.portfolio-preview .pf-editable-block:focus-visible { box-shadow: inset 0 0 0 2px #C2410C; }
+.portfolio-preview .pf-editing,
+.portfolio-preview .pf-editing-block {
+  border-radius: .3em; box-shadow: inset 0 0 0 1px #C2410C; background-color: #FFF7F1;
+}
+.portfolio-preview .pf-editing:is(h1, h3) { padding: .06em .2em; }
+.portfolio-preview .pf-editing-block { padding: .25em; }
+.portfolio-preview .portfolio-sheet .pf-inline-input,
+.portfolio-preview .portfolio-sheet textarea.pf-inline-input,
+.portfolio-preview .portfolio-sheet input.pf-inline-input {
+  display: block; width: 100%; min-width: 0; min-height: 1.9em; margin: 0; padding: .12em .3em;
+  font: inherit; letter-spacing: inherit; color: inherit; line-height: inherit; text-align: inherit; word-break: inherit;
+  background: #fff; border: 1px solid #C2410C; border-radius: .25em; resize: vertical; box-sizing: border-box;
+  field-sizing: content;
+}
+.portfolio-preview .portfolio-sheet h1 .pf-inline-input { font-family: var(--pf-serif); font-weight: 700; }
+.portfolio-preview .portfolio-sheet .pf-cs-card :is(.pf-editable-block, .pf-editing-block) .pf-inline-input { font-size: .75em; line-height: 1.65; }
+.portfolio-preview .portfolio-sheet .pf-cs-card p .pf-inline-input { font-size: 1em; }
+.portfolio-preview .portfolio-sheet .pf-ps p .pf-inline-input { font-size: 1em; line-height: 1.55; }
+.portfolio-preview .portfolio-sheet .pf-c-head h3 .pf-inline-input { font-size: 1em; }
+.portfolio-preview .portfolio-sheet .pf-inline-input:focus { outline: 2px solid #F1D6C3; outline-offset: 1px; }
+
 /* Responsive preview: stack dense columns before they get too narrow. */
 @media (max-width: 44rem) {
   .portfolio-sheet .pf-topline { flex-wrap: wrap; row-gap: .2em; }
@@ -321,7 +353,9 @@
     background: #FAF7F2 !important; print-color-adjust: exact; -webkit-print-color-adjust: exact; overflow: visible;
   }
   .tp-coord-print .pf-page + .pf-page { break-before: page; page-break-before: always; }
-  .tp-coord-print .pf-remove { display: none !important; }
+  .tp-coord-print .pf-remove,
+  .tp-coord-print :is(.pf-editable, .pf-editable-block, .pf-editing, .pf-editing-block, .pf-inline-input, .pf-inline-hint) { display: none !important; }
+  .portfolio-preview :is(.pf-inline-hint, .pf-editing, .pf-editing-block, .pf-inline-input) { display: none !important; }
   .tp-coord-print :is(.pf-card, .pf-contrib, .pf-contrib-item, .pf-cs-card, .pf-metric, .pf-off-card, .pf-deliv, .pf-verified, li, tr) { break-inside: avoid; }
   .tp-coord-print :is(.pf-topline, .pf-hero, .pf-sec-head, .pf-p-intro, .pf-p3-intro, .pf-block-title, .pf-c-head, .pf-c-meta, .pf-footer) { break-after: avoid; }
 }

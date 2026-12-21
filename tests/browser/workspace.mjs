@@ -49,7 +49,7 @@ try {
   const results = await Promise.all(widths.map(async width => {
     const origin = `http://127.0.0.1:${server.address().port}`
     const { stdout } = await promisify(execFile)(chrome, ['--headless', '--disable-gpu', '--no-first-run',
-      '--disable-background-networking', '--hide-scrollbars', '--dump-dom', '--virtual-time-budget=14000',
+      '--disable-background-networking', '--hide-scrollbars', '--dump-dom', '--virtual-time-budget=20000',
       `--user-data-dir=${join(profiles, String(width))}`, `--window-size=${width},844`, `${origin}/?width=${width}`], { timeout: 38000 })
     assert.match(stdout, /<title>PASS<\/title>/, stdout.match(/<pre id="result">([^<]*)<\/pre>/)?.[1] ?? stdout.slice(-1500))
     return JSON.parse(stdout.match(/<pre id="result">([^<]*)<\/pre>/)[1])

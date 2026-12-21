@@ -94,6 +94,31 @@ function fill(name, value) {
   Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), 'value').set.call(field, value)
   field.dispatchEvent(new Event(field.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }))
 }
+function setFieldValue(field, value) {
+  Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), 'value').set.call(field, value)
+  field.dispatchEvent(new Event('input', { bubbles: true }))
+}
+async function inlineEdit(preview, name, value) {
+  const target = $(`[data-pf-edit="${name}"]`, preview)
+  check(target && !target.querySelector('[data-pf-edit-input]'), `inline edit target ${name}`)
+  target.click()
+  const field = await until(() => $(`[data-pf-edit-input="${name}"]`, preview), `inline editor ${name}`)
+  check(field.matches('input,textarea'), `inline editor field ${name}`)
+  setFieldValue(field, value)
+  await until(() => $(`[data-pf-edit-input="${name}"]`, preview)?.value === value, `inline value ${name}`)
+  field.blur()
+  if ($(`[data-pf-edit-input="${name}"]`, preview)) field.dispatchEvent(new FocusEvent('focusout', { bubbles: true }))
+  await until(() => !$(`[data-pf-edit-input="${name}"]`, preview), `inline edit closed ${name}`)
+}
+function bytesInclude(buffer, text) {
+  const needle = new TextEncoder().encode(text)
+  const hay = new Uint8Array(buffer)
+  outer: for (let i = 0; i <= hay.length - needle.length; i++) {
+    for (let j = 0; j < needle.length; j++) if (hay[i + j] !== needle[j]) continue outer
+    return true
+  }
+  return false
+}
 async function verifyRecords(preview, picks) {
   check(!$('#coordination-hidden') && !document.body.textContent.includes('타인 전용'), 'unrelated offline review visible')
   button('앱 밖에서 한 일 추가').click()
@@ -205,6 +230,7 @@ async function verify() {
   const preview = $('[aria-label="포트폴리오 미리보기"]')
   const picks = () => [...document.querySelectorAll('.tp-coord-picks input')]
   check(preview && button('선택한 0개 인쇄 / PDF 저장')?.disabled, 'empty live preview')
+  check(button('Word(.docx) 다운로드')?.disabled, 'empty Word download disabled')
   check(picks().length === 2 && !preview.querySelector('li'), 'no authorship or review requests in picks')
   picks()[0].click()
   await until(() => preview.innerText.includes('표지'), 'select result')
@@ -329,6 +355,87 @@ async function verify() {
   button('수정한 글 반영').click()
   await until(() => paper.textContent.includes('표지 사진 편집'), 'explicit re-approval')
   await verifyRecords(preview, picks)
+  // ---- Inline editing inside the 3-page Case Study + Word(.docx) download ----
+  const printDoc = () => $('.tp-coord-print')
+  await inlineEdit(preview, 'title', '웹 제목 https://private.test/x')
+  check(preview.innerText.includes('웹 제목') && !preview.textContent.includes('private.test'), 'inline title masked on screen')
+  check(printDoc().textContent.includes('웹 제목') && !printDoc().textContent.includes('private.test'), 'inline title masked in print')
+  await inlineEdit(preview, 'title', '웹에서 고친 전시 제목')
+
+  await inlineEdit(preview, 'background', '웹 문서에서 고친 배경 첫 줄\n둘째 줄 me@example.test https://private.test/brief 010-1234-5678')
+  check(preview.innerText.includes('웹 문서에서 고친 배경 첫 줄') && preview.innerText.includes('둘째 줄'), 'inline background preview')
+  check($('[name=portfolioContext]').value.includes('웹 문서에서 고친 배경 첫 줄') && $('[name=portfolioContext]').value.includes('me@example.test'), 'inline background syncs to form')
+  check(preview.querySelector('.pf-lead')?.innerText.includes('웹 문서에서 고친 배경 첫 줄'), 'inline background updates lead')
+  check(printDoc().textContent.includes('둘째 줄') && !/private\.test|example\.test|010/.test(preview.textContent + printDoc().textContent), 'inline background masked')
+
+  await inlineEdit(preview, 'action', '웹에서 고친 핵심 문제 해결 me@example.test')
+  check(preview.innerText.includes('웹에서 고친 핵심 문제 해결') && printDoc().textContent.includes('웹에서 고친 핵심 문제 해결'), 'inline action preview and print')
+  check($('[name=portfolioAction]').value === '웹에서 고친 핵심 문제 해결 me@example.test', 'inline action syncs to form')
+  check(!/example\.test/.test(preview.textContent + printDoc().textContent), 'inline action masked')
+
+  await inlineEdit(preview, 'result', '첫 번째 성과 https://private.test\n- 두 번째 성과 Node.js와 Next.js')
+  check(preview.innerText.includes('첫 번째 성과') && preview.innerText.includes('두 번째 성과 Node.js와 Next.js'), 'inline result checklist')
+  check(printDoc().textContent.includes('첫 번째 성과') && printDoc().textContent.includes('두 번째 성과 Node.js와 Next.js'), 'inline result in print')
+  check($('[name=portfolioResult]').value === '첫 번째 성과 https://private.test\n- 두 번째 성과 Node.js와 Next.js', 'inline result syncs to form')
+  check(!/private\.test/.test(preview.textContent + printDoc().textContent), 'inline result masked')
+
+  await inlineEdit(preview, 'card-title:result:x', '웹에서 고친 표지 제목 https://private.test')
+  check(preview.innerText.includes('웹에서 고친 표지 제목') && printDoc().textContent.includes('웹에서 고친 표지 제목'), 'inline card title preview and print')
+  check(preview.querySelector('.pf-appr')?.innerText.includes('웹에서 고친 표지 제목') && printDoc().querySelector('.pf-appr')?.innerText.includes('웹에서 고친 표지 제목'), 'inline card title in review table')
+  check(!/private\.test/.test(preview.textContent + printDoc().textContent), 'inline card title masked')
+
+  await inlineEdit(preview, 'card-summary:result:x', '웹에서 고친 기여 요약입니다. me@example.test')
+  check(preview.innerText.includes('웹에서 고친 기여 요약입니다.') && printDoc().textContent.includes('웹에서 고친 기여 요약입니다.'), 'inline card summary preview and print')
+  check(!/example\.test/.test(preview.textContent + printDoc().textContent), 'inline card summary masked')
+
+  check(printDoc().querySelectorAll('input,textarea,button,a,[data-pf-edit],.pf-editable,.pf-editable-block,.pf-editing,.pf-editing-block,.pf-inline-input,.pf-inline-hint').length === 0, 'print copy has no inline editors or hints')
+  let printedAfterEdits
+  window.print = () => { printedAfterEdits = $('body > .tp-coord-print')?.cloneNode(true) }
+  button('선택한 1개 인쇄 / PDF 저장').click()
+  check(printedAfterEdits?.textContent.includes('웹에서 고친 전시 제목') && printedAfterEdits.textContent.includes('웹에서 고친 표지 제목') &&
+    printedAfterEdits.textContent.includes('웹에서 고친 기여 요약입니다.') && !printedAfterEdits.querySelector('input,textarea,button,[data-pf-edit],.pf-editable,.pf-inline-hint'), 'PDF print reflects inline edits cleanly')
+
+  $('[data-pf-edit="title"]', preview).click()
+  const inlineDuringPrint = await until(() => $('[data-pf-edit-input="title"]', preview), 'inline editor before print CSS check')
+  const style2 = document.createElement('style')
+  style2.textContent = printCSS
+  document.head.append(style2)
+  check(getComputedStyle(inlineDuringPrint).display === 'none', 'print CSS hides inline editor')
+  check(getComputedStyle($('.pf-inline-hint')).display === 'none', 'print CSS hides inline hint')
+  style2.remove()
+  inlineDuringPrint.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  await until(() => !$('[data-pf-edit-input="title"]', preview), 'Escape closes inline editor')
+  overflow()
+
+  let capturedBlob = null, capturedName = '', capturedHref = ''
+  const originalCreate = URL.createObjectURL
+  const originalRevoke = URL.revokeObjectURL
+  const originalAnchorClick = HTMLAnchorElement.prototype.click
+  URL.createObjectURL = blob => { capturedBlob = blob; return 'blob:portfolio-docx-test' }
+  URL.revokeObjectURL = () => {}
+  HTMLAnchorElement.prototype.click = function () { if (this.download) { capturedName = this.download; capturedHref = this.href } else originalAnchorClick.call(this) }
+  try {
+    const word = button('Word(.docx) 다운로드')
+    check(word && !word.disabled, 'Word download button enabled')
+    word.click()
+    const blob = await until(() => capturedBlob, 'Word download blob')
+    check(capturedName === '웹에서 고친 전시 제목_Teampling_포트폴리오.docx', `Word download name: ${capturedName}`)
+    check(capturedHref === 'blob:portfolio-docx-test', 'Word download link href')
+    check(blob.type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'Word download mime')
+    const buffer = await blob.arrayBuffer()
+    const bytes = new Uint8Array(buffer)
+    check(bytes[0] === 0x50 && bytes[1] === 0x4b && bytes.length > 4000, `Word download zip ${bytes.length} bytes`)
+    // The ZIP package carries the standard WordprocessingML parts. The Node unit test unzips the
+    // same builder and checks every edited paragraph/table inside word/document.xml.
+    for (const entry of ['[Content_Types].xml', 'word/document.xml', 'word/styles.xml', '_rels/.rels', 'docProps/core.xml']) {
+      check(bytesInclude(buffer, entry), `Word zip entry missing: ${entry}`)
+    }
+  } finally {
+    URL.createObjectURL = originalCreate
+    URL.revokeObjectURL = originalRevoke
+    HTMLAnchorElement.prototype.click = originalAnchorClick
+  }
+  await until(() => !button('Word(.docx) 다운로드')?.disabled, 'Word download button ready again')
   window.confirm = previousConfirm
   location.hash = '#account/portfolio/q'
   await until(() => $('.tp-coord-picks')?.innerText.includes('독서 기록'), 'project change')
