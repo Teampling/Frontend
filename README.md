@@ -21,6 +21,8 @@ npm run build   # 타입 검사(tsc --noEmit) 후 프로덕션 빌드
 npm run preview # 빌드 결과 미리보기
 ```
 
+운영 서버 반영은 `Teampling/Deploy`의 중앙 CD가 main 푸시 뒤의 CI 성공을 확인해 처리합니다.
+
 ## 구조
 
 - `src/app` — 앱 셸, 인증, 홈 대시보드, 라우팅
