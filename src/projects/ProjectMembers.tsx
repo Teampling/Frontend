@@ -12,7 +12,7 @@ import { Icon } from '../shared/ui/Icon'
 import { TeamInvites } from './TeamInvites'
 
 export function ProjectMembers({ project, photo, refreshAfterMemberRemoval, removeProjectFromList }: {
-  project: Project; photo: string; refreshAfterMemberRemoval: (projectId: string, memberId: string) => Promise<void>
+  project: Project; photo: string; refreshAfterMemberRemoval: (projectId: string, memberId: string, remove: () => Promise<unknown>) => Promise<void>
   removeProjectFromList: (projectId: string) => Promise<void>
 }) {
   const { member } = useAuth()
@@ -56,10 +56,7 @@ export function ProjectMembers({ project, photo, refreshAfterMemberRemoval, remo
           <summary aria-label={item.username + '님 더보기'}><Icon name="more" /></summary>
           <button type="button" disabled={action.pending} onClick={() => {
             if (!window.confirm(item.username + '님을 프로젝트에서 제외할까요? 다시 참여하려면 새 초대가 필요해요.')) return
-            void action.run(async () => {
-              await removeMember(project.id, item.id)
-              await refreshAfterMemberRemoval(project.id, item.id)
-            })
+            void action.run(() => refreshAfterMemberRemoval(project.id, item.id, () => removeMember(project.id, item.id)))
           }}>팀원 제외</button>
         </details>}
       </div>

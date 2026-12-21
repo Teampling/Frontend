@@ -140,6 +140,33 @@ test('removal evicts a cached card during refetch and ignores an older response'
   assert.deepEqual(render().data, [other])
 })
 
+test('evict hides a removed item before the server answers and drops a stale in-flight list', async () => {
+  slots.length = 0
+  const requests = []
+  const load = (publish, signal) => new Promise((resolve, reject) => requests.push({ publish, signal, resolve, reject }))
+  function render() {
+    cursor = 0
+    return useResource('team', load)
+  }
+  const initial = render().refresh()
+  requests[0].resolve([me, otherMember])
+  await initial
+
+  const stale = render().refresh()
+  render().evict('team', items => items.filter(item => item.id !== otherMember.id))
+  assert.deepEqual(render().data, [me])
+  assert.equal(requests[1].signal.aborted, true)
+  requests[1].publish([me, otherMember])
+  requests[1].resolve([me, otherMember])
+  await stale
+  assert.deepEqual(render().data, [me])
+
+  const afterRemoval = render().refresh(items => items.filter(item => item.id !== otherMember.id), 'team')
+  requests[2].resolve([me])
+  await afterRemoval
+  assert.deepEqual(render().data, [me])
+})
+
 test('member removal updates the originating project after navigation and survives a failed refresh', async () => {
   slots.length = 0
   const requests = []

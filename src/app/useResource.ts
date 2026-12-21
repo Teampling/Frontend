@@ -58,6 +58,20 @@ export function useResource<T>(scope: string | null, load: (publish: (data: T) =
     if (scope !== null) void refresh().catch(() => {})
   }, [scope, load, refresh])
 
+  // 서버 응답을 기다리지 않고 캐시를 먼저 바꿔 화면에 바로 반영해요.
+  // 진행 중이던 요청은 버려서, 바뀌기 전 목록이 늦게 덮어쓰지 못하게 해요.
+  const evict = useCallback((key: string | null, updateCached: (data: T) => T): void => {
+    if (key === null) return
+    const cached = cache.current.get(key)
+    if (cached === undefined) return
+    version.current++
+    pending.current?.abort()
+    pending.current = null
+    reconcileQueued.current = false
+    cache.current.set(key, updateCached(cached))
+    if (key === active.current.scope) setStatus({ scope: key, loading: false, error: '' })
+  }, [])
+
   const reconcile = useCallback(() => {
     // A response already in flight may predate the reconnect or resume.
     if (pending.current) reconcileQueued.current = true
@@ -66,5 +80,5 @@ export function useResource<T>(scope: string | null, load: (publish: (data: T) =
 
   const data = scope === null ? undefined : cache.current.get(scope)
   const current = status?.scope === scope ? status : undefined
-  return { data, loading: scope !== null && (current?.loading ?? data === undefined), error: current?.error ?? '', refresh, reconcile }
+  return { data, loading: scope !== null && (current?.loading ?? data === undefined), error: current?.error ?? '', refresh, reconcile, evict }
 }

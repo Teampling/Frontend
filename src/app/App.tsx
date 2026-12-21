@@ -76,10 +76,19 @@ function Workspace({ member, onWithdrawn }: { member: Account; onWithdrawn: () =
   const needsTasks = ['overview', 'work', 'resources', 'rooms', 'submission'].includes(tab)
   const tasks = useResource(needsTasks ? selectedId ?? null : null, loadTasks)
   const members = useResource(selectedId ?? null, loadMembers)
-  const { refresh: refreshMembers } = members
-  const refreshAfterMemberRemoval = useCallback(async (projectId: string, memberId: string) => {
+  const { refresh: refreshMembers, evict: evictMembers } = members
+  const refreshAfterMemberRemoval = useCallback(async (projectId: string, memberId: string, remove: () => Promise<unknown>) => {
+    // 목록에서 먼저 빼서 제외 버튼을 누르자마자 사라지게 해요.
+    evictMembers(projectId, items => items.filter(item => item.id !== memberId))
+    try {
+      await remove()
+    } catch (error) {
+      // 서버에서 제외되지 않았으면 실제 목록을 다시 불러와 되돌려요.
+      await refreshMembers(undefined, projectId).catch(() => {})
+      throw error
+    }
     await Promise.all([refreshProjects(), refreshMembers(items => items.filter(item => item.id !== memberId), projectId)])
-  }, [refreshProjects, refreshMembers])
+  }, [refreshProjects, refreshMembers, evictMembers])
   const notices = useResource(['overview', 'notices'].includes(tab) ? selectedId ?? null : null, loadNotices)
   const project = selected && { ...selected, member_records: members.data, members: members.data?.map(m => m.username) ?? [],
     tasks: tasks.data ?? [], notices: notices.data ?? [] }

@@ -31,6 +31,7 @@
   padding: .8rem; border: 1px solid var(--coord-line); align-items: end;
 }
 .tp-coord-form label { display: grid; gap: .35rem; min-width: 0; font-weight: 600; }
+.tp-coord-required { color: var(--coord-accent); font-weight: 700; }
 .tp-coord-form :is(select, input, textarea) { width: 100%; box-sizing: border-box; min-width: 0; font-weight: 400; }
 .tp-coord-form textarea { resize: vertical; }
 .tp-coord-wide { grid-column: 1 / -1; }

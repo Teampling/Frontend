@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import test from 'node:test'
 import { build } from 'esbuild'
@@ -67,6 +68,18 @@ test('new project opens the named form and six accessible artwork options; list 
   assert.match(list, /팀장/)
   assert.match(list, /할 일 마감 12월 16일 \(수\)/)
   assert.match(list, /aria-pressed="true"/)
+})
+
+test('member removal evicts the row immediately and request fields show their required mark', () => {
+  const members = readFileSync(new URL('../src/projects/ProjectMembers.tsx', import.meta.url), 'utf8')
+  const app = readFileSync(new URL('../src/app/App.tsx', import.meta.url), 'utf8')
+  const composer = readFileSync(new URL('../src/coordination/WorkCoordination.tsx', import.meta.url), 'utf8')
+  assert.match(members, /refreshAfterMemberRemoval\(project\.id, item\.id, \(\) => removeMember\(project\.id, item\.id\)\)/)
+  assert.ok(app.indexOf('evictMembers(projectId') !== -1 && app.indexOf('evictMembers(projectId') < app.indexOf('await remove()'))
+  assert.match(composer, /<span>\{label\} <span className="tp-coord-required" aria-hidden="true">\*<\/span><\/span>/)
+  for (const label of ['progress', 'working_material', 'next_availability', 'remaining']) {
+    assert.match(composer, new RegExp(`field\\('${label}'`))
+  }
 })
 
 test('deletion requires review, is unavailable with another team member, and does not promise recovery', async () => {

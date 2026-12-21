@@ -103,7 +103,7 @@ function Issue({ source, label }: { source: Resource; label: string }) {
 export function ProjectPage({ project, tab, detail, subdetail, photo, onOpen, returnTo, reload, tasks, members, notices, refreshProjects, removeProjectFromList, refreshAfterMemberRemoval }: {
   project: Project; tab: string; detail?: string; subdetail?: string; returnTo?: string; photo: string; reload: () => Promise<void>; onOpen: RouteLinkClick
   tasks: Resource; members: Resource; notices: Resource; refreshProjects: () => Promise<void>; removeProjectFromList: (projectId: string) => Promise<void>
-  refreshAfterMemberRemoval: (projectId: string, memberId: string) => Promise<void>
+  refreshAfterMemberRemoval: (projectId: string, memberId: string, remove: () => Promise<unknown>) => Promise<void>
 }) {
   const { member } = useAuth()
   const isLeader = Boolean(member && project.leader_id === member.id)

@@ -28,7 +28,7 @@ export function RequestComposer({ data, memberId, workId, save, saving, formId =
     : !peers.length ? '요청을 받을 다른 팀원이 없어요.'
       : !works.length ? kind === 'transfer' ? '담당 변경을 받아 줄 팀원이 있는 할 일이 없어요.' : '도움을 요청할 미완료 할 일이 없어요.' : ''
   const field = (name: keyof typeof fields, label: string, maxLength: number, rows?: number) =>
-    <label>{label}{rows
+    <label><span>{label} <span className="tp-coord-required" aria-hidden="true">*</span></span>{rows
       ? <textarea disabled={saving} name={name} rows={rows} required maxLength={maxLength} value={fields[name]}
           onChange={event => setFields({ ...fields, [name]: event.target.value })} />
       : <input disabled={saving} name={name} required maxLength={maxLength} value={fields[name]}
