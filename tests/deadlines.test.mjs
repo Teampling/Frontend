@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { deadlineInfo, previewAttention, prioritizeDeadlines } from '../src/shared/deadlines.ts'
+import { deadlineInfo, previewAttention, prioritizeDeadlines, formatDayLabel as deadlineDay, formatDateTimeLabel as deadlineTime } from '../src/shared/deadlines.ts'
 import { formatDateTimeLabel, formatDayLabel } from '../src/shared/dates.ts'
 
 const now = new Date(2026, 11, 10, 23, 59)
@@ -51,4 +51,11 @@ test('formats calendar dates and Seoul timestamps with a weekday', () => {
   assert.equal(formatDayLabel('2026-12-25', true), '2026년 12월 25일 (금)')
   assert.equal(formatDayLabel('2026-02-29'), '2026-02-29')
   assert.equal(formatDateTimeLabel('2026-12-25T06:00:00Z'), '12월 25일 (금) 오후 3:00')
+})
+
+test('deadline and calendar entry points share the same formatters', () => {
+  assert.equal(deadlineDay, formatDayLabel)
+  assert.equal(deadlineTime, formatDateTimeLabel)
+  assert.equal(deadlineInfo('2024-02-29', now).dateLabel, '2월 29일 (목)')
+  assert.equal(deadlineTime('not-a-date'), 'not-a-date')
 })

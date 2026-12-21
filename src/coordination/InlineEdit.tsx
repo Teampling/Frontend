@@ -49,9 +49,30 @@ function Editor({ name, label, raw, onChange, multiline, editPlaceholder, maxLen
   return <input {...shared} type="text" />
 }
 
+function useInlineEdit(props: EditingProps) {
+  const [editing, setEditing] = useState(false)
+  function start() { setEditing(true) }
+  function keyDown(event: KeyboardEvent<HTMLElement>) {
+    if (event.key === 'Enter' || event.key === 'F2' || event.key === ' ') {
+      event.preventDefault()
+      start()
+    }
+  }
+  return {
+    editor: editing && <Editor {...props} finish={() => setEditing(false)} />,
+    trigger: {
+      'data-pf-edit': props.name,
+      tabIndex: 0,
+      title: '눌러서 수정',
+      'aria-label': `${props.label} — 눌러서 수정`,
+      onClick: start,
+      onKeyDown: keyDown,
+    },
+  }
+}
+
 export function InlineText({
-  editable, name, label, value, raw, onChange, multiline, as = 'p', className, emptyClassName,
-  placeholder, editPlaceholder, maxLength, children,
+  editable, value, as: Tag = 'p', className, emptyClassName, placeholder, children, ...props
 }: EditingProps & {
   editable: boolean
   value: string
@@ -61,59 +82,37 @@ export function InlineText({
   placeholder?: string
   children?: ReactNode
 }) {
-  const [editing, setEditing] = useState(false)
-  const Tag = as
+  const { editor, trigger } = useInlineEdit(props)
+  const content = value ? (children ?? value) : placeholder
+  const emptyClass = value ? '' : (emptyClassName ?? 'pf-empty')
   if (!editable) {
-    const classes = [className, value ? '' : (emptyClassName ?? 'pf-empty')].filter(Boolean).join(' ')
-    return <Tag className={classes || undefined}>{value ? (children ?? value) : placeholder}</Tag>
+    const classes = [className, emptyClass].filter(Boolean).join(' ')
+    return <Tag className={classes || undefined}>{content}</Tag>
   }
-  if (editing) {
+  if (editor) {
     const classes = [className, 'pf-editing'].filter(Boolean).join(' ')
-    return <Tag className={classes} data-pf-edit={name} data-pf-editing="true">
-      <Editor name={name} label={label} raw={raw} onChange={onChange} multiline={multiline}
-        editPlaceholder={editPlaceholder} maxLength={maxLength} finish={() => setEditing(false)} />
-    </Tag>
+    return <Tag className={classes} data-pf-edit={props.name} data-pf-editing="true">{editor}</Tag>
   }
-  const classes = [className, value ? '' : (emptyClassName ?? 'pf-empty'), 'pf-editable'].filter(Boolean).join(' ')
-  function start() { setEditing(true) }
-  function keyDown(event: KeyboardEvent<HTMLElement>) {
-    if (event.key === 'Enter' || event.key === 'F2' || event.key === ' ') {
-      event.preventDefault()
-      start()
-    }
-  }
-  return <Tag className={classes} data-pf-edit={name} tabIndex={0} title="눌러서 수정"
-    aria-label={`${label} — 눌러서 수정`} onClick={start} onKeyDown={keyDown}>
-    {value ? (children ?? value) : placeholder}
-  </Tag>
+  const classes = [className, emptyClass, 'pf-editable'].filter(Boolean).join(' ')
+  return <Tag className={classes} {...trigger}>{content}</Tag>
 }
 
 export function InlineBlock({
-  editable, name, label, raw, onChange, multiline = true, editPlaceholder, maxLength,
-  className, editClassName, children,
+  editable, multiline = true, className, editClassName, children, ...props
 }: EditingProps & {
   editable: boolean
   className?: string
   editClassName?: string
   children: ReactNode
 }) {
-  const [editing, setEditing] = useState(false)
+  const { editor, trigger } = useInlineEdit({ ...props, multiline })
   if (!editable) return <>{children}</>
-  if (editing) {
-    return <div className={['pf-editing-block', editClassName].filter(Boolean).join(' ')} data-pf-edit={name} data-pf-editing="true">
-      <Editor name={name} label={label} raw={raw} onChange={onChange} multiline={multiline}
-        editPlaceholder={editPlaceholder} maxLength={maxLength} finish={() => setEditing(false)} />
+  if (editor) {
+    return <div className={['pf-editing-block', editClassName].filter(Boolean).join(' ')} data-pf-edit={props.name} data-pf-editing="true">
+      {editor}
     </div>
   }
-  function start() { setEditing(true) }
-  function keyDown(event: KeyboardEvent<HTMLDivElement>) {
-    if (event.key === 'Enter' || event.key === 'F2' || event.key === ' ') {
-      event.preventDefault()
-      start()
-    }
-  }
-  return <div className={['pf-editable-block', className].filter(Boolean).join(' ')} data-pf-edit={name}
-    tabIndex={0} title="눌러서 수정" aria-label={`${label} — 눌러서 수정`} onClick={start} onKeyDown={keyDown}>
+  return <div className={['pf-editable-block', className].filter(Boolean).join(' ')} {...trigger}>
     {children}
   </div>
 }
