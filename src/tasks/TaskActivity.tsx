@@ -1,6 +1,6 @@
-import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type KeyboardEvent } from 'react'
+import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { apiErrorMessage, apiRequest, isAccessFailure, sessionTokens, subscribeSession } from '../api/client'
-import { getActivity, postActivity, uploadAttachment, type Activity, type ActivityInput, type WorkEvent } from '../api/work'
+import { getActivity, postActivity, uploadAttachment, type Activity, type ActivityInput } from '../api/work'
 import type { Project, Task } from '../data'
 import { revisionApi, type Issue, type IssueUpdate, type NewIssue } from '../revisions/api'
 import type { ChangeDraft } from '../revisions/RevisionForms'
@@ -10,13 +10,18 @@ import { projectMembers } from '../shared/project'
 import { observeVisibleRefresh } from '../submission/freshness'
 import { ActivityFeed, ChangeHistory, Checklist } from './ActivityFeed'
 import { contributor, memberLabel } from './model'
-import { attachmentAccept, attachmentHelp, publishAttachmentDraft, stageAttachment } from './taskAttachments'
-import { createActivityDraftStore, currentChange, expectedMaterial, orderedActivity, reviewSnapshot, reviewUrl, waitingForActiveReviewer, type ComposeKind, type ReviewTarget } from './taskReview'
-import { ReviewFile, TaskReviewPanel } from './TaskReviewPanel'
+import { publishAttachmentDraft, stageAttachment } from './taskAttachments'
+import { createActivityDraftStore, currentChange, expectedMaterial, reviewSnapshot, reviewUrl, waitingForActiveReviewer, type ComposeKind, type ReviewTarget } from './taskReview'
+import { TaskReviewPanel } from './TaskReviewPanel'
 import { SmartText } from '../shared/ui/SmartText'
 import { teamDay } from './taskDates'
-import { actionCopy, detailCounts, detailTabs, nextTaskAction, type DetailTab } from './taskDetailFlow'
+import { detailCounts, nextTaskAction, type DetailTab } from './taskDetailFlow'
+import { NextTaskAction, TaskActivityTabs } from './TaskActivityTabs'
+import { CommentComposer, RequestFields, RequestTarget, ResultComposer } from './TaskComposers'
+import { TaskMaterial, TaskUpload, describeMaterial } from './TaskMaterial'
 import { TaskSubmissionSummary } from './TaskSubmissionSummary'
+
+export { currentResult } from './TaskMaterial'
 
 type DetailTask = Task & { start_at?: string }
 type Props = {
@@ -39,18 +44,6 @@ subscribeSession(() => { if (!sessionTokens()) draftStore.clear() })
 function sameTarget(a: ReviewTarget | undefined, b: ReviewTarget | undefined) {
   return Boolean(a && b && a.headId === b.headId && a.material.result_event_id === b.material.result_event_id &&
     a.material.attachment_event_id === b.material.attachment_event_id)
-}
-
-export function currentResult(events: readonly WorkEvent[]) {
-  const newest = orderedActivity(events).reverse()
-  // Decisions and comments don't replace the request's material. A new result or upload does.
-  const head = newest.find(event => ['attachment', 'result', 'request'].includes(event.kind))
-  if (head?.kind === 'request') {
-    const result = head.version == null ? undefined : newest.find(event => event.kind === 'result' && event.version === head.version)
-    return { file: head.attachment_id ? head : undefined, result, version: head.version, link: reviewUrl(head.url ?? result?.url) }
-  }
-  const result = newest.find(event => event.kind === 'result')
-  return { file: newest.find(event => event.kind === 'attachment'), result, version: result?.version, link: reviewUrl(result?.url) }
 }
 
 export function TaskActivity({ project, task, memberId, pending, update, header, children, overview, stage, complete, coordination }: Props) {
@@ -362,13 +355,8 @@ export function TaskActivity({ project, task, memberId, pending, update, header,
   }
 
   const request = snapshot?.request
-  const activity = data ? orderedActivity(data.events) : []
-  const files = activity.filter(event => event.kind === 'attachment')
-  const uploads = [...new Set(files.map(event => event.attachment_id))]
-  const latestUpload = files.at(-1)
-  const { file, result, version, link: resultLink } = currentResult(data?.events ?? [])
-  const currentAttachment = waiting ? request?.attachment_id : file?.attachment_id
-  const number = currentAttachment ? uploads.indexOf(currentAttachment) + 1 : undefined
+  const material = describeMaterial(data?.events, waiting, request)
+  const { activity, latestUpload, currentAttachment, fileNumber, file, result, link: resultLink } = material
   const owners = (work.assignee_ids ?? []).filter(id => projectMembers(project).some(person => person.id === id))
     .map(id => ({ id, label: memberLabel(project, id) }))
   const counts = data ? detailCounts(activity, issues ?? []) : {
@@ -408,20 +396,8 @@ export function TaskActivity({ project, task, memberId, pending, update, header,
       }
     }
   }
-  function selectTab(event: KeyboardEvent<HTMLButtonElement>, index: number) {
-    const next = event.key === 'Home' ? 0 : event.key === 'End' ? detailTabs.length - 1
-      : event.key === 'ArrowLeft' ? (index + detailTabs.length - 1) % detailTabs.length
-        : event.key === 'ArrowRight' ? (index + 1) % detailTabs.length : -1
-    if (next === -1) return
-    event.preventDefault()
-    const key = detailTabs[next].key
-    setTab(key)
-    document.getElementById(id('tab-' + key))?.focus()
-  }
   const alert = (surface: Surface) => writeErrors[surface] && <p role="alert">{writeErrors[surface]}</p>
   const guidedUpload = tab === 'review' && flow?.status === 'open'
-  const selectedUpload = files.find(event => event.id === selectedTarget?.material.attachment_event_id)
-  const selectedResult = activity.find(event => event.id === selectedTarget?.material.result_event_id)
   function useLatestTarget() {
     if (!newestTarget || blocked) return
     setRequestTarget(newestTarget)
@@ -432,78 +408,43 @@ export function TaskActivity({ project, task, memberId, pending, update, header,
   function editComposer(kind: 'request' | 'result', fields: { url?: string; body?: string; reviewer?: string }) {
     draftStore.edit(draftKey, kind, kind === 'request' ? { ...fields, target: selectedTarget } : fields)
   }
-  const composer = (kind: 'request' | 'result') => mode === kind && <form id={id(kind + '-form')} tabIndex={-1}
-    className="st-compose tp-result-compose" onSubmit={e => { e.preventDefault(); void send(kind) }}>
-    {kind === 'request' && <>
-      <label>검토자<select required disabled={pending || saving} value={drafts.request.reviewer}
-        onChange={e => editComposer('request', { reviewer: e.target.value })}>
-        <option value="">{reviewers.length ? '검토자 선택' : '검토할 다른 팀원이 없어요.'}</option>
-        {reviewers.map(({ id }) => <option key={id} value={id}>{memberLabel(project, id)}</option>)}
-      </select></label>
-      {issueError ? <div>
-        <p role="alert">필수 수정 요청 목록을 확인하지 못했어요. 목록을 다시 불러온 뒤 검토를 요청하세요.</p>
-        <button type="button" disabled={pending || saving} onClick={() => void refresh()}>목록 다시 불러오기</button>
-      </div> : openRequired == null ? <small>필수 수정 요청 상태를 확인해야 검토를 요청할 수 있어요.</small> : openRequired > 0 &&
-        <button type="button" onClick={showIssues}>필수 수정 요청 {openRequired}개에 결과 연결하기</button>}
-      {selectedUpload && <small>검토에 포함할 파일 · {uploads.indexOf(selectedUpload.attachment_id) + 1}번째 업로드 · {selectedUpload.filename ?? '업로드된 파일'}</small>}
-      {selectedResult && <small>검토에 포함할 결과{selectedResult.version != null && ` · 결과 v${selectedResult.version}`}</small>}
-      {targetStale && <div className="tp-request-target-change">
-        <p role="alert">{selectedTarget ? '검토할 파일 또는 결과가 바뀌었어요.' : '검토 대상을 아직 확인하지 않았어요.'} 새 대상을 확인해야 요청을 보낼 수 있어요.</p>
-        {latestUpload && <small>최신 파일 · {uploads.indexOf(latestUpload.attachment_id) + 1}번째 업로드 · {latestUpload.filename ?? '업로드된 파일'}</small>}
-        {newestTarget?.material.result_event_id !== selectedTarget?.material.result_event_id && result?.version != null &&
-          <small>최신 결과 · 결과 v{result.version}</small>}
-        <button type="button" onClick={() => reveal('material', id('publish'))}>최신 파일·결과 확인</button>
-        {' '}<button type="button" disabled={blocked || !newestTarget} onClick={useLatestTarget}>최신 결과로 바꾸기</button>
-      </div>}
-      {fileDraft && <small>선택만 한 파일은 검토 대상이 아니에요.</small>}
-    </>}
-    <label>결과 링크<input ref={linkField} type="url" aria-label="결과 링크" placeholder="https://…"
-      disabled={pending || saving} value={drafts[kind].url} onChange={e => editComposer(kind, { url: e.target.value })} /></label>
-    <label>{kind === 'request' ? '검토 요청 내용' : '결과 설명'}<textarea maxLength={4000} rows={2}
-      disabled={pending || saving} value={drafts[kind].body} onChange={e => editComposer(kind, { body: e.target.value })} />
-      <small className="st-count">{drafts[kind].body.length}/4000자</small></label>
-    {alert(kind)}
-    {operation?.kind === kind && <small role="status">이전 내용을 보내는 중이에요.</small>}
-    <button className="st-primary" disabled={blocked || kind === 'request' && (openRequired !== 0 || targetStale)} type="submit">
-      {kind === 'request' ? '검토 요청 보내기' : '결과 저장'}
-    </button>
-  </form>
-  const upload = (place: 'material' | 'review') => <div className="tp-upload" aria-label="팀 파일 올리기">
-    <div className="st-line">
-      <button type="button" ref={fileButton} disabled={blocked} onClick={() => filePicker.current?.click()}>팀에 올릴 파일 선택</button>
-      <button type="button" aria-expanded={mode === 'result'} disabled={pending || saving} onClick={() => openComposer('result', place)}>결과 등록</button>
-    </div>
-    <input hidden type="file" ref={filePicker} accept={attachmentAccept} aria-label="팀에 올릴 이미지 또는 PDF 선택" onChange={e => {
-      const file = e.target.files?.[0]
-      e.target.value = ''
-      if (!file || mutation.current) return
-      const draft = stageAttachment(file)
-      setFileDraft(draft.file)
-      setFileError(draft.error)
-      setPublished('')
-      requestAnimationFrame(() => {
-        const cue = uploadCue.current
-        if (cue && (document.activeElement === fileButton.current || document.activeElement === document.body)) {
-          cue.focus({ preventScroll: true })
-          cue.scrollIntoView({ block: 'center' })
-        }
-      })
-    }} />
-    <small>{attachmentHelp}. PPTX·HWPX는 PDF로 저장하거나 결과 링크를 사용하세요.</small>
-    <small>파일을 올리면 팀에 바로 공개돼요. 선택만 한 파일은 공개되지 않아요.</small>
-    {fileDraft && <div className="st-line">
-      <p tabIndex={-1} ref={uploadCue}>{fileDraft.name} · 아직 팀에 공개되지 않았어요.</p>
-      <button type="button" disabled={blocked} onClick={() => void publish()}>{publishing ? '올리는 중…' : '이 파일을 팀에 올리기'}</button>
-      <button type="button" disabled={pending || saving} onClick={() => { setFileDraft(undefined); setFileError(''); fileButton.current?.focus() }}>파일 선택 취소</button>
-    </div>}
-    {alert('attachment')}
-    {fileError && <><p role="alert" tabIndex={-1} ref={uploadCue}>{fileError}</p><button type="button" disabled={pending || saving}
-      onClick={() => { openComposer('result', place); requestAnimationFrame(() => linkField.current?.focus()) }}>결과 링크 입력</button></>}
-    {published && <p role="status" tabIndex={-1} id={id('upload-result')}>{published}</p>}
+  function selectFile(file: File) {
+    if (mutation.current) return
+    const draft = stageAttachment(file)
+    setFileDraft(draft.file)
+    setFileError(draft.error)
+    setPublished('')
+    requestAnimationFrame(() => {
+      const cue = uploadCue.current
+      if (cue && (document.activeElement === fileButton.current || document.activeElement === document.body)) {
+        cue.focus({ preventScroll: true })
+        cue.scrollIntoView({ block: 'center' })
+      }
+    })
+  }
+
+  const busy = pending || saving
+  const composerProps = (kind: ComposeKind) => ({
+    busy, blocked: blocked || kind === 'request' && (openRequired !== 0 || targetStale),
+    sending: operation?.kind === kind, feedback: alert(kind), onSend: () => void send(kind),
+  })
+  const composer = (kind: 'request' | 'result') => mode === kind && <ResultComposer {...composerProps(kind)}
+    id={id(kind + '-form')} kind={kind} draft={drafts[kind]} linkField={linkField} onEdit={fields => editComposer(kind, fields)}>
+    {kind === 'request' && <RequestFields {...{ project, reviewers, busy, issueError, openRequired, showIssues }}
+      reviewer={drafts.request.reviewer} onSelect={reviewer => editComposer('request', { reviewer })} retry={() => void refresh()}>
+      <RequestTarget {...{ material, selectedTarget, newestTarget, targetStale, blocked }} hasFileDraft={Boolean(fileDraft)}
+        showMaterial={() => reveal('material', id('publish'))} onUseLatest={useLatestTarget} />
+    </RequestFields>}
+  </ResultComposer>
+  const upload = (place: 'material' | 'review') => <TaskUpload busy={busy} blocked={blocked}
+    controls={{ filePicker, fileButton, uploadCue, linkField }}
+    selection={{ file: fileDraft, error: fileError, selectFile, cancel: () => { setFileDraft(undefined); setFileError('') } }}
+    publication={{ publish, publishing, published, statusId: id('upload-result'), feedback: alert('attachment') }}
+    expanded={mode === 'result'} openResult={() => openComposer('result', place)}>
     {composer('result')}
-  </div>
+  </TaskUpload>
   const requestTools = submitWork && <div className="tp-result-tools" aria-label="검토 요청 작성">
-    <button type="button" id={id('rereview')} aria-expanded={mode === 'request'} disabled={pending || saving}
+    <button type="button" id={id('rereview')} aria-expanded={mode === 'request'} disabled={busy}
       onClick={() => mode === 'request' ? setMode(undefined) : openComposer('request')}>{requestLabel}</button>
     {composer('request')}
   </div>
@@ -512,23 +453,13 @@ export function TaskActivity({ project, task, memberId, pending, update, header,
   if (accessDenied) return <section aria-label="활동 기록"><p role="alert">{error}</p><button onClick={() => void refresh()}>다시 확인</button></section>
   return <section className="st-activity tp-task-activity" aria-label="할 일 상세">
     {header?.(freshTask, waiting, id('title'))}
-    {currentNext && <section className="tp-next" aria-label="지금 해야 할 일">
-      <div><h3>지금 해야 할 일</h3><p>{actionCopy[currentNext][1]}</p></div>
-      <div className="tp-next-action"><button type="button" className="st-primary" disabled={blocked}
-        onClick={followNext}>{actionCopy[currentNext][0]}</button></div>
-    </section>}
+    {currentNext && <NextTaskAction action={currentNext} blocked={blocked} onAction={followNext} />}
     {phase === 'failed' ? <p role="alert">활동을 불러오지 못했어요. <button onClick={() => void refresh()}>다시 시도</button></p>
       : phase === 'loading' && <p role="status">활동을 불러오는 중…</p>}
     {children}
     <div className="tp-detail-workspace">
       <div className="tp-detail-main">
-        <div className="tp-task-tabs" role="tablist" aria-label="할 일 상세 탭">
-          {detailTabs.map(({ key, label }, index) => <button type="button" key={key} role="tab" id={id('tab-' + key)}
-            aria-selected={tab === key} aria-controls={id(key)} tabIndex={tab === key ? 0 : -1}
-            onClick={() => setTab(key)} onKeyDown={e => selectTab(e, index)}>
-            {label}{key !== 'overview' && <> <span className="tp-tab-count">{counts[key]}</span></>}
-          </button>)}
-        </div>
+        <TaskActivityTabs {...{ tab, setTab, counts, id }} />
         {panel('overview', <>
           {overview?.(freshTask, blocked)}
           {coordination?.(freshTask, summary)}
@@ -537,28 +468,15 @@ export function TaskActivity({ project, task, memberId, pending, update, header,
             <ChangeHistory {...{ project, task, currentAttachment }} events={data.events} />
           </section>}
         </>)}
-        {panel('material', <>
-          <section tabIndex={-1} id={id('publish')} className="tp-current-result" aria-label="현재 결과물">
-            <div className="tp-section-heading"><h3>현재 결과물</h3>
-              {number ? <small>{number}번째 업로드</small> : null}{version != null && <small>결과 v{version}</small>}
-            </div>
-            {waiting ? <button type="button" onClick={() => reveal('review', id('decision'))}>검토에 연결된 결과 보기</button> : <>
-              {tab === 'material' && file && <ReviewFile key={file.id} event={file} projectId={p} taskId={w} />}
-              {resultLink && <a href={resultLink} target="_blank" rel="noopener noreferrer">결과 링크 열기 · {new URL(resultLink).hostname} (새 탭)</a>}
-              {result?.body && <p><SmartText text={result.body} /></p>}
-              {data && !file && !result && !resultLink && <p className="tp-muted">아직 등록된 파일이나 결과가 없어요.</p>}
-            </>}
-            {submitWork && !guidedUpload && upload('material')}
-            {!collaborator ? <p className="tp-muted">파일과 결과는 담당자와 작성자만 올릴 수 있어요.</p>
-              : waiting ? <p className="tp-muted">검토가 끝나면 새 파일이나 결과를 올릴 수 있어요.</p>
-                : freshTask.status === '완료' && <p className="tp-muted">완료된 할 일에는 새 파일을 올릴 수 없어요.</p>}
-          </section>
-          {data && counts.material > 1 && <p className="tp-muted">이전 파일과 결과는 개요 탭의 변경 기록에서 볼 수 있어요.</p>}
-        </>)}
+        {panel('material', <TaskMaterial {...{ material, collaborator }} id={id('publish')} projectId={p} taskId={w}
+          active={tab === 'material'} count={counts.material}
+          complete={freshTask.status === '완료'} showReview={() => reveal('review', id('decision'))}>
+          {submitWork && !guidedUpload && upload('material')}
+        </TaskMaterial>)}
         {panel('review', <>
           <div id={id('decision')} tabIndex={-1}>
             {waiting ? <TaskReviewPanel projectId={p} taskId={w}
-              {...{ snapshot, phase, decide, blocked, decisionFailed, collaborator, remaining }} fileNumber={number} feedback={writeErrors.review}
+              {...{ snapshot, phase, decide, blocked, decisionFailed, collaborator, remaining, fileNumber }} feedback={writeErrors.review}
               requester={request ? memberLabel(project, request.actor_id) : '요청자'} reviewer={work.reviewer_id ? memberLabel(project, work.reviewer_id) : '검토자'}
               form={{ events: request && data ? revisionSources(data.events, request) : [], owners, head: lastMaterial?.id ?? '' }}
               draft={changeDraft} setDraft={setChangeDraft}
@@ -585,15 +503,8 @@ export function TaskActivity({ project, task, memberId, pending, update, header,
         </>)}
         {panel('comments', <section className="tp-comments" aria-label="댓글">
           <h3>댓글</h3>
-          <form className="st-compose tp-comment-compose" onSubmit={e => { e.preventDefault(); void send('comment') }}>
-            <textarea id={id('comment')} maxLength={4000} ref={comment} rows={2} disabled={pending || saving} value={drafts.comment.body}
-              aria-label="댓글 내용" onChange={e => draftStore.edit(draftKey, 'comment', { body: e.target.value })}
-              placeholder="댓글을 남겨도 검토 상태는 바뀌지 않아요." />
-            <small className="st-count">{drafts.comment.body.length}/4000자</small>
-            {alert('comment')}
-            {operation?.kind === 'comment' && <small role="status">이전 댓글을 보내는 중이에요.</small>}
-            <button className="st-primary" disabled={blocked || !drafts.comment.body.trim()} type="submit">댓글 남기기</button>
-          </form>
+          <CommentComposer {...composerProps('comment')} id={id('comment')} comment={comment} body={drafts.comment.body}
+            onEdit={body => draftStore.edit(draftKey, 'comment', { body })} />
           {data && <ActivityFeed project={project} events={data.events} />}
         </section>)}
       </div>
