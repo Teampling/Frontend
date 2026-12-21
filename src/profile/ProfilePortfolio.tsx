@@ -29,7 +29,7 @@ export function ProfilePortfolio({ projects = [], projectId, memberId, focusId, 
         <p>프로젝트를 선택하고 내가 맡은 역할과 기여를 한 편의 포트폴리오로 정리해 보세요.</p>}
     </header>
     {project ? <CoordinationPanel key={`${project.id}:${memberId}`} projectId={project.id} reload={reload} focusId={focusId}>
-      {props => <Portfolio {...props} projectName={project.name} memberId={memberId}
+      {props => <Portfolio {...props} projectName={project.name} projectId={project.id} memberId={memberId}
         period={projectPeriod(project)} description={project.description}
         projectRole={project.leader_id ? project.leader_id === memberId ? '팀장' : '팀원' : undefined} />}
     </CoordinationPanel> : <>

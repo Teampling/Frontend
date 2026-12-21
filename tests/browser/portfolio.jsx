@@ -34,6 +34,13 @@ const evidence = [
   { id: 'result:x', title: '표지 https://private.test/image', summary: '결과물 등록', note: '내부 메모' },
   { id: 'review:x', title: '목차', summary: '검토 승인' },
 ]
+const works = [
+  { id: 'w1', title: '표지 디자인', end_date: '2026-04-01', state: 'done', assignee_ids: ['me'], can_edit_dependencies: true, blocked: false, overdue: false },
+  { id: 'w2', title: '도록 편집', end_date: '2026-05-01', state: 'doing', assignee_ids: ['me', 'peer'], can_edit_dependencies: true, blocked: false, overdue: false },
+  { id: 'w3', title: '전시장 안내', end_date: '2026-05-10', state: 'planned', assignee_ids: ['peer'], can_edit_dependencies: true, blocked: false, overdue: false },
+]
+const requests = [{ id: 'req1', work_id: 'w2', sender_id: 'peer', recipient_id: 'me', kind: 'help', status: 'pending',
+  progress: '', working_material: '', remaining: '', next_availability: '' }]
 window.fixtureMember = { member: { id: 'me', username: '민지', email: 'me@example.test' } }
 replaceSession({ access_token: 'fixture' })
 const ok = data => Response.json({ data })
@@ -46,7 +53,7 @@ window.fetch = async (url, init) => {
     reads.push(match[1])
     if (denied) return Response.json({}, { status: 403 })
     if (failRead) return Response.json({}, { status: 503 })
-    return ok({ people, works: [], dependencies: [], requests: [], offline: match[1] === 'p' ? offline : [],
+    return ok({ people, works: match[1] === 'p' ? works : [], dependencies: [], requests: match[1] === 'p' ? requests : [], offline: match[1] === 'p' ? offline : [],
       evidence: match[1] === 'p' ? evidence : [{ ...evidence[1], title: '독서 기록' }] })
   }
   const path = url.replace(/^\/api\/project\/p\/coordination/, '')
@@ -106,7 +113,8 @@ async function verifyRecords(preview, picks) {
   check(picks().length === 3 && mine.innerText.includes('팀원 확인 대기'), 'new evidence missing')
   picks()[2].click()
   await until(() => preview.innerText.includes('현장 답사'), 'own offline record')
-  check(preview.innerText.includes('팀원 확인 대기') && !/지우|example|010/.test(preview.textContent), 'offline masking')
+  check(preview.innerText.includes('팀원 확인 대기') && !/example|010/.test(preview.textContent), 'offline masking')
+  check(preview.innerText.includes('민지 → 지우'), 'offline confirmation relation')
   button('편집', mine).click()
   await until(() => $('[name=title]', mine)?.value === '자료 조사', 'edit saved record')
   fill('title', '자료 분류')
@@ -200,10 +208,28 @@ async function verify() {
   check(picks().length === 2 && !preview.querySelector('li'), 'no authorship or review requests in picks')
   picks()[0].click()
   await until(() => preview.innerText.includes('표지'), 'select result')
-  check(!/https:|internal|private|지우|목차|내부 메모/.test(preview.textContent), 'masked live preview')
+  check(!/https?:|internal|private|내부 메모|목차/.test(preview.textContent), 'masked live preview')
+  check(preview.innerText.includes('팀 구성 · 2인') && preview.innerText.includes('민지') && preview.innerText.includes('지우'), 'team composition')
+  const flat = preview.innerText.replace(/\s+/g, ' ')
+  check(/01 기여 지표 .* 담당 할 일 02건 전체 3건 중 완료 1 진행 중 1 · 시작 전 0/.test(flat), 'assigned work KPI')
+  check(/제출 산출물 01건 결과물 등록 1건 · 파일 첨부 0건/.test(flat), 'deliverable KPI')
+  check(/동료 검토 이력 01건 검토 요청 0 · 승인 1/.test(flat), 'review KPI')
+  check(/오프라인 기여 00건/.test(flat), 'offline KPI')
+  check(flat.includes('01 프로젝트 배경') && flat.includes('02 내가 맡은 핵심 문제') && flat.includes('03 성과 요약') && flat.includes('대표 산출물'), 'case study layout')
+  check(preview.querySelectorAll('.pf-page').length === 3, 'three-page case study')
+  check(!/목차|면담|할 일 작성만/.test(preview.textContent), 'unselected records stay out of the document')
   picks()[1].click()
   await until(() => preview.innerText.includes('목차'), 'select approval')
-  check(document.documentElement.scrollWidth <= document.documentElement.clientWidth, 'overflow in preview')
+  check(preview.innerText.includes('동료 검토·승인 이력') && preview.innerText.includes('검토 승인'), 'peer review table')
+  const overflow = () => {
+    const doc = document.documentElement
+    if (doc.scrollWidth <= doc.clientWidth) return
+    const culprits = [...document.querySelectorAll('*')]
+      .filter(el => el.getBoundingClientRect().right > doc.clientWidth + 1)
+      .slice(-4).map(el => `${el.tagName}.${el.className}`).join(' | ')
+    throw Error(`overflow in preview ${width}px ${doc.scrollWidth}/${doc.clientWidth} :: ${culprits}`)
+  }
+  overflow()
   const remove = [...preview.querySelectorAll('li')].find(row => row.innerText.includes('목차'))
   button('빼기', remove).click()
   await until(() => !preview.innerText.includes('목차') && !picks()[1].checked, 'reversible selection')
@@ -211,7 +237,10 @@ async function verify() {
   window.print = () => { printed = $('body > .tp-coord-print')?.cloneNode(true) }
   button('선택한 1개 인쇄 / PDF 저장').click()
   check(printed?.textContent.includes('전시') && printed.textContent.includes('표지') && printed.textContent.includes('결과물 등록'), 'PDF content')
-  check(!/https:|internal|private|지우|목차|내부 메모|면담|할 일 작성만/.test(printed.textContent) && !printed.querySelector('button,a,input'), 'PDF isolation')
+  check(printed.querySelectorAll('.pf-page').length === 3, 'printed page structure')
+  check(printed.textContent.includes('Teampling Verified Portfolio') && printed.textContent.includes('팀플링 검증 포트폴리오') &&
+    printed.textContent.includes('teampling.kro.kr') && printed.textContent.includes('PROJECT ID p') && printed.textContent.includes('동료 검토·승인 이력'), 'verification banner')
+  check(!/https?:|internal|private|내부 메모|목차|면담|할 일 작성만/.test(printed.textContent) && !printed.querySelector('button,a,input'), 'PDF isolation')
   const printCSS = [...document.styleSheets].flatMap(sheet => [...sheet.cssRules])
     .filter(rule => rule instanceof CSSMediaRule && rule.conditionText === 'print').map(rule => [...rule.cssRules].map(r => r.cssText).join('')).join('')
   const style = document.createElement('style')
@@ -221,7 +250,11 @@ async function verify() {
   const paper = $('.tp-coord-print')
   check([...style.sheet.cssRules].some(rule => rule instanceof CSSPageRule && rule.selectorText === getComputedStyle(paper).page &&
     rule.style.getPropertyValue('size').toLowerCase().includes('a4')), 'portfolio must use a scoped A4 page')
-  check(getComputedStyle($('li', paper)).breakInside === 'avoid', 'evidence row split across pages')
+  check(getComputedStyle($('li', paper)).breakInside === 'avoid', 'contribution row split across pages')
+  check(getComputedStyle($('.pf-verified', paper)).breakInside === 'avoid', 'verification banner split across pages')
+  check(getComputedStyle(paper).getPropertyValue('print-color-adjust') === 'exact', 'print colors preserved')
+  check(getComputedStyle($('.pf-page', paper)).backgroundColor === 'rgb(250, 247, 242)' &&
+    getComputedStyle($('.pf-verified', paper)).backgroundColor === 'rgb(30, 41, 59)', 'case study colors are faithful in print')
   style.remove()
   check($('.portfolio-period input').offsetWidth < 32 && $('.portfolio-period').offsetHeight >= 44, 'period control not touch-friendly')
   check(![...preview.querySelectorAll('button')].some(item => item.offsetHeight < 44), 'small preview touch targets')
@@ -230,7 +263,7 @@ async function verify() {
   picks()[0].click()
   await until(() => preview.querySelector('li'), 'restore selection')
   check(preview.innerText.includes('「표지」 작업에 결과물을 등록했습니다.'), 'no grounded contribution draft')
-  check(!/민지|골목|2026|팀원|결과와 변화/.test(preview.innerText), 'unrequested project fields or outcome')
+  check(!/골목|internal|2026\.03\.02|결과와 변화/.test(preview.innerText), 'unrequested project fields or outcome')
   check($('[name=portfolioAction]').value.includes('표지'), 'draft not editable')
   check(button('팀원으로 입력'), 'missing optional project role')
   button('팀원으로 입력').click()
@@ -251,7 +284,7 @@ async function verify() {
   await until(() => preview.innerText.includes('전달했습니다.'), 'edited narrative preview')
   button('선택한 1개 인쇄 / PDF 저장').click()
   check(/동네의 변화를[\s\S]*도록 편집과 표지 디자인[\s\S]*촬영 시점[\s\S]*전달했습니다\.[\s\S]*결과물 등록/.test(printed.textContent), 'printed story order')
-  check(!/private|internal|010|example|지우|민지|목차|면담|할 일 작성만|골목/.test(printed.textContent + preview.textContent), 'private story data leaked')
+  check(!/private|internal|010|example|목차|면담|할 일 작성만/.test(printed.textContent + preview.textContent), 'private story data leaked')
   for (const sheet of [printed, preview]) {
     check(!/token|PRIVATE|team\.test|docs\(v2\)|draft\?/.test(sheet.textContent), 'private link tail leaked')
     check(sheet.textContent.includes('전달했습니다. 문서 자료 문서 `]`'), 'link labels lost')

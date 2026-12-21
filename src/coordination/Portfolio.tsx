@@ -66,9 +66,9 @@ function OfflineReview({ item, save, saving }: { item: Offline; save: Save; savi
   </div>
 }
 
-export function Portfolio({ projectName, projectRole, description, period, data, memberId, save, saving }: {
+export function Portfolio({ projectName, projectRole, description, period, projectId, data, memberId, save, saving }: {
   description?: string; period?: string; projectRole?: string
-  projectName: string; data: Snapshot; memberId: string; save: Save; saving: boolean
+  projectName: string; projectId?: string; data: Snapshot; memberId: string; save: Save; saving: boolean
 }) {
   const [selection, setSelection] = useState<Set<string>>(() => new Set())
   const [adding, setAdding] = useState(false)
@@ -98,6 +98,8 @@ export function Portfolio({ projectName, projectRole, description, period, data,
   }
   return <section className="tp-coord-section portfolio-records">
     <PortfolioBuilder projectName={projectName} projectRole={projectRole} description={description} period={period} chosen={chosen}
+      projectId={projectId} memberId={memberId} people={data.people} works={data.works} requests={data.requests}
+      allEvidence={data.evidence} allOffline={data.offline}
       remove={id => select(id, false)} clear={() => setSelection(new Set())} saving={saving}>
       <div className="portfolio-picker">
         <h3>내가 한 일</h3>
