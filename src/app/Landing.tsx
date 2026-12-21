@@ -1,83 +1,20 @@
-import { RequestComposer } from '../coordination/WorkCoordination'
+import { useState } from 'react'
+import type { Project } from '../data'
 import { Heading } from '../shared/ui/Content'
 import '../coordination/coordination.css'
 import '../projects/project-files.css'
 import { CheckProgress } from '../submission/CheckProgress'
-import { useId, useRef, useState } from 'react'
-import type { Project, Task } from '../data'
 import { shiftDay } from '../shared/dates'
 import { Avatar } from '../shared/ui/Avatar'
 import { searchMatches } from '../shared/ui/ListControls'
-import { TaskCalendar } from '../tasks/TaskCalendar'
-import { TaskCard, TaskDue } from '../tasks/TaskCard'
-import { assigneeNames, laneLabel, laneOf, lanes, type TaskEntry } from '../tasks/model'
-import { formatKoreanDate, teamDay } from '../tasks/taskDates'
+import { formatKoreanDate } from '../tasks/taskDates'
 import { sortTasks } from '../tasks/taskList'
+import { checked, exampleProject, members, total, uploads } from './landingExample'
+import { LandingTasks } from './LandingTasks'
+import { ExampleChecklist, FeatureChecks, FeatureRequests, FeatureTasks } from './LandingFeatures'
 
-const members = ['정윤서', '한지호', '김다은', '박민재'].map(username => ({ id: username, username }))
 const tabs = ['할 일', '달력', '자료', '완료 점검'] as const
 type Tab = typeof tabs[number]
-
-function exampleProject(): Project {
-  const today = teamDay()
-  const tasks: Task[] = [
-    { id: 'poster', work_number: 12, title: '전시 포스터 디자인', status: '진행 중', due: today, assignee_ids: ['한지호'], review_status: 'requested',
-      detail: '입구에 붙일 A2 포스터예요. 전시 시간과 찾아오는 길을 넣어 주세요.' },
-    { id: 'caption', work_number: 13, title: '작품 설명문 교정', status: '진행 중', due: shiftDay(today, 2), assignee_ids: ['정윤서'],
-      detail: '사진마다 촬영 장소와 연도를 확인하고 설명문을 두 줄 이내로 줄여요.' },
-    { id: 'print', work_number: 14, title: '인쇄소에 최종본 전달', status: '할 일', due: shiftDay(today, 3), assignee_ids: ['김다은'],
-      detail: '인쇄용 PDF를 모아 인쇄소에 보내고 수령 일정을 알려 주세요.' },
-    { id: 'space', work_number: 15, title: '전시장 동선 점검', status: '할 일', due: shiftDay(today, 5), assignee_ids: ['박민재'],
-      detail: '입구부터 출구까지 걸어 보면서 안내판 위치를 정해요.' },
-    { id: 'photos', work_number: 11, title: '전시 사진 선정', status: '완료', due: shiftDay(today, -1), assignee_ids: ['정윤서'],
-      detail: '참여 작가들과 함께 골목 풍경 사진 12장을 골랐어요.' },
-  ]
-  return { id: 'exhibition', name: '동네 기록 전시회', description: '', due: shiftDay(today, 7), favorite: false,
-    member_records: members, members: members.map(m => m.id), tasks, invitations: [], notices: [], rooms: [] }
-}
-
-function RequestPreview({ task }: { task: Task }) {
-  const formId = useId()
-  const [tried, setTried] = useState(false)
-  const owners = task.assignee_ids ?? []
-  return <div className="tp-coord preview-requests">
-    <p>미리보기에서는 팀원에게 알림이 가지 않아요.</p>
-    <RequestComposer formId={formId} memberId={owners[0]} workId={task.id} saving={false}
-      data={{ people: members.map(m => ({ id: m.id, name: m.username })), works: [{
-        id: task.id, assignee_ids: owners, state: task.status === '완료' ? 'done' : task.status === '진행 중' ? 'doing' : 'planned',
-      }] }} save={async () => { setTried(true); return true }} />
-    {tried && <p role="status">미리보기 요청을 마쳤어요. 실제로 전송되지 않았어요.</p>}
-  </div>
-}
-
-function Detail({ entry: { task, project } }: { entry: TaskEntry }) {
-  const [requests, setRequests] = useState(false)
-  return <section className="st-detail preview-detail" aria-label="할 일 상세">
-    <header className="tp-task-heading">
-      <div className="tp-task-eyebrow"><small>#{task.work_number}</small>
-        <span className="preview-state" data-status={task.status}>{task.status}</span>
-      </div>
-      <h3>{task.title}</h3>
-    </header>
-    <div className="preview-detail-tabs" role="group" aria-label="상세 보기">
-      <button type="button" aria-pressed={!requests} onClick={() => setRequests(false)}>상세</button>
-      <button type="button" aria-pressed={requests} onClick={() => setRequests(true)}>팀원 요청</button>
-    </div>
-    {requests ? <RequestPreview task={task} /> : <>
-      <dl>
-        <dt>담당자</dt><dd><Avatar name={assigneeNames(project, task)} />{assigneeNames(project, task)}</dd>
-        <dt>마감일</dt><dd><TaskDue task={task} /></dd>
-      </dl>
-      <h4>내용</h4>
-      <p>{task.detail}</p>
-    </>}
-  </section>
-}
-
-const uploads = [
-  { name: '포스터_v2.pdf', order: '2번째 업로드', review: '검토 중' },
-  { name: '포스터_v1.pdf', order: '1번째 업로드', review: '이전 파일' },
-]
 
 function Files() {
   const [query, setQuery] = useState('')
@@ -112,24 +49,6 @@ function Files() {
   </section>
 }
 
-const exampleChecks = [
-  { title: '전시 포스터 디자인', file: uploads[0].name, note: '승인 필요', done: false },
-  { title: '인쇄소에 최종본 전달', file: '인쇄용 PDF가 빠졌어요.', note: '파일 필요', done: false },
-  { title: '전시 사진 선정', file: '전시 사진.zip', note: '확인 완료', done: true },
-]
-const checked = exampleChecks.filter(item => item.done).length
-const total = exampleChecks.length
-
-function ExampleChecklist() {
-  return <ul className="feature-check-list">
-    {exampleChecks.map(item => <li key={item.title} data-done={item.done || undefined}>
-      <span className="feature-check-mark" aria-hidden="true">{item.done ? '✓' : ''}</span>
-      <div><strong>{item.title}</strong><small>{item.file}</small></div>
-      <b>{item.note}</b>
-    </li>)}
-  </ul>
-}
-
 function Checks({ project }: { project: Project }) {
   return <section className="submission-page">
     <h2>완료 점검</h2>
@@ -145,151 +64,6 @@ function Checks({ project }: { project: Project }) {
       <ExampleChecklist />
     </section>
   </section>
-}
-
-function Tasks({ entries, calendar }: { entries: TaskEntry[]; calendar: boolean }) {
-  const [selected, setSelected] = useState(entries[0])
-  const [board, setBoard] = useState(false)
-  const [panel, setPanel] = useState<'검색' | '필터' | ''>('')
-  const [query, setQuery] = useState('')
-  const [owner, setOwner] = useState('')
-  const [status, setStatus] = useState('')
-  const dialog = useRef<HTMLDialogElement>(null)
-  const rows = entries.filter(({ task, project }) => (!status || laneLabel(laneOf(task)) === status) &&
-    (!owner || task.assignee_ids?.includes(owner)) && searchMatches(query, task.title, task.detail ?? '', `#${task.work_number}`, assigneeNames(project, task)))
-  const active = rows.includes(selected) ? selected : rows[0]
-  const split = !calendar && !board
-  function card(entry: TaskEntry) {
-    return <TaskCard key={entry.task.id} entry={entry} view={calendar ? 'cal' : board ? 'board' : 'list'}
-      preview={{ selected: split && active === entry, open: () => {
-        setSelected(entry)
-        if (!split || matchMedia('(max-width: 960px)').matches) dialog.current?.showModal()
-      } }} />
-  }
-  return <div className="preview-body" data-split={split}>
-    <section className="st-tasks" aria-label="할 일">
-      {calendar ? <TaskCalendar scope="landing-exhibition" entries={entries} renderTask={card} /> : <>
-        <div className="st-tools">
-          <div className="st-views" role="group" aria-label="할 일 보기">
-            <button type="button" aria-pressed={board} onClick={() => setBoard(true)}>보드</button>
-            <button type="button" aria-pressed={!board} onClick={() => setBoard(false)}>목록</button>
-          </div>
-          {(['검색', '필터'] as const).map(label => <button key={label} type="button" aria-expanded={panel === label}
-            onClick={() => setPanel(panel === label ? '' : label)}>{label}</button>)}
-        </div>
-        {panel === '검색' && <input type="search" aria-label="할 일 검색" placeholder="제목·내용·#번호·담당자" value={query} onChange={e => setQuery(e.target.value)} />}
-        {panel === '필터' && <div className="st-line st-filters">
-          <select aria-label="담당자 필터" value={owner} onChange={e => setOwner(e.target.value)}>
-            <option value="">모든 담당자</option>{members.map(m => <option key={m.id}>{m.username}</option>)}
-          </select>
-          <select aria-label="상태 필터" value={status} onChange={e => setStatus(e.target.value)}>
-            <option value="">모든 상태</option>{lanes.map(lane => <option key={lane}>{laneLabel(lane)}</option>)}
-          </select>
-        </div>}
-        {(query || status || owner) && <div className="st-chips">
-          <span>{[query, owner, status].filter(Boolean).join(' · ')} · {rows.length}건</span>
-          <button type="button" onClick={() => { setQuery(''); setOwner(''); setStatus('') }}>필터 해제</button>
-        </div>}
-        {!rows.length ? <p className="st-empty">조건에 맞는 할 일이 없어요.</p> : board ? <div className="st-board">
-          {lanes.map(lane => {
-            const state = laneLabel(lane)
-            const items = rows.filter(row => laneOf(row.task) === lane)
-            return <section key={state} data-board-status={state} data-active="true">
-              <h2>{state} <small>{items.length}</small></h2>{items.map(card)}
-            </section>
-          })}
-        </div> : <div className="st-list" role="table" aria-label="할 일 목록">
-          <div className="st-list-head" role="row">
-            {['할 일', '마감', '담당자', '상태'].map(label => <span role="columnheader" key={label}>{label}</span>)}
-          </div>
-          {rows.map(card)}
-        </div>}
-      </>}
-    </section>
-    {split && active && <aside aria-live="polite"><Detail key={active.task.id} entry={active} /></aside>}
-    <dialog ref={dialog} aria-label="할 일 상세">
-      <button type="button" onClick={() => dialog.current?.close()}>닫기</button>
-      {active && <Detail key={active.task.id} entry={active} />}
-    </dialog>
-  </div>
-}
-
-const weekdayShort = ['일', '월', '화', '수', '목', '금', '토']
-
-function FeatureTasks({ entries }: { entries: TaskEntry[] }) {
-  const today = teamDay()
-  const rows = ['poster', 'print', 'photos'].map(id => entries.find(entry => entry.task.id === id))
-    .filter((entry): entry is TaskEntry => Boolean(entry))
-  const week = Array.from({ length: 7 }, (_, offset) => shiftDay(today, offset))
-  const allTasks = entries.map(entry => entry.task)
-  return <div className="feature-ui">
-    <section className="feature-card feature-tasks-card" aria-label="할 일과 마감일 화면 예시">
-      <div className="feature-head">
-        <div><small>동네 기록 전시회</small><strong>할 일</strong></div>
-        <span className="feature-seg" aria-hidden="true"><span>보드</span><span data-active="true">목록</span></span>
-      </div>
-      <ul className="feature-tasks">
-        {rows.map(({ task, project }) => <li key={task.id}>
-          <div className="feature-task-title"><small>#{task.work_number}</small><strong>{task.title}</strong></div>
-          <div className="feature-task-meta">
-            <span className="feature-assignee"><Avatar name={assigneeNames(project, task)} />{assigneeNames(project, task)}</span>
-            <TaskDue task={task} />
-          </div>
-          <span className="preview-state" data-status={task.status}>{task.status}</span>
-        </li>)}
-      </ul>
-      <div className="feature-week" aria-label="오늘부터 7일간의 마감일">
-        <div className="feature-week-head"><span>마감일</span><span>오늘부터 7일</span></div>
-        <ol>
-          {week.map(day => {
-            const date = new Date(day + 'T00:00:00Z')
-            const due = allTasks.some(task => task.due === day)
-            return <li key={day} data-today={day === today || undefined} data-due={due || undefined}>
-              <span>{weekdayShort[date.getUTCDay()]}</span><b>{date.getUTCDate()}</b><i aria-hidden="true" />
-            </li>
-          })}
-        </ol>
-      </div>
-    </section>
-  </div>
-}
-
-function FeatureRequests() {
-  return <div className="feature-ui" aria-label="팀원 요청과 첨부 자료 화면 예시">
-    <section className="feature-card feature-request" aria-label="팀원 요청">
-      <div className="feature-head">
-        <div><small>전시 포스터 디자인</small><strong>팀원 요청</strong></div>
-      </div>
-      <div className="feature-kinds" aria-hidden="true"><span data-active="true">도움 요청</span><span>담당 변경 요청</span></div>
-      <dl className="feature-fields">
-        <div><dt>받는 팀원</dt><dd><span className="feature-assignee"><Avatar name="정윤서" />정윤서</span></dd></div>
-        <div><dt>도움이 필요한 내용</dt><dd>인쇄소에 보낼 최종 PDF가 맞는지 같이 확인해 주세요.</dd></div>
-      </dl>
-      <p className="feature-hint">도움을 수락해도 담당자는 바뀌지 않아요.</p>
-    </section>
-    <section className="feature-card feature-files" aria-label="첨부 자료">
-      <div className="feature-head">
-        <div><small>전시 포스터 디자인</small><strong>첨부 자료</strong></div>
-      </div>
-      <ul className="feature-file-list">
-        {uploads.map(file => <li key={file.name}>
-          <div><strong>{file.name}</strong><span>{file.review}</span></div><b>{file.order}</b>
-        </li>)}
-      </ul>
-    </section>
-  </div>
-}
-
-function FeatureChecks() {
-  return <div className="feature-ui" aria-label="완료 점검 화면 예시">
-    <section className="feature-card feature-checks" aria-label="완료 점검">
-      <div className="feature-head">
-        <div><small>동네 기록 전시회</small><strong>완료 점검 <span>{checked}/{total}</span></strong></div>
-      </div>
-      <CheckProgress passed={checked} total={total} />
-      <ExampleChecklist />
-    </section>
-  </div>
 }
 
 export function Landing({ onSignup }: { onSignup: (source: 'landing-hero-actions' | 'landing-closing') => void }) {
@@ -326,7 +100,7 @@ export function Landing({ onSignup }: { onSignup: (source: 'landing-hero-actions
         {tabs.map(label => <button key={label} type="button" aria-pressed={tab === label} onClick={() => setTab(label)}>{label}</button>)}
       </nav>
       <div className="project-space">
-        {tab === '자료' ? <Files /> : tab === '완료 점검' ? <Checks project={project} /> : <Tasks key={tab} calendar={tab === '달력'} entries={entries} />}
+        {tab === '자료' ? <Files /> : tab === '완료 점검' ? <Checks project={project} /> : <LandingTasks key={tab} calendar={tab === '달력'} entries={entries} />}
       </div>
     </section>
     <div className="landing-features">
