@@ -12,7 +12,6 @@ export function dateRangeReversed(start: string, due: string) {
   return Boolean(start && due && start > due)
 }
 
-// Keep these labels in sync with the other shared date module; both are imported directly by tests.
 const weekdays = ['일', '월', '화', '수', '목', '금', '토']
 
 // Calendar dates are read in UTC so the label never shifts with the viewer's timezone.
