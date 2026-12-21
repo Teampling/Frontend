@@ -4,25 +4,21 @@ import { apiErrorMessage } from '../api/client'
 import { deleteDirectRoom, listMessages, listRooms, markRoomRead, openDirectRoom } from '../api/messaging'
 import type { ChatMessage, ChatRoom } from '../api/messaging'
 import type { Project } from '../data'
-import { formatDateTimeLabel } from '../shared/deadlines'
 import { projectUrl } from '../shared/navigation'
 import type { RouteLinkClick } from '../shared/navigation'
-import { projectMembers } from '../shared/project'
 import { useListState } from '../shared/storage'
-import { Avatar } from '../shared/ui/Avatar'
-import { Empty, Heading } from '../shared/ui/Content'
-import { readFields } from '../shared/ui/FormFields'
+import { Empty } from '../shared/ui/Content'
 import { LoadingSkeleton } from '../shared/ui/LoadingSkeleton'
-import { SearchField, searchMatches } from '../shared/ui/ListControls'
-import { SmartText } from '../shared/ui/SmartText'
 import { TaskEditor } from '../tasks/TaskEditor'
+import { ChatComposer } from './ChatComposer'
+import { MessageBubble, OutgoingBubble } from './ChatMessages'
+import { ChatRoomList } from './ChatRoomList'
 import { HistorySearch } from './HistorySearch'
-import { chatOrigin, messageTask, sendOnEnter } from './actions'
+import { chatOrigin, messageTask } from './actions'
 import { presenceLabel, reconcileOutgoing, settleOutgoing } from './model'
 import type { OutgoingMessage } from './model'
-import { RoomAvatar, RoomLink, roomPeer, roomTitle } from './RoomLists'
+import { RoomAvatar, roomPeer, roomTitle } from './RoomLists'
 import { useLiveSocket } from './useLiveSocket'
-import type { LiveConnection } from './useLiveSocket'
 
 function mergeMessages(...lists: ChatMessage[][]) {
   return [...new Map(lists.flat().map(item => [item.id, item])).values()].sort((a, b) => a.created_at.localeCompare(b.created_at))
@@ -31,13 +27,6 @@ function mergeMessages(...lists: ChatMessage[][]) {
 // Each failure keeps the action that failed, so its retry button repeats
 // that action (read marking, room creation, deletion) instead of reloading.
 type ActionError = { message: string; retryLabel: string; retry: () => void }
-
-const connectionText: Record<Exclude<LiveConnection, 'ready'>, string> = {
-  connecting: '채팅에 연결하는 중이에요. 연결되면 보낼 수 있어요.',
-  reconnecting: '채팅 연결이 끊겨 자동으로 다시 연결하고 있어요. 연결되면 보낼 수 있어요.',
-  unauthorized: '채팅 연결이 종료됐어요. 로그인 상태를 확인한 뒤 다시 연결해 주세요.',
-  offline: '채팅에 연결할 수 없어요. 로그인 상태를 확인해 주세요.',
-}
 
 export function ChatView({ project, roomId, photo, onRoomLink, returnTo, reload }: {
   project: Project; roomId?: string; photo: string; onRoomLink: RouteLinkClick; returnTo?: string; reload?: () => Promise<void>
@@ -87,7 +76,6 @@ export function ChatView({ project, roomId, photo, onRoomLink, returnTo, reload 
   const taskSeed = room && source ? messageTask(project, room, source)?.initial : undefined
   const title = room && roomTitle(room, memberId, project)
   const historyActive = !searching && !taskSeed
-  const peers = projectMembers(project).filter(item => item.id !== memberId)
   const viewing = presenceLabel(Object.values(online))
 
   const refreshRooms = useCallback(async () => {
@@ -349,44 +337,23 @@ export function ChatView({ project, roomId, photo, onRoomLink, returnTo, reload 
     requestAnimationFrame(() => taskButton.current?.focus())
   }
 
+  function openTask(message: ChatMessage, trigger: HTMLButtonElement) {
+    taskButton.current = trigger
+    setSource(message)
+  }
+
   function renderMessage(message: ChatMessage) {
     if (!room || message.chat_room_id !== room.id) return null
-    const own = message.sender_id === memberId
-    const name = message.sender?.username || '알 수 없는 발신자'
-    const task = messageTask(project, room, message)
-    return <div className={'message' + (own ? ' own' : '')} key={message.id}>
-      <Avatar name={name} src={own ? photo : message.sender?.profile_url ?? undefined} />
-      <div className="message-content">
-        <small>{name} · <time dateTime={message.created_at}>{formatDateTimeLabel(message.created_at)}</time></small>
-        <p><SmartText text={message.content} /></p>
-        {task?.href ? <a className="message-task" id={'linked-task-' + message.id} href={task.href} onClick={onRoomLink}>연결된 할 일 보기</a>
-          : task?.initial && <button className="message-task" type="button" onClick={event => {
-            taskButton.current = event.currentTarget
-            setSource(message)
-          }}>할 일로 만들기</button>}
-      </div>
-    </div>
+    return <MessageBubble key={message.id} {...{ message, room, project, memberId, photo, onRoomLink }} onCreateTask={openTask} />
   }
 
-  function renderOutgoing(item: OutgoingMessage) {
-    const name = member?.username || '나'
-    return <div className={'message own outgoing is-' + item.status} key={item.id}>
-      <Avatar name={name} src={photo} />
-      <div className="message-content">
-        <small>{name} · <time dateTime={new Date(item.sentAt).toISOString()}>{formatDateTimeLabel(new Date(item.sentAt).toISOString())}</time></small>
-        <p><SmartText text={item.text} /></p>
-        {item.status === 'sending'
-          ? <small className="outgoing-status" role="status">보내는 중…</small>
-          : <span className="outgoing-status is-failed" role="alert">
-            {item.status === 'failed' ? '보내지 못했어요.' : '전송됐는지 확인하지 못했어요. 대화 기록에 없으면 다시 보내 주세요.'}
-            <button type="button" disabled={socket.connection !== 'ready'} onClick={() => resend(item)}>재전송</button>
-            <button type="button" onClick={() => discard(item)}>삭제</button>
-          </span>}
-      </div>
-    </div>
+  function openDirect(id: string) {
+    void run(async () => {
+      const next = await openDirectRoom(project.id, id)
+      location.hash = projectUrl(project, 'rooms/' + next.id)
+    }, '대화 다시 열기')
   }
 
-  const matches = rooms.filter(item => searchMatches(query, roomTitle(item, memberId, project), item.last_message?.content ?? ''))
   const groupRoom = rooms.find(item => item.type === 'group')
   return <>
     {taskSeed && <TaskEditor project={project} initial={taskSeed} onClose={closeTask} onSaved={async () => {
@@ -404,35 +371,8 @@ export function ChatView({ project, roomId, photo, onRoomLink, returnTo, reload 
     {roomsError && <div role="alert" className="status-feedback is-error">{roomsError.message} <button type="button" onClick={roomsError.retry}>{roomsError.retryLabel}</button></div>}
     {roomId && !room && !roomsLoading && !roomsError && <Empty action={<a href={roomPath}>채팅방 목록으로 가기</a>}>채팅방을 찾을 수 없어요.</Empty>}
     <div hidden={Boolean(taskSeed)} className={'chat-layout' + (room && !taskSeed ? ' in-room' : '')}>
-      <section className="room-list">
-        <Heading title="채팅방"><button type="button" aria-expanded={creating} onClick={() => setCreating(current => !current)}>{creating ? '닫기' : '1:1 채팅 열기'}</button></Heading>
-        {creating && (peers.length > 0 ? <form className="edit-form" onSubmit={event => {
-          const id = readFields(event)('peer')
-          if (!id) return
-          void run(async () => {
-            const next = await openDirectRoom(project.id, id)
-            location.hash = projectUrl(project, 'rooms/' + next.id)
-          }, '대화 다시 열기')
-        }}><label>대화 상대<select name="peer" required defaultValue=""><option value="" disabled>팀원 선택</option>{peers.map(peer => <option key={peer.id} value={peer.id}>{peer.username}</option>)}</select></label><button className="primary" disabled={acting}>대화 열기</button></form>
-          : <Empty action={<a href={projectUrl(project, 'members')}>팀원 보기</a>}>아직 다른 팀원이 없어요. 팀원이 참여하면 1:1 채팅을 열 수 있어요.</Empty>)}
-        <SearchField label="채팅방 검색" placeholder="채팅방, 팀원 이름, 마지막 메시지로 찾기" value={query} onChange={setQuery} />
-        {query.trim() && <p className="muted" role="status">검색 결과 {matches.length}개</p>}
-        <div className="room-links" role="region" tabIndex={matches.length ? 0 : undefined} aria-label="프로젝트 채팅방">
-          {roomsLoading && !rooms.length && <LoadingSkeleton label="채팅방을 불러오는 중이에요." />}
-          {!roomsLoading && !roomsError && !matches.length && (query.trim()
-            ? <Empty action={<button type="button" onClick={() => setQuery('')}>검색 지우기</button>}>검색 결과가 없어요.</Empty>
-            : <Empty action={peers.length > 0
-              ? <button type="button" onClick={() => setCreating(true)}>1:1 채팅 열기</button>
-              : <a href={projectUrl(project, 'members')}>팀원 보기</a>}>
-              채팅방이 없어요. {peers.length > 0 ? '팀원과 1:1 채팅을 열어 보세요.' : '팀원이 참여하면 1:1 채팅을 열 수 있어요.'}
-            </Empty>)}
-          {(['group', 'direct'] as const).map(type => {
-            const group = matches.filter(item => item.type === type)
-            return group.length > 0 && <section key={type}><h3>{type === 'group' ? '단체 채팅' : '1:1 채팅'}</h3>{group.map(item =>
-              <RoomLink key={item.id} project={project} room={item} current={item.id === roomId} onOpen={onRoomLink} />)}</section>
-          })}
-        </div>
-      </section>
+      <ChatRoomList {...{ project, memberId, roomId, onRoomLink, rooms, query, setQuery }}
+        loading={roomsLoading} failed={Boolean(roomsError)} direct={{ creating, setCreating, acting, openDirect }} />
       <section className="conversation">
         {room ? <>
           <a className="mobile-back" href={roomPath}>← {backLabel}</a>
@@ -458,31 +398,14 @@ export function ChatView({ project, roomId, photo, onRoomLink, returnTo, reload 
           <div className="messages" ref={messagesRef} tabIndex={0} aria-label="메시지 기록" aria-busy={historyLoading && !showHistorySkeleton} aria-live={showHistorySkeleton ? undefined : "polite"}>
             {showHistorySkeleton && <LoadingSkeleton variant="messages" label="메시지를 불러오는 중이에요." />}
             {messages.map(renderMessage)}
-            {roomOutgoing.map(renderOutgoing)}
+            {roomOutgoing.map(item => <OutgoingBubble key={item.id} {...{ item, photo, resend, discard }}
+              name={member?.username || '나'} connected={socket.connection === 'ready'} />)}
             {(!historyLoading || historyLoaded) && !chatError && !messages.length && !roomOutgoing.length &&
               <Empty>아직 메시지가 없어요. 첫 메시지를 보내 보세요.</Empty>}
           </div>
           {chatError && <div role="alert" className="status-feedback is-error">{chatError.message} <button type="button" onClick={chatError.retry}>{chatError.retryLabel}</button></div>}
-          {Object.values(typing).some(Boolean) && <p className="muted text-preview" role="status">{Object.values(typing).filter(Boolean).join(', ')} 입력 중</p>}
-          {socket.connection !== 'ready' && <p role="status" className="muted chat-connection">
-            {connectionText[socket.connection]}
-            {socket.connection !== 'connecting' && <button type="button" onClick={socket.reconnect}>지금 다시 연결</button>}
-          </p>}
-          <form className="composer" onSubmit={event => {
-            const text = readFields(event)('content')
-            if (composing.current || !text) return
-            sendMessage(text)
-          }}><textarea name="content" rows={2} value={draft} onChange={event => updateDraft(event.target.value)}
-            onBlur={() => { composing.current = false; stopTyping() }}
-            onCompositionStart={() => { composing.current = true }} onCompositionEnd={() => { composing.current = false }}
-            onKeyDown={event => {
-              if (composing.current || !sendOnEnter(event.nativeEvent)) return
-              event.preventDefault()
-              event.currentTarget.form?.requestSubmit()
-            }}
-            placeholder="메시지 입력 · Shift+Enter 줄바꿈" aria-label="메시지" required />
-            <button className="primary" disabled={socket.connection !== 'ready' || !draft.trim()}>보내기</button>
-          </form>
+          <ChatComposer {...{ typing, draft, composing, updateDraft, stopTyping, sendMessage }}
+            connection={socket.connection} reconnect={socket.reconnect} />
           </>}
         </> : !roomId && <Empty action={groupRoom && <a href={projectUrl(project, 'rooms/' + groupRoom.id)} onClick={onRoomLink}>단체 채팅 열기</a>}>
           대화할 채팅방을 선택해 주세요.
